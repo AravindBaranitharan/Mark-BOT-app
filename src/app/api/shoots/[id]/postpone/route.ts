@@ -1,0 +1,304 @@
+import { NextRequest, NextResponse } from "next/server";
+import { logger } from "@/lib/logger";
+import { auth } from "@/lib/auth/config";
+import { prisma } from "@/lib/db";
+import { z } from "zod";
+import { createActivityLog } from "@/lib/utils/activity-logger";
+import { publish } from "@/lib/pubsub";
+import { invalidateShootCache } from "@/lib/cache/shoots";
+import {
+  parseDateTimeLocal,
+  formatDateTimeLocal,
+  startOfDayLocal,
+} from "@/lib/utils";
+
+const postponeShootSchema = z.object({
+  newDate: z.string(),
+  title: z.string().optional(),
+  shootType: z.enum(["indoor", "outdoor"]).optional(),
+  duration: z.enum(["full", "half"]).optional(),
+  timeSlot: z.enum(["forenoon", "afternoon"]).nullable().optional(),
+  videographerTeam: z.string().optional(),
+  location: z.string().optional(),
+  contactPerson: z.string().optional(),
+  notes: z.string().optional(),
+});
+
+export async function POST(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> },
+) {
+  let body: any = null;
+  try {
+    const session = await auth();
+    if (!session?.user?.id) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
+    }
+
+    const userRole = session.user.role;
+    const { id: oldShootId } = await context.params;
+    body = await request.json();
+
+    // Log request body for debugging
+    console.log("🔍 Postpone request body:", body);
+
+    const {
+      newDate,
+      title,
+      shootType,
+      duration,
+      timeSlot,
+      videographerTeam,
+      location,
+      contactPerson,
+      notes,
+    } = postponeShootSchema.parse(body);
+
+    // Check if old shoot exists and get all related data
+    const oldShoot = await prisma.shoot.findUnique({
+      where: { id: oldShootId },
+      include: {
+        client: true,
+        team: true,
+        shootStages: {
+          include: {
+            assignedTo: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              },
+            },
+          },
+        },
+        reels: true,
+      },
+    });
+
+    if (!oldShoot) {
+      return NextResponse.json(
+        { success: false, error: "Shoot not found" },
+        { status: 404 },
+      );
+    }
+
+    // Check permissions
+    let managerTeamIds: string[] = [];
+    if (userRole === "TEAM_MANAGER") {
+      const memberships = await prisma.teamMembership.findMany({
+        where: { userId: session.user.id },
+        select: { teamId: true },
+      });
+      managerTeamIds = memberships.map((membership) => membership.teamId);
+    }
+
+    const canPostpone =
+      ["DIRECTOR", "PROJECT_MANAGER"].includes(userRole) ||
+      (userRole === "TEAM_MANAGER" &&
+        oldShoot.teamId !== null &&
+        managerTeamIds.includes(oldShoot.teamId));
+
+    if (!canPostpone) {
+      // Log debug information for troubleshooting
+      if (userRole === "TEAM_MANAGER") {
+        console.log("Permission check failed for TEAM_MANAGER (postpone):", {
+          userId: session.user.id,
+          shootId: oldShoot.id,
+          shootTeamId: oldShoot.teamId,
+          managerTeamIds,
+          isTeamMember:
+            oldShoot.teamId !== null &&
+            managerTeamIds.includes(oldShoot.teamId),
+        });
+      }
+      return NextResponse.json(
+        { success: false, error: "Insufficient permissions" },
+        { status: 403 },
+      );
+    }
+
+    // Create new shoot with updated data - parse date in local timezone (IST)
+    const shootDate = parseDateTimeLocal(newDate);
+    shootDate.setHours(12, 0, 0, 0);
+
+    const newShoot = await prisma.shoot.create({
+      data: {
+        date: shootDate,
+        title: title || oldShoot.title,
+        clientId: oldShoot.clientId,
+        teamId: oldShoot.teamId,
+        shootType: shootType || oldShoot.shootType,
+        duration: duration || oldShoot.duration,
+        timeSlot: duration === "half" ? timeSlot || oldShoot.timeSlot : null,
+        videographerTeam: videographerTeam ?? oldShoot.videographerTeam,
+        location: location ?? oldShoot.location,
+        contactPerson: contactPerson ?? oldShoot.contactPerson,
+        notes: notes ?? oldShoot.notes,
+        status: "scheduled",
+      },
+      include: {
+        client: true,
+        team: true,
+      },
+    });
+
+    // Copy all shoot stages to the new shoot
+    for (const stage of oldShoot.shootStages) {
+      await prisma.shootStage.create({
+        data: {
+          shootId: newShoot.id,
+          stage: stage.stage,
+          status: stage.status,
+          dueDate: stage.dueDate,
+          completedAt: stage.completedAt,
+          notes: stage.notes,
+          blockers: stage.blockers,
+          assignedToId: stage.assignedToId,
+        },
+      });
+    }
+
+    // Copy all reels to the new shoot
+    for (const reel of oldShoot.reels) {
+      await prisma.reel.create({
+        data: {
+          shootId: newShoot.id,
+          clientId: reel.clientId,
+          topics: reel.topics,
+          writersName: reel.writersName,
+          videoEditor: reel.videoEditor,
+          videoStatus: reel.videoStatus,
+          completedDate: reel.completedDate,
+          qc: reel.qc,
+          deliveredDate: reel.deliveredDate,
+          postedBy: reel.postedBy,
+          postedDate: reel.postedDate,
+          link: reel.link,
+          shootDate: reel.shootDate,
+        },
+      });
+    }
+
+    // Mark the old shoot as cancelled instead of deleting it
+    // This way it remains visible on the calendar with cancelled status
+    await prisma.shoot.update({
+      where: { id: oldShootId },
+      data: { status: "cancelled" },
+    });
+
+    // Log the activity
+    await createActivityLog({
+      userId: session.user.id,
+      action: "shoot_postponed",
+      entityType: "shoot",
+      entityId: newShoot.id,
+      description: `Postponed shoot "${oldShoot.title}" from ${new Date(
+        oldShoot.date,
+      ).toLocaleDateString()} to ${new Date(newDate).toLocaleDateString()}`,
+      metadata: {
+        oldShootId: oldShootId,
+        newShootId: newShoot.id,
+        clientId: oldShoot.clientId,
+        teamId: oldShoot.teamId,
+        oldDate: formatDateTimeLocal(oldShoot.date), // Use local timezone (IST)
+        newDate: newDate,
+      },
+      teamId: oldShoot.teamId || undefined,
+    });
+
+    // Fetch the new shoot with all relations for SSE
+    const newShootWithRelations = await prisma.shoot.findUnique({
+      where: { id: newShoot.id },
+      include: {
+        client: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            company: true,
+            requiresTopicsApproval: true,
+          },
+        },
+        team: {
+          select: {
+            id: true,
+            name: true,
+            color: true,
+          },
+        },
+        shootStages: {
+          include: {
+            assignedTo: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              },
+            },
+          },
+          orderBy: {
+            dueDate: "asc",
+          },
+        },
+      },
+    });
+
+    // Invalidate shoot cache for both old and new dates
+    await invalidateShootCache(new Date(oldShoot.date));
+    await invalidateShootCache(new Date(newDate));
+
+    // Publish to Redis for SSE
+    try {
+      await publish("shoots:created", {
+        shoot: newShootWithRelations,
+        userId: session.user.id,
+      });
+      await publish("shoots:status-changed", {
+        shoot: { ...oldShoot, status: "cancelled" },
+        oldStatus: oldShoot.status,
+        newStatus: "cancelled",
+        userId: session.user.id,
+      });
+      if (oldShoot.teamId) {
+        await publish(`shoots:team:${oldShoot.teamId}`, {
+          type: "postponed",
+          oldShoot: { ...oldShoot, status: "cancelled" },
+          newShoot: newShootWithRelations,
+          userId: session.user.id,
+        });
+      }
+    } catch (error) {
+      logger.error("Failed to publish shoot postponed event:", error);
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: newShootWithRelations,
+      message: "Shoot postponed successfully",
+    });
+  } catch (error) {
+    logger.error("Postpone shoot error:", error);
+    if (error instanceof z.ZodError) {
+      logger.error("Validation errors:", error.issues);
+      logger.error("Request body:", body);
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Invalid request data",
+          details: error.issues.map((e) => ({
+            path: e.path.join("."),
+            message: e.message,
+          })),
+        },
+        { status: 400 },
+      );
+    }
+    return NextResponse.json(
+      { success: false, error: "Internal server error" },
+      { status: 500 },
+    );
+  }
+}

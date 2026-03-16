@@ -1,0 +1,123 @@
+import { NextRequest, NextResponse } from "next/server";
+import { logger } from "@/lib/logger";
+import { auth } from "@/lib/auth/config";
+import { prisma } from "@/lib/db";
+import bcrypt from "bcryptjs";
+import { createActivityLog } from "@/lib/utils/activity-logger";
+import { publish } from "@/lib/pubsub";
+import { invalidateStaffCache } from "@/lib/cache/staff";
+
+// Generate a random temporary password
+function generateTempPassword(): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%";
+  let password = "";
+  for (let i = 0; i < 12; i++) {
+    password += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return password;
+}
+
+type RouteContext = {
+  params: Promise<{
+    id: string;
+  }>;
+};
+
+export async function POST(request: NextRequest, context: RouteContext) {
+  try {
+    const { id: userId } = await context.params;
+    const session = await auth();
+
+    if (!session?.user?.id) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 }
+      );
+    }
+
+    const userRole = session.user.role;
+
+    // Only Directors can reset passwords
+    if (userRole !== "DIRECTOR") {
+      return NextResponse.json(
+        { success: false, error: "Only directors can reset user passwords" },
+        { status: 403 }
+      );
+    }
+
+    // Check if user exists
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user) {
+      return NextResponse.json(
+        { success: false, error: "User not found" },
+        { status: 404 }
+      );
+    }
+
+    // Check if user has an account
+    if (!user.password) {
+      return NextResponse.json(
+        { success: false, error: "User doesn't have an account yet" },
+        { status: 400 }
+      );
+    }
+
+    // Generate new temporary password
+    const tempPassword = generateTempPassword();
+    const hashedPassword = await bcrypt.hash(tempPassword, 10);
+
+    // Update user with new password and set requirePasswordChange flag
+    const updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        password: hashedPassword,
+        requirePasswordChange: true,
+      },
+    });
+
+    // Log the activity
+    await createActivityLog({
+      userId: session.user.id,
+      action: "password_reset",
+      entityType: "staff",
+      entityId: userId,
+      description: `Reset password for "${user.name}" (${user.email})`,
+      metadata: {
+        staffId: userId,
+        name: user.name,
+        email: user.email,
+      },
+      oldValues: {
+        requirePasswordChange: user.requirePasswordChange,
+      },
+      newValues: {
+        requirePasswordChange: updatedUser.requirePasswordChange,
+      },
+    });
+
+    await invalidateStaffCache();
+    try {
+      await publish("staff:list", { type: "staff_updated", staffId: userId });
+    } catch (e) {
+      // Non-fatal
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        email: user.email,
+        tempPassword: tempPassword,
+      },
+      message: "Password reset successfully",
+    });
+  } catch (error) {
+    logger.error("Password reset error:", error);
+    return NextResponse.json(
+      { success: false, error: "Internal server error" },
+      { status: 500 }
+    );
+  }
+}

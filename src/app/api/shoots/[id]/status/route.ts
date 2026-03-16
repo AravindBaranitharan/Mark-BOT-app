@@ -1,0 +1,169 @@
+import { NextRequest, NextResponse } from "next/server";
+import { logger } from "@/lib/logger";
+import { auth } from "@/lib/auth/config";
+import { prisma } from "@/lib/db";
+import { z } from "zod";
+import { createActivityLog } from "@/lib/utils/activity-logger";
+import { publish } from "@/lib/pubsub";
+import { invalidateShootCache } from "@/lib/cache/shoots";
+
+const updateShootStatusSchema = z.object({
+  status: z.enum(["scheduled", "completed", "cancelled", "postponed"]),
+});
+
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> },
+) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
+    }
+
+    const userRole = session.user.role;
+    const { id: shootId } = await context.params;
+    const body = await request.json();
+    const { status } = updateShootStatusSchema.parse(body);
+
+    // Check if shoot exists
+    const shoot = await prisma.shoot.findUnique({
+      where: { id: shootId },
+      include: {
+        client: true,
+        team: true,
+      },
+    });
+
+    if (!shoot) {
+      return NextResponse.json(
+        { success: false, error: "Shoot not found" },
+        { status: 404 },
+      );
+    }
+
+    // Check permissions
+    let managerTeamIds: string[] = [];
+    if (userRole === "TEAM_MANAGER") {
+      const memberships = await prisma.teamMembership.findMany({
+        where: { userId: session.user.id },
+        select: { teamId: true },
+      });
+      managerTeamIds = memberships.map((membership) => membership.teamId);
+    }
+
+    const canUpdateStatus =
+      ["DIRECTOR", "PROJECT_MANAGER"].includes(userRole) ||
+      (userRole === "TEAM_MANAGER" &&
+        shoot.teamId !== null &&
+        managerTeamIds.includes(shoot.teamId));
+
+    if (!canUpdateStatus) {
+      // Log debug information for troubleshooting
+      if (userRole === "TEAM_MANAGER") {
+        console.log("Permission check failed for TEAM_MANAGER:", {
+          userId: session.user.id,
+          shootId: shoot.id,
+          shootTeamId: shoot.teamId,
+          managerTeamIds,
+          isTeamMember:
+            shoot.teamId !== null && managerTeamIds.includes(shoot.teamId),
+        });
+      }
+      return NextResponse.json(
+        { success: false, error: "Insufficient permissions" },
+        { status: 403 },
+      );
+    }
+
+    // Note: Removed 10-day constraint for marking shoots as completed
+    // This allows marking shoots as completed at any time, which is useful for data onboarding
+
+    // Update shoot status
+    const updatedShoot = await prisma.shoot.update({
+      where: { id: shootId },
+      data: { status },
+      include: {
+        client: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            company: true,
+          },
+        },
+        team: {
+          select: {
+            id: true,
+            name: true,
+            color: true,
+          },
+        },
+      },
+    });
+
+    // Log the activity
+    await createActivityLog({
+      userId: session.user.id,
+      action: "status_changed",
+      entityType: "shoot",
+      entityId: shoot.id,
+      description: `Changed shoot "${shoot.title}" status from "${shoot.status}" to "${status}"`,
+      metadata: {
+        shootId: shoot.id,
+        clientId: shoot.clientId,
+        teamId: shoot.teamId,
+      },
+      oldValues: {
+        status: shoot.status,
+      },
+      newValues: {
+        status: updatedShoot.status,
+      },
+      teamId: shoot.teamId || undefined,
+    });
+
+    // Invalidate shoot cache
+    await invalidateShootCache(new Date(shoot.date));
+
+    // Publish to Redis for SSE
+    try {
+      await publish("shoots:status-changed", {
+        shoot: updatedShoot,
+        oldStatus: shoot.status,
+        newStatus: status,
+        userId: session.user.id,
+      });
+      if (shoot.teamId) {
+        await publish(`shoots:team:${shoot.teamId}`, {
+          type: "status-changed",
+          shoot: updatedShoot,
+          userId: session.user.id,
+        });
+      }
+    } catch (error) {
+      logger.error("Failed to publish shoot status changed event:", error);
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: updatedShoot,
+      message: `Shoot ${status} successfully`,
+    });
+  } catch (error) {
+    logger.error("Update shoot status error:", error);
+    if (error instanceof z.ZodError) {
+      return NextResponse.json(
+        { success: false, error: "Invalid status value" },
+        { status: 400 },
+      );
+    }
+    return NextResponse.json(
+      { success: false, error: "Internal server error" },
+      { status: 500 },
+    );
+  }
+}

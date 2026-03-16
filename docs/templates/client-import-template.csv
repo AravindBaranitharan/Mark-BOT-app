@@ -1,0 +1,9 @@
+ClientName,Email,Company,Phone,Address,Niche,TeamName,ProjectType,BillingCycle,OnboardingDate,IsActive,IsClosed,InventoryVideos,POC1_Name,POC1_Email,POC1_Phone,POC1_Designation,POC2_Name,POC2_Email,POC2_Phone,POC2_Designation,POC3_Name,POC3_Email,POC3_Phone,POC3_Designation
+John Smith,john.smith@acme.com,Acme Corporation,+1-555-0123,"123 Main St, New York, NY 10001",Technology,Alpha,1-month,20th,2024-01-15,true,false,12,Jane Doe,jane.doe@acme.com,+1-555-0124,Marketing Manager,Bob Johnson,bob.j@acme.com,+1-555-0125,Creative Director,,
+Sarah Williams,sarah.w@techstart.io,TechStart Inc,+1-555-0200,"456 Tech Ave, San Francisco, CA 94102",E-commerce,Delegates,3-months,1st,2024-02-01,true,false,8,Mike Chen,mike.c@techstart.io,+1-555-0201,Product Manager,,,,
+David Brown,david.b@healthplus.com,HealthPlus Medical,+1-555-0300,"789 Health Blvd, Boston, MA 02101",Healthcare,Sentinals,1-month,15th,2024-03-10,true,false,15,Emily Davis,emily.d@healthplus.com,+1-555-0301,Operations Director,Tom Wilson,tom.w@healthplus.com,+1-555-0302,Marketing Lead,,
+Lisa Anderson,lisa.a@fashionbrand.com,Fashion Brand Co,+1-555-0400,"321 Fashion St, Los Angeles, CA 90001",Retail,Alpha,1-month,5th,2024-04-01,true,false,20,Robert Taylor,robert.t@fashionbrand.com,+1-555-0401,Brand Manager,Susan Lee,susan.l@fashionbrand.com,+1-555-0402,Social Media Manager,,
+Michael Chen,michael.c@foodcorp.com,Food Corp,+1-555-0500,"654 Food Ave, Chicago, IL 60601",Food & Beverage,Delegates,3-months,10th,2024-05-15,true,false,6,Patricia White,patricia.w@foodcorp.com,+1-555-0501,Marketing Director,,,,
+
+
+

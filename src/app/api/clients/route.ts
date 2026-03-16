@@ -1,0 +1,199 @@
+import { NextRequest, NextResponse } from "next/server";
+import { logger } from "@/lib/logger";
+import { auth } from "@/lib/auth/config";
+import { apiError } from "@/lib/api-error";
+import { clientService } from "@/lib/db/services";
+import { createClientSchema } from "@/lib/validations";
+import { createActivityLog } from "@/lib/utils/activity-logger";
+import { publish } from "@/lib/pubsub";
+import {
+  getCachedClients,
+  cacheClients,
+  invalidateClientCache,
+} from "@/lib/cache/clients";
+import { invalidateDashboardStats } from "@/lib/cache/dashboard-stats";
+import { prisma } from "@/lib/db";
+
+export async function GET(request: NextRequest) {
+  try {
+    const session = await auth();
+
+    if (!session?.user?.id) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
+    }
+
+    const userRole = session.user.role;
+
+    // Check permissions - allow Directors, PMs, Team Managers, Accountants, and team members
+    const hasDirectPermission = [
+      "DIRECTOR",
+      "PROJECT_MANAGER",
+      "TEAM_MANAGER",
+      "ACCOUNTANT",
+    ].includes(userRole);
+
+    // If user doesn't have direct permission, check if they're a member of any team
+    // (This allows team members like designers to view clients)
+    if (!hasDirectPermission) {
+      const userTeams = await prisma.teamMembership.findMany({
+        where: { userId: session.user.id },
+        include: { team: true },
+      });
+
+      // If user is not a member of any team, deny access
+      if (userTeams.length === 0) {
+        return NextResponse.json(
+          { success: false, error: "Insufficient permissions" },
+          { status: 403 },
+        );
+      }
+    }
+
+    // Get teamId from query params if needed
+    const { searchParams } = new URL(request.url);
+    const teamId = searchParams.get("teamId") || undefined;
+
+    // Include inactive clients for Directors and Project Managers to show accurate stats
+    const includeInactive = ["DIRECTOR", "PROJECT_MANAGER"].includes(userRole);
+
+    // Try cache first
+    const cachedClients = await getCachedClients(teamId, includeInactive);
+    if (cachedClients) {
+      return NextResponse.json({
+        success: true,
+        data: cachedClients,
+        cached: true,
+      });
+    }
+
+    // Fetch from database (lightweight list: no projects/pipelines)
+    const clients = await clientService.findAllForList(teamId, includeInactive);
+
+    // Cache the result
+    await cacheClients(clients, teamId, includeInactive);
+
+    return NextResponse.json({
+      success: true,
+      data: clients,
+    });
+  } catch (error) {
+    logger.error("Clients fetch error:", error);
+    return apiError(500, "Internal server error");
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const session = await auth();
+
+    if (!session?.user?.id) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
+    }
+
+    const userRole = session.user.role;
+
+    // Only Directors and Project Managers can create clients
+    if (!["DIRECTOR", "PROJECT_MANAGER"].includes(userRole)) {
+      return NextResponse.json(
+        { success: false, error: "Only directors and PMs can create clients" },
+        { status: 403 },
+      );
+    }
+
+    const body = await request.json();
+    const validatedData = createClientSchema.parse(body);
+
+    // Format the data for the service
+    const clientData = {
+      name: validatedData.name,
+      email: validatedData.email,
+      company: validatedData.company,
+      phone: validatedData.phone,
+      address: validatedData.address,
+      niche: validatedData.niche,
+      teamId: validatedData.teamId,
+      pointsOfContact: validatedData.pointsOfContact.map((poc) => ({
+        name: poc.name,
+        email: poc.email ?? null,
+        phone: poc.phone ?? null,
+        designation: poc.designation ?? null,
+      })),
+      invoiceFormat: validatedData.projectType,
+      startDate: validatedData.onboardingDate,
+      billingCycle: validatedData.billingCycle ?? null,
+    };
+
+    const client = await clientService.create(clientData);
+
+    // Log the activity
+    await createActivityLog({
+      userId: session.user.id,
+      action: "created",
+      entityType: "client",
+      entityId: client.id,
+      description: `Created client "${client.name}"${
+        client.company ? ` (${client.company})` : ""
+      }`,
+      metadata: {
+        clientId: client.id,
+        name: client.name,
+        company: client.company,
+        teamId: client.teamId,
+      },
+      newValues: {
+        name: client.name,
+        email: client.email,
+        company: client.company,
+        phone: client.phone,
+        niche: client.niche,
+        teamId: client.teamId,
+      },
+      teamId: client.teamId || undefined,
+    });
+
+    // Invalidate caches
+    await invalidateClientCache(client.teamId || undefined);
+    await invalidateDashboardStats(); // Invalidate global overview
+
+    // Publish to Redis for SSE
+    try {
+      await publish("clients:created", {
+        client,
+        userId: session.user.id,
+      });
+      if (client.teamId) {
+        await publish(`clients:team:${client.teamId}`, {
+          client,
+          userId: session.user.id,
+        });
+      }
+    } catch (error) {
+      logger.error("Failed to publish client created event:", error);
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: client,
+      message: "Client created successfully",
+    });
+  } catch (error) {
+    logger.error("Client creation error:", error);
+
+    if (error instanceof Error && error.name === "ZodError") {
+      return apiError(400, "Invalid input data", {
+        details: error.message,
+      });
+    }
+
+    return apiError(
+      500,
+      error instanceof Error ? error.message : "Internal server error"
+    );
+  }
+}

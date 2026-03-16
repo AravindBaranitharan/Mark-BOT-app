@@ -1,0 +1,909 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User Roles
+enum UserRole {
+  UNASSIGNED
+  DIRECTOR
+  PROJECT_MANAGER
+  TEAM_MANAGER
+  TEAM_MEMBER
+  CLIENT
+  ACCOUNTANT
+}
+
+// Task Status
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+// Pipeline Stage
+enum PipelineStage {
+  TOPIC
+  TOPIC_APPROVAL
+  SCRIPT
+  SCRIPT_APPROVAL
+  SHOOT
+  EDIT
+  FINAL_APPROVAL
+  PUBLISH
+}
+
+// Invoice Status
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+// Notification Type
+enum NotificationType {
+  TASK_ASSIGNED
+  TASK_COMPLETED
+  APPROVAL_REQUESTED
+  APPROVAL_APPROVED
+  APPROVAL_REJECTED
+  INVOICE_RAISED
+  INVOICE_DUE
+  CALENDAR_CHANGE
+  COMMENT_ADDED
+}
+
+// Attendance Status
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LEAVE // Loss of Pay (unpaid leave)
+  WORK_FROM_HOME
+  HOLIDAY
+}
+
+// Leave Request Status
+enum LeaveRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+// Leave Type
+enum LeaveType {
+  SICK_LEAVE
+  CASUAL_LEAVE
+  EARNED_LEAVE
+  COMPENSATORY_LEAVE
+  LOSS_OF_PAY
+  OTHER
+}
+
+// Permission Type
+enum PermissionType {
+  LATE_ARRIVAL
+  EARLY_DEPARTURE
+  SHORT_LEAVE
+  OTHER
+}
+
+// User Model
+model User {
+  id                    String    @id @default(cuid())
+  email                 String    @unique
+  name                  String?
+  password              String?
+  role                  UserRole  @default(UNASSIGNED)
+  avatar                String?
+  phone                 String?
+  hireDate              DateTime?
+  salary                String?
+  position              String?
+  skills                String[] // Array of skill strings
+  isActive              Boolean   @default(true)
+  requirePasswordChange Boolean   @default(false) // Force password change on next login
+  lastPasswordChange    DateTime? // Track when password was last changed
+  lastDate              DateTime? // Last working date (for terminated/resigned staff)
+  terminationType       String? // "FIRED" or "RESIGNED"
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  // Relations
+  teamMemberships           TeamMembership[]
+  assignedTasks             Task[]
+  createdTasks              Task[]                         @relation("TaskCreator")
+  comments                  Comment[]
+  notifications             Notification[]
+  invoices                  Invoice[]                      @relation("InvoiceCreator")
+  clientAccounts            ClientAccount[]
+  dashboardStats            DashboardStats?
+  calendarEvents            CalendarEvent[]                @relation("EventAssignments")
+  approvals                 Approval[]
+  assignedDeadlines         Deadline[]
+  createdDeadlines          Deadline[]                     @relation("DeadlineCreator")
+  assignedShootStages       ShootStage[]                   @relation("ShootStageAssignee")
+  assignedDailyTodos        DailyTodo[]                    @relation("DailyTodoAssignee")
+  createdDailyTodos         DailyTodo[]                    @relation("DailyTodoCreator")
+  activityLogs              ActivityLog[]
+  sidebarPreference         UserSidebarPreference? // Inverse relation
+  attendances               Attendance[]
+  hourlyCheckIns            HourlyCheckIn[]
+  leaveRequests             LeaveRequest[]
+  approvedLeaves            LeaveRequest[]                 @relation("LeaveApprover")
+  permissionRequests        PermissionRequest[]
+  approvedPermissions       PermissionRequest[]            @relation("PermissionApprover")
+  monthlyLeaveBalances      MonthlyLeaveBalance[]
+  socialMediaManagedClients SocialMediaManagerAssignment[] @relation("SocialMediaManager")
+  designerAssignedClients   DesignerAssignment[]           @relation("Designer")
+  defaulterExcusals         DefaulterExcusal[]
+
+  @@map("users")
+}
+
+// Team Model
+model Team {
+  id            String   @id @default(cuid())
+  name          String
+  description   String?
+  color         String? // Hex color for calendar display
+  isActive      Boolean  @default(true)
+  showInSidebar Boolean  @default(false)
+  displayOrder  Int      @default(0) // Order for displaying teams (lower = first)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  members      TeamMembership[]
+  clients      Client[]
+  shoots       Shoot[]
+  deadlines    Deadline[]
+  dailyTodos   DailyTodo[]
+  activityLogs ActivityLog[]
+
+  @@map("teams")
+}
+
+// Team Membership
+model TeamMembership {
+  id     String @id @default(cuid())
+  userId String
+  teamId String
+  role   String // "manager" or "member"
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, teamId])
+  @@map("team_memberships")
+}
+
+// Client Model
+model Client {
+  id                     String    @id @default(cuid())
+  name                   String
+  email                  String
+  company                String?
+  phone                  String?
+  address                String?
+  niche                  String? // Client's industry or niche
+  pointsOfContact        Json? // Array of POC objects: [{name, phone, designation}]
+  invoiceFormat          String? // "1-month" or "3-months"
+  billingCycle           String? // e.g., "20th", "1st"
+  startDate              DateTime? // Contract start date
+  requiresTopicsApproval Boolean   @default(true) // Whether client requires topics approval
+  isActive               Boolean   @default(true)
+  isClosed               Boolean   @default(false) // Marks client as closed (no longer managing their content)
+  inventoryVideos        Int       @default(0)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  // Relations
+  teamId                       String?
+  team                         Team?                         @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  shoots                       Shoot[]
+  projects                     Project[]
+  accounts                     ClientAccount[]
+  pipelines                    Pipeline[]
+  invoices                     Invoice[]
+  deadlines                    Deadline[]
+  reels                        Reel[]
+  socialMediaManagerAssignment SocialMediaManagerAssignment?
+  designerAssignment           DesignerAssignment?
+  postingSchedule              ClientPostingSchedule?
+  postingRecords               ClientPostingRecord[]
+  postingMonthCounters         ClientPostingMonthCounter[]
+
+  @@index([teamId])
+  @@index([isActive, isClosed])
+  @@map("clients")
+}
+
+// Client Account (for client portal access)
+model ClientAccount {
+  id       String  @id @default(cuid())
+  email    String  @unique
+  password String
+  clientId String  @unique
+  userId   String?
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user   User?  @relation(fields: [userId], references: [id])
+
+  @@map("client_accounts")
+}
+
+// Shoot Model (Primary organizing unit for video production)
+model Shoot {
+  id               String   @id @default(cuid())
+  date             DateTime
+  title            String
+  location         String?
+  shootType        String   @default("indoor") // "indoor" or "outdoor"
+  duration         String   @default("full") // "full" or "half"
+  timeSlot         String? // "forenoon" or "afternoon" (only for half-day)
+  status           String   @default("scheduled") // "scheduled", "completed", "cancelled", "postponed"
+  videographerTeam String? // Videographer team name (dummy for now)
+  contactPerson    String? // Contact person from client
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // Relations
+  clientId    String
+  client      Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  teamId      String? // Content Creation Team
+  team        Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  projects    Project[]
+  assets      Asset[]
+  videos      Video[]
+  deadlines   Deadline[]
+  shootStages ShootStage[]
+  dailyTodos  DailyTodo[]
+  reels       Reel[]
+  topics      Topic[] // Topics for this shoot
+
+  @@index([date, teamId])
+  @@index([clientId, date])
+  @@map("shoots")
+}
+
+// Video Model (Produced content from shoots)
+model Video {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  status      String   @default("draft") // "draft", "editing", "review", "published", "archived"
+  duration    String?
+  views       Int      @default(0)
+  thumbnail   String?
+  fileUrl     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  shootId String?
+  shoot   Shoot?  @relation(fields: [shootId], references: [id])
+
+  @@map("videos")
+}
+
+// Project Model
+model Project {
+  id          String    @id @default(cuid())
+  name        String
+  description String?
+  status      String    @default("active")
+  progress    Int       @default(0) // 0-100
+  startDate   DateTime?
+  endDate     DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relations
+  clientId       String
+  client         Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  shootId        String?
+  shoot          Shoot?          @relation(fields: [shootId], references: [id])
+  tasks          Task[]
+  assets         Asset[]
+  calendarEvents CalendarEvent[]
+
+  @@map("projects")
+}
+
+// Task Model
+model Task {
+  id          String     @id @default(cuid())
+  title       String
+  description String?
+  status      TaskStatus @default(TODO)
+  dueDate     DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  // Relations
+  projectId      String
+  project        Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assigneeId     String?
+  assignee       User?         @relation(fields: [assigneeId], references: [id])
+  creatorId      String
+  creator        User          @relation("TaskCreator", fields: [creatorId], references: [id])
+  comments       Comment[]
+  approvals      Approval[]
+  pipelineItemId String?
+  pipelineItem   PipelineItem? @relation(fields: [pipelineItemId], references: [id])
+
+  @@map("tasks")
+}
+
+// Pipeline Model (for client-specific pipeline stages)
+model Pipeline {
+  id        String   @id @default(cuid())
+  name      String
+  stages    String[] // Array of stage names
+  clientId  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  client Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  items  PipelineItem[]
+
+  @@map("pipelines")
+}
+
+// Pipeline Item (deliverable in pipeline)
+model PipelineItem {
+  id        String        @id @default(cuid())
+  title     String
+  stage     PipelineStage
+  dueDate   DateTime?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  // Relations
+  pipelineId String
+  pipeline   Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  tasks      Task[]
+
+  @@map("pipeline_items")
+}
+
+// Asset Model
+model Asset {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  filePath    String
+  fileSize    Int
+  mimeType    String
+  type        String   @default("video") // "video", "image", "audio", "document"
+  status      String   @default("draft") // "draft", "uploaded", "approved", "final"
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  projectId   String
+  project     Project      @relation(fields: [projectId], references: [id])
+  shootId     String?
+  shoot       Shoot?       @relation(fields: [shootId], references: [id])
+  fileUploads FileUpload[]
+  approvals   Approval[]
+
+  @@map("assets")
+}
+
+// Invoice Model
+model Invoice {
+  id        String        @id @default(cuid())
+  number    String        @unique
+  amount    Decimal
+  status    InvoiceStatus @default(DRAFT)
+  dueDate   DateTime
+  paidDate  DateTime?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  // Relations
+  clientId  String
+  client    Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  creatorId String
+  creator   User   @relation("InvoiceCreator", fields: [creatorId], references: [id])
+
+  @@map("invoices")
+}
+
+// Comment Model
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  taskId String
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@map("comments")
+}
+
+// Notification Model
+model Notification {
+  id        String           @id @default(cuid())
+  title     String
+  message   String
+  type      NotificationType
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  // Relations
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@map("notifications")
+}
+
+// Calendar Event Model
+model CalendarEvent {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  startDate   DateTime
+  endDate     DateTime
+  type        String // "shoot", "edit", "deadline", "meeting"
+  location    String?
+  isAllDay    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  projectId     String?
+  project       Project? @relation(fields: [projectId], references: [id])
+  assignedUsers User[]   @relation("EventAssignments")
+
+  @@map("calendar_events")
+}
+
+// Dashboard Stats Model (for caching KPIs)
+model DashboardStats {
+  id        String   @id @default(cuid())
+  userId    String
+  stats     Json // Store KPIs as JSON
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId])
+  @@map("dashboard_stats")
+}
+
+// File Upload Model (for asset management)
+model FileUpload {
+  id           String   @id @default(cuid())
+  filename     String
+  originalName String
+  filePath     String
+  fileSize     Int
+  mimeType     String
+  uploadedBy   String
+  createdAt    DateTime @default(now())
+
+  // Relations
+  assetId String?
+  asset   Asset?  @relation(fields: [assetId], references: [id])
+
+  @@map("file_uploads")
+}
+
+// Approval Workflow Model
+model Approval {
+  id          String   @id @default(cuid())
+  type        String // "asset", "script", "final_deliverable"
+  status      String   @default("pending") // "pending", "approved", "rejected"
+  requestedBy String
+  approvedBy  String?
+  comments    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  assetId String?
+  asset   Asset?  @relation(fields: [assetId], references: [id])
+  taskId  String?
+  task    Task?   @relation(fields: [taskId], references: [id])
+  userId  String
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@map("approvals")
+}
+
+// Custom Deadline Model (for shoot-related deadlines)
+model Deadline {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  dueDate     DateTime
+  type        String // "topic", "script", "approval", "custom"
+  status      String   @default("pending") // "pending", "in_progress", "completed", "cancelled"
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  shootId      String?
+  shoot        Shoot?  @relation(fields: [shootId], references: [id], onDelete: Cascade)
+  teamId       String
+  team         Team    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  clientId     String?
+  client       Client? @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  assignedToId String?
+  assignedTo   User?   @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdById  String
+  createdBy    User    @relation("DeadlineCreator", fields: [createdById], references: [id])
+
+  @@map("deadlines")
+}
+
+model ShootStage {
+  id           String    @id @default(cuid())
+  shootId      String
+  shoot        Shoot     @relation(fields: [shootId], references: [id], onDelete: Cascade)
+  stage        String // script_planning, script_writing, shooting, editing, quality_control, delivery
+  status       String    @default("not_started") // not_started, in_progress, completed, blocked
+  assignedToId String?
+  assignedTo   User?     @relation("ShootStageAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  dueDate      DateTime
+  completedAt  DateTime?
+  notes        String?
+  blockers     String[] // Array of blocker descriptions
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations for daily todos
+  dailyTodos DailyTodo[]
+
+  @@map("shoot_stages")
+}
+
+model DailyTodo {
+  id           String      @id @default(cuid())
+  title        String
+  description  String?
+  date         DateTime // The date this todo is due
+  status       String      @default("pending") // pending, in_progress, qc, completed, delayed, not_completed, cancelled
+  assignedToId String
+  assignedTo   User        @relation("DailyTodoAssignee", fields: [assignedToId], references: [id], onDelete: Cascade)
+  createdById  String
+  createdBy    User        @relation("DailyTodoCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  teamId       String
+  team         Team        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  shootId      String? // Optional link to shoot
+  shoot        Shoot?      @relation(fields: [shootId], references: [id], onDelete: SetNull)
+  shootStageId String? // Optional link to shoot stage
+  shootStage   ShootStage? @relation(fields: [shootStageId], references: [id], onDelete: SetNull)
+  deadlineType String? // Type of deadline (topics_planning, script_writing, etc.)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("daily_todos")
+}
+
+// Topic Model (Separate table for managing topics)
+model Topic {
+  id        String   @id @default(cuid())
+  name      String // Topic name
+  shootId   String // Topic belongs to a shoot
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  shoot Shoot  @relation(fields: [shootId], references: [id], onDelete: Cascade)
+  reels Reel[] // Reels that use this topic
+
+  @@unique([shootId, name]) // Unique topic per shoot
+  @@index([shootId])
+  @@map("topics")
+}
+
+// Reel Model (Based on CSV structure)
+model Reel {
+  id            String    @id @default(cuid())
+  shootDate     DateTime?
+  topics        String? // Content topic/title (kept for backward compatibility)
+  topicId       String? // Reference to Topic (optional for new implementation)
+  topic         Topic?    @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  writersName   String? // Writer's name
+  // roughCut        String?  // Rough cut status - REMOVED: No longer used
+  videoEditor   String? // Video editor name
+  videoStatus   String? // Video status (Posted, Delivered, etc.)
+  completedDate DateTime?
+  qc            String? // Quality control person
+  deliveredDate DateTime?
+  postedBy      String? // Social media manager who posted the reel
+  postedDate    DateTime?
+  link          String? // Instagram/social media link
+  displayOrder  Int? // Display order for drag-and-drop reordering
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  clientId String
+  client   Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  shootId  String?
+  shoot    Shoot?  @relation(fields: [shootId], references: [id], onDelete: SetNull)
+
+  @@map("reels")
+}
+
+// Social Media Manager Assignment Model
+model SocialMediaManagerAssignment {
+  id         String   @id @default(cuid())
+  clientId   String   @unique
+  managerId  String // User ID (member of social-media-marketing team)
+  assignedAt DateTime @default(now())
+  assignedBy String? // User ID who made the assignment
+
+  // Relations
+  client  Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  manager User   @relation("SocialMediaManager", fields: [managerId], references: [id], onDelete: Cascade)
+
+  @@map("social_media_manager_assignments")
+}
+
+// Designer Assignment Model
+model DesignerAssignment {
+  id         String   @id @default(cuid())
+  clientId   String   @unique
+  designerId String // User ID (member of designing team)
+  assignedAt DateTime @default(now())
+  assignedBy String? // User ID who made the assignment
+
+  // Relations
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  designer User   @relation("Designer", fields: [designerId], references: [id], onDelete: Cascade)
+
+  @@map("designer_assignments")
+}
+
+// Client Posting Schedule Model
+model ClientPostingSchedule {
+  id                 String   @id @default(cuid())
+  clientId           String   @unique
+  initialPostingDate DateTime // Starting date for posting
+  frequency          String // "daily" | "alternate_days"
+  postingTime        String // Time in HH:MM format (24-hour)
+  billingDate        Int? // Day of month for billing (1-31, e.g., 20 for 20th)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  // Relations
+  client         Client                @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  postingRecords ClientPostingRecord[]
+
+  @@map("client_posting_schedules")
+}
+
+// Client Posting Record Model
+model ClientPostingRecord {
+  id                 String    @id @default(cuid())
+  clientId           String
+  scheduleId         String
+  scheduledDate      DateTime // The date this post was scheduled for
+  status             String    @default("pending") // "posted" | "missed" | "planned" | "pending" | "posting_date"
+  postedDate         DateTime? // Actual date when posted (if status is "posted")
+  plannedDate        DateTime? // Rescheduled date (if status is "planned")
+  videoMonth         String? // YYYY-MM format - tracks which month's videos are being posted (for billing cycle)
+  reelSequenceNumber Int? // Unique sequential number (1-15) for this reel within the videoMonth
+  reelId             String? // ID of the reel that was posted (if selected from stashed reels)
+  reelTitle          String? // Title of the reel posted (either from reel topics or manually entered)
+  isBacklog          Boolean   @default(false) // True if this was a missed post that hasn't been handled
+  notes              String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  // Relations
+  client   Client                @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  schedule ClientPostingSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, scheduledDate]) // One record per client per date
+  @@unique([clientId, videoMonth, reelSequenceNumber]) // Unique sequence number per videoMonth
+  @@index([clientId, scheduledDate])
+  @@index([scheduleId])
+  @@index([status])
+  @@index([videoMonth])
+  @@map("client_posting_records")
+}
+
+// Client Posting Month Counter Model
+// Tracks active count and last sequence number per client+videoMonth for atomic operations
+model ClientPostingMonthCounter {
+  id                 String   @id @default(cuid())
+  clientId           String
+  videoMonth         String // YYYY-MM format
+  activeCount        Int      @default(0) // Number of records with status "posting_date"
+  lastSequenceNumber Int      @default(0) // Last assigned sequence number (0-15)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  // Relations
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, videoMonth]) // One counter per client per videoMonth
+  @@index([clientId, videoMonth])
+  @@map("client_posting_month_counters")
+}
+
+// Activity Log Model (for tracking user actions)
+model ActivityLog {
+  id          String   @id @default(cuid())
+  action      String // "created", "updated", "deleted", "status_changed", etc.
+  entityType  String // "shoot", "deadline", "reel", "todo", "team", etc.
+  entityId    String? // ID of the affected entity
+  description String // Human-readable description of the action
+  metadata    Json? // Additional context (old values, new values, etc.)
+  createdAt   DateTime @default(now())
+
+  // Relations
+  userId String
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teamId String?
+  team   Team?   @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@index([teamId, createdAt])
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+  @@map("activity_logs")
+}
+
+// User Sidebar Preference Model
+model UserSidebarPreference {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  itemOrder   Json // { "Production": ["dashboard", "assets", ...], "Management": [...], "Teams": [...] }
+  hiddenItems String[] // ["assets", "scripts", ...]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("user_sidebar_preferences")
+}
+
+// Attendance Record - Daily attendance entry
+model Attendance {
+  id           String           @id @default(cuid())
+  userId       String
+  date         DateTime // Date of attendance (only date part matters)
+  status       AttendanceStatus @default(PRESENT)
+  checkInTime  DateTime? // When user checked in
+  checkOutTime DateTime? // When user checked out
+  notes        String? // Optional notes
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leaveRequestId String?
+  leaveRequest   LeaveRequest? @relation(fields: [leaveRequestId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, date]) // One attendance record per user per day
+  @@index([userId, date])
+  @@index([date])
+  @@map("attendances")
+}
+
+// Hour-wise check-in slots for a given day
+model HourlyCheckIn {
+  id        String   @id @default(cuid())
+  userId    String
+  date      DateTime // Date of the attendance (only date part matters)
+  slotHour  Int      // 24h format hour for the slot (e.g. 11, 13, 15, 17, 19)
+  checkInAt DateTime // Exact time user checked in for this slot
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date, slotHour], name: "userId_date_slotHour")
+  @@index([userId, date])
+  @@map("hourly_check_ins")
+}
+
+// Leave Request
+model LeaveRequest {
+  id              String             @id @default(cuid())
+  userId          String
+  startDate       DateTime
+  endDate         DateTime
+  leaveType       LeaveType
+  reason          String
+  status          LeaveRequestStatus @default(PENDING)
+  approvedBy      String? // User ID who approved
+  approvedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  approver    User?        @relation("LeaveApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
+  attendances Attendance[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([startDate, endDate])
+  @@map("leave_requests")
+}
+
+// Permission Request (for late arrival, early departure, etc.)
+model PermissionRequest {
+  id              String             @id @default(cuid())
+  userId          String
+  date            DateTime // Date for which permission is requested
+  permissionType  PermissionType
+  startTime       DateTime? // For late arrival or short leave
+  endTime         DateTime? // For early departure or short leave
+  reason          String
+  status          LeaveRequestStatus @default(PENDING) // Reuse same enum
+  approvedBy      String?
+  approvedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  user     User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  approver User? @relation("PermissionApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([status])
+  @@index([date])
+  @@map("permission_requests")
+}
+
+// Defaulter excusal – record that a staff was excused from the check-in defaulters list (e.g. prior permission)
+model DefaulterExcusal {
+  id         String   @id @default(cuid())
+  userId     String
+  date       DateTime // Date excused (only date part matters)
+  excusedBy  String?  // User ID who excused (Director/PM)
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([date])
+  @@map("defaulter_excusals")
+}
+
+// Monthly Leave Balance - Tracks paid/unpaid leaves per month
+model MonthlyLeaveBalance {
+  id               String   @id @default(cuid())
+  userId           String
+  year             Int // e.g., 2024
+  month            Int // 1-12
+  paidLeavesUsed   Int      @default(0) // Count of paid leaves used
+  unpaidLeavesUsed Int      @default(0) // Count of unpaid leaves used
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, year, month])
+  @@index([userId, year, month])
+  @@map("monthly_leave_balances")
+}

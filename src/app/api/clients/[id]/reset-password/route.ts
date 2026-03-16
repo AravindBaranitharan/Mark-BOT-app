@@ -1,0 +1,100 @@
+import { NextRequest, NextResponse } from "next/server";
+import { logger } from "@/lib/logger";
+import { auth } from "@/lib/auth/config";
+import { prisma } from "@/lib/db";
+import bcrypt from "bcryptjs";
+
+function generateTempPassword(): string {
+  const chars =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
+  let password = "";
+  for (let i = 0; i < 12; i++) {
+    password += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return password;
+}
+
+type RouteContext = {
+  params: Promise<{
+    id: string;
+  }>;
+};
+
+export async function POST(request: NextRequest, context: RouteContext) {
+  try {
+    const { id: clientId } = await context.params;
+    const session = await auth();
+
+    if (!session?.user?.id) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 }
+      );
+    }
+
+    const userRole = session.user.role;
+
+    // Only Directors and Project Managers can reset client passwords
+    if (!["DIRECTOR", "PROJECT_MANAGER"].includes(userRole)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Only directors and PMs can reset client passwords",
+        },
+        { status: 403 }
+      );
+    }
+
+    // Check if client exists
+    const client = await prisma.client.findUnique({
+      where: { id: clientId },
+    });
+
+    if (!client) {
+      return NextResponse.json(
+        { success: false, error: "Client not found" },
+        { status: 404 }
+      );
+    }
+
+    // Check if client has an account
+    const clientAccount = await prisma.clientAccount.findFirst({
+      where: { clientId },
+    });
+
+    if (!clientAccount) {
+      return NextResponse.json(
+        { success: false, error: "Client does not have an account" },
+        { status: 400 }
+      );
+    }
+
+    // Generate new temporary password
+    const tempPassword = generateTempPassword();
+    const hashedPassword = await bcrypt.hash(tempPassword, 12);
+
+    // Update client account with new password
+    await prisma.clientAccount.update({
+      where: { id: clientAccount.id },
+      data: {
+        password: hashedPassword,
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        email: clientAccount.email,
+        tempPassword: tempPassword,
+        clientName: client.name,
+      },
+      message: "Password reset successfully",
+    });
+  } catch (error) {
+    logger.error("Password reset error:", error);
+    return NextResponse.json(
+      { success: false, error: "Internal server error" },
+      { status: 500 }
+    );
+  }
+}

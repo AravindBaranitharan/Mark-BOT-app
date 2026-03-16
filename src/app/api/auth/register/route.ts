@@ -1,0 +1,53 @@
+import { NextRequest, NextResponse } from "next/server";
+import { logger } from "@/lib/logger";
+import bcrypt from "bcryptjs";
+import { registerSchema } from "@/lib/validations";
+import { userService } from "@/lib/db/services";
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const validatedData = registerSchema.parse(body);
+
+    // Check if user already exists
+    const existingUser = await userService.findByEmail(validatedData.email);
+
+    if (existingUser) {
+      return NextResponse.json(
+        { success: false, error: "User with this email already exists" },
+        { status: 400 }
+      );
+    }
+
+    // Hash password
+    const hashedPassword = await bcrypt.hash(validatedData.password, 12);
+
+    // Create user in database
+    const user = await userService.create({
+      name: validatedData.name,
+      email: validatedData.email,
+      password: hashedPassword,
+      role: validatedData.role,
+    });
+
+    return NextResponse.json({
+      success: true,
+      data: user,
+      message: "User created successfully",
+    });
+  } catch (error) {
+    logger.error("Registration error:", error);
+
+    if (error instanceof Error && error.name === "ZodError") {
+      return NextResponse.json(
+        { success: false, error: "Invalid input data" },
+        { status: 400 }
+      );
+    }
+
+    return NextResponse.json(
+      { success: false, error: "Internal server error" },
+      { status: 500 }
+    );
+  }
+}
