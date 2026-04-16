@@ -45,6 +45,7 @@ const CACHE_GET_TIMEOUT_MS = 1500;
  * Get cached value. Returns null on error or if Redis takes longer than CACHE_GET_TIMEOUT_MS.
  */
 export async function getCache<T>(key: string): Promise<T | null> {
+  if (!isCacheAvailable()) return null;
   try {
     const redis = getRedisClient();
     const cached = await Promise.race([
@@ -73,6 +74,7 @@ export async function setCache(
   value: any,
   ttl: number = 300,
 ): Promise<void> {
+  if (!isCacheAvailable()) return;
   try {
     const redis = getRedisClient();
     await Promise.race([
@@ -93,6 +95,7 @@ export async function setCache(
  * Delete cached value
  */
 export async function deleteCache(key: string): Promise<void> {
+  if (!isCacheAvailable()) return;
   try {
     const redis = getRedisClient();
     await redis.del(key);
@@ -105,6 +108,7 @@ export async function deleteCache(key: string): Promise<void> {
  * Delete multiple cached values by pattern
  */
 export async function deleteCacheByPattern(pattern: string): Promise<void> {
+  if (!isCacheAvailable()) return;
   try {
     const redis = getRedisClient();
     const keys = await redis.keys(pattern);
