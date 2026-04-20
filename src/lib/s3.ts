@@ -1,0 +1,52 @@
+import {
+  S3Client,
+  PutObjectCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+const s3 = new S3Client({
+  region: process.env.AWS_REGION || "ap-south-1",
+  credentials: {
+    accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
+  },
+});
+
+const BUCKET = process.env.AWS_S3_BUCKET!;
+
+export function getS3Key(folder: string, filename: string): string {
+  const timestamp = Date.now();
+  const safe = filename.replace(/[^a-zA-Z0-9._-]/g, "_");
+  return `${folder}/${timestamp}_${safe}`;
+}
+
+export async function getPresignedUploadUrl(
+  s3Key: string,
+  mimeType: string,
+  expiresIn = 300,
+): Promise<string> {
+  const command = new PutObjectCommand({
+    Bucket: BUCKET,
+    Key: s3Key,
+    ContentType: mimeType,
+  });
+  return getSignedUrl(s3, command, { expiresIn });
+}
+
+export async function getPresignedDownloadUrl(
+  s3Key: string,
+  expiresIn = 3600,
+): Promise<string> {
+  const command = new GetObjectCommand({
+    Bucket: BUCKET,
+    Key: s3Key,
+  });
+  return getSignedUrl(s3, command, { expiresIn });
+}
+
+export async function deleteS3Object(s3Key: string): Promise<void> {
+  const command = new DeleteObjectCommand({ Bucket: BUCKET, Key: s3Key });
+  await s3.send(command);
+}

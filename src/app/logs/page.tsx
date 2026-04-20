@@ -748,6 +748,7 @@ export default function LogsPage() {
                 <p>No activity logs found</p>
               </div>
             ) : (
+              <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -850,6 +851,7 @@ export default function LogsPage() {
                   ))}
                 </TableBody>
               </Table>
+              </div>
             )}
             {/* Pagination */}
             {totalPages > 1 && (

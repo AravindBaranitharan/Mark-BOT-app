@@ -36,6 +36,7 @@ export const CACHE_TTL = {
   SHOOT_BY_ID: 120, // 2 min; invalidated when shoot or stages change
   USER_SIDEBAR_PREFERENCES: 3600, // 1 hour; invalidated on update/reset
   CLIENT_ACCOUNTS: 120, // 2 min; invalidated when account created/reset
+  ASSETS_LIST: 60, // 1 min; invalidated when assets change
 } as const;
 
 /** Max time to wait for Redis get before falling through (avoids blocking all APIs when Redis is slow). */

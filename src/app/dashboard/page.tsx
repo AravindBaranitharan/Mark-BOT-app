@@ -91,8 +91,13 @@ export default function Dashboard() {
   const [attendanceStats, setAttendanceStats] = useState<any>(null);
   const [attendanceLoading, setAttendanceLoading] = useState(true);
 
-  // Show coming soon overlay for CLIENT role
+  // Redirect CLIENT role to their dedicated portal
   const isClient = session?.user?.role === UserRole.CLIENT;
+  useEffect(() => {
+    if (status === "authenticated" && isClient) {
+      router.replace("/client-portal");
+    }
+  }, [status, isClient, router]);
 
   // Determine user role for dashboard rendering
   const userRole = session?.user?.role as UserRole;

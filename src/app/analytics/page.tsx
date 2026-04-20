@@ -1,449 +1,220 @@
 "use client";
 
 import { useSession } from "next-auth/react";
-import { logger } from "@/lib/logger";
 import { useEffect, useState } from "react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DashboardLayout } from "@/components/layout/dashboard-layout";
+import { AnalyticsSkeleton } from "@/components/layout/skeletons";
 import { LineChart } from "@/components/dashboard/charts/line-chart";
 import { PieChart } from "@/components/dashboard/charts/pie-chart";
 import { ProgressChart } from "@/components/dashboard/charts/progress-chart";
-import { DashboardLayout } from "@/components/layout/dashboard-layout";
-import { AnalyticsSkeleton } from "@/components/layout/skeletons";
-import { ComingSoonOverlay } from "@/components/layout/coming-soon-overlay";
 import {
-  BarChart3,
-  TrendingUp,
-  Users,
-  FileText,
-  DollarSign,
-  Calendar,
-  Clock,
-  CheckCircle,
-  Camera,
-  XCircle,
+  BarChart3, TrendingUp, Users, FileText, DollarSign,
+  Camera, CheckCircle, Clock, AlertTriangle, Video,
 } from "lucide-react";
 
-export default function AnalyticsPage() {
-  const { data: session } = useSession();
-  const [analytics, setAnalytics] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+interface AnalyticsData {
+  revenueTrend: { label: string; value: number; color: string }[];
+  invoiceStatus: { label: string; value: number; amount: number; color: string }[];
+  financialSummary: { totalRevenue: number; outstanding: number; overdue: number; collectionRate: number };
+  shootStats: { completed?: number; scheduled?: number; cancelled?: number; postponed?: number; thisMonth: number; timeline: { label: string; value: number; color: string }[] };
+  taskProgress: { label: string; value: number; total: number; status: string; color: string }[];
+  reelDistribution: { label: string; value: number; color: string }[];
+  summary: { totalClients: number; totalStaff: number; completedTasks: number; totalTasks: number };
+  attendanceThisMonth: Record<string, number>;
+}
 
-  useEffect(() => {
-    const fetchAnalytics = async () => {
-      try {
-        setLoading(true);
-        // Mock analytics data - in real implementation, this would come from API
-        setAnalytics(getMockAnalytics(session?.user?.role || "TEAM_MEMBER"));
-      } catch (error) {
-        logger.error("Failed to fetch analytics:", error);
-        setAnalytics(getMockAnalytics(session?.user?.role || "TEAM_MEMBER"));
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    if (session?.user?.role) {
-      fetchAnalytics();
-    }
-  }, [session]);
-
-  // Loading state is now handled by DashboardLayout
-  // Remove the full-screen loading to prevent sidebar from disappearing
-
-  const userRole = session?.user?.role || "TEAM_MEMBER";
-
+function StatCard({ icon: Icon, label, value, sub, accent = false }: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  value: string | number;
+  sub?: string;
+  accent?: boolean;
+}) {
   return (
-    <DashboardLayout loading={loading} skeleton={<AnalyticsSkeleton />}>
-      <ComingSoonOverlay
-        message="The analytics hub is coming soon."
-        description="We’re preparing dashboards tailored to every role, complete with live insights and trends."
-      >
-        <div className="space-y-8">
-          {/* Header */}
-          <div>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 dark:text-white flex items-center space-x-2">
-              <BarChart3 className="h-6 w-6 sm:h-8 sm:w-8" />
-              <span>Analytics Dashboard</span>
-            </h1>
-            <p className="text-sm sm:text-base text-gray-600 dark:text-gray-300 mt-2">
-              Detailed insights and performance metrics for your{" "}
-              {userRole.toLowerCase().replace("_", " ")} role.
-            </p>
-          </div>
-
-          {/* Analytics Tabs */}
-          <Tabs defaultValue="overview" className="space-y-6">
-            <TabsList className="grid w-full grid-cols-4">
-              <TabsTrigger value="overview">Overview</TabsTrigger>
-              <TabsTrigger value="performance">Performance</TabsTrigger>
-              <TabsTrigger value="projects">Projects</TabsTrigger>
-              <TabsTrigger value="financial">Financial</TabsTrigger>
-            </TabsList>
-
-            {/* Overview Tab */}
-            <TabsContent value="overview" className="space-y-6">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <LineChart
-                  title="Revenue Trend"
-                  description="Monthly revenue over the last 6 months"
-                  data={analytics?.revenueTrend || []}
-                  trend={{
-                    value: 12,
-                    isPositive: true,
-                    label: "vs last month",
-                  }}
-                />
-
-                <PieChart
-                  title="Project Status Distribution"
-                  description="Current status of all projects"
-                  data={analytics?.projectStatus || []}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <ProgressChart
-                  title="Task Completion Progress"
-                  description="Progress across all active projects"
-                  data={analytics?.taskProgress || []}
-                />
-
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center space-x-2 text-base sm:text-lg">
-                      <Users className="h-4 w-4 sm:h-5 sm:w-5" />
-                      <span>Team Performance</span>
-                    </CardTitle>
-                    <CardDescription className="text-xs sm:text-sm">
-                      Key performance indicators for your team
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-4">
-                      <div className="flex justify-between items-center">
-                        <span className="text-xs sm:text-sm">Task Completion Rate</span>
-                        <span className="text-base sm:text-lg font-semibold">85%</span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-xs sm:text-sm">On-Time Delivery</span>
-                        <span className="text-base sm:text-lg font-semibold">92%</span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-xs sm:text-sm">Client Satisfaction</span>
-                        <span className="text-base sm:text-lg font-semibold">4.2/5</span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-xs sm:text-sm">
-                          Average Project Duration
-                        </span>
-                        <span className="text-lg font-semibold">12 days</span>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-
-              {/* Shoot Statistics */}
-              {analytics?.postponedShootsCount ||
-              analytics?.cancelledShootsCount ? (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center space-x-2">
-                      <Camera className="h-5 w-5" />
-                      <span>Shoot Statistics</span>
-                    </CardTitle>
-                    <CardDescription>
-                      Track of postponed and cancelled shoots across all clients
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      {analytics?.postponedShootsCount ? (
-                        <div className="flex justify-between items-center p-4 border rounded-lg">
-                          <div>
-                            <span className="text-sm text-muted-foreground">
-                              Postponed Shoots
-                            </span>
-                            <div className="text-2xl font-bold text-yellow-600 mt-1">
-                              {analytics.postponedShootsCount}
-                            </div>
-                          </div>
-                          <Clock className="h-8 w-8 text-yellow-600 opacity-50" />
-                        </div>
-                      ) : null}
-                      {analytics?.cancelledShootsCount ? (
-                        <div className="flex justify-between items-center p-4 border rounded-lg">
-                          <div>
-                            <span className="text-sm text-muted-foreground">
-                              Cancelled Shoots
-                            </span>
-                            <div className="text-2xl font-bold text-red-600 mt-1">
-                              {analytics.cancelledShootsCount}
-                            </div>
-                          </div>
-                          <XCircle className="h-8 w-8 text-red-600 opacity-50" />
-                        </div>
-                      ) : null}
-                    </div>
-                  </CardContent>
-                </Card>
-              ) : null}
-            </TabsContent>
-
-            {/* Performance Tab */}
-            <TabsContent value="performance" className="space-y-6">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <LineChart
-                  title="Productivity Trends"
-                  description="Tasks completed over time"
-                  data={analytics?.productivityTrend || []}
-                  trend={{ value: 8, isPositive: true, label: "vs last week" }}
-                />
-              </div>
-
-              <ProgressChart
-                title="Individual Performance"
-                description="Your personal performance metrics"
-                data={analytics?.individualPerformance || []}
-              />
-            </TabsContent>
-
-            {/* Projects Tab */}
-            <TabsContent value="projects" className="space-y-6">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <LineChart
-                  title="Project Timeline"
-                  description="Project completion over time"
-                  data={analytics?.projectTimeline || []}
-                />
-
-                <PieChart
-                  title="Client Distribution"
-                  description="Projects by client"
-                  data={analytics?.clientDistribution || []}
-                />
-              </div>
-
-              <ProgressChart
-                title="Project Milestones"
-                description="Progress on key project milestones"
-                data={analytics?.projectMilestones || []}
-              />
-            </TabsContent>
-
-            {/* Financial Tab */}
-            <TabsContent value="financial" className="space-y-6">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <LineChart
-                  title="Revenue vs Expenses"
-                  description="Financial performance over time"
-                  data={analytics?.financialTrend || []}
-                />
-
-                <PieChart
-                  title="Invoice Status"
-                  description="Distribution of invoice statuses"
-                  data={analytics?.invoiceStatus || []}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center space-x-2">
-                      <DollarSign className="h-5 w-5" />
-                      <span>Financial Summary</span>
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-4">
-                      <div className="flex justify-between items-center">
-                        <span className="text-sm">Total Revenue</span>
-                        <span className="text-lg font-semibold">₹45,000</span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-sm">Outstanding Invoices</span>
-                        <span className="text-lg font-semibold">₹12,500</span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-sm">Overdue Payments</span>
-                        <span className="text-lg font-semibold text-red-600">
-                          ₹3,200
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-sm">Profit Margin</span>
-                        <span className="text-lg font-semibold">32%</span>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <ProgressChart
-                  title="Payment Collection"
-                  description="Progress on invoice payments"
-                  data={analytics?.paymentProgress || []}
-                />
-              </div>
-            </TabsContent>
-          </Tabs>
-        </div>
-      </ComingSoonOverlay>
-    </DashboardLayout>
+    <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.08)] p-5">
+      <div className={`w-9 h-9 rounded-xl flex items-center justify-center mb-3 ${accent ? "bg-[#163300]" : "bg-[rgba(22,51,0,0.08)]"}`}>
+        <Icon className={`w-4 h-4 ${accent ? "text-[#9FE870]" : "text-[#163300]"}`} />
+      </div>
+      <p className="text-2xl font-bold text-[#0E0F0C]">{value}</p>
+      <p className="text-xs text-[#6A6C6A] mt-0.5">{label}</p>
+      {sub && <p className="text-xs text-[#163300] font-medium mt-0.5">{sub}</p>}
+    </div>
   );
 }
 
-// Mock analytics data
-function getMockAnalytics(role: string) {
-  const baseAnalytics: any = {
-    revenueTrend: [
-      { label: "Jan", value: 15000, color: "#3b82f6" },
-      { label: "Feb", value: 18000, color: "#3b82f6" },
-      { label: "Mar", value: 22000, color: "#3b82f6" },
-      { label: "Apr", value: 19000, color: "#3b82f6" },
-      { label: "May", value: 25000, color: "#3b82f6" },
-      { label: "Jun", value: 28000, color: "#3b82f6" },
-    ],
-    projectStatus: [
-      { label: "Active", value: 8, color: "#10b981" },
-      { label: "Completed", value: 12, color: "#3b82f6" },
-      { label: "Pending", value: 3, color: "#f59e0b" },
-      { label: "On Hold", value: 1, color: "#ef4444" },
-    ],
-    taskProgress: [
-      {
-        label: "Product Launch Video",
-        value: 8,
-        total: 10,
-        status: "in-progress",
-        color: "#3b82f6",
-      },
-      {
-        label: "Brand Campaign",
-        value: 5,
-        total: 8,
-        status: "in-progress",
-        color: "#10b981",
-      },
-      {
-        label: "Corporate Video",
-        value: 3,
-        total: 3,
-        status: "completed",
-        color: "#6b7280",
-      },
-    ],
-    productivityTrend: [
-      { label: "Week 1", value: 12, color: "#3b82f6" },
-      { label: "Week 2", value: 15, color: "#3b82f6" },
-      { label: "Week 3", value: 18, color: "#3b82f6" },
-      { label: "Week 4", value: 22, color: "#3b82f6" },
-    ],
-    individualPerformance: [
-      {
-        label: "Tasks Completed",
-        value: 24,
-        total: 30,
-        status: "in-progress",
-        color: "#3b82f6",
-      },
-      {
-        label: "Projects Delivered",
-        value: 3,
-        total: 4,
-        status: "in-progress",
-        color: "#10b981",
-      },
-      {
-        label: "Client Meetings",
-        value: 8,
-        total: 10,
-        status: "in-progress",
-        color: "#8b5cf6",
-      },
-    ],
-    projectTimeline: [
-      { label: "Q1", value: 5, color: "#3b82f6" },
-      { label: "Q2", value: 8, color: "#3b82f6" },
-      { label: "Q3", value: 12, color: "#3b82f6" },
-      { label: "Q4", value: 15, color: "#3b82f6" },
-    ],
-    clientDistribution: [
-      { label: "Tech Startup Inc", value: 5, color: "#3b82f6" },
-      { label: "Marketing Co", value: 3, color: "#10b981" },
-      { label: "Enterprise Corp", value: 2, color: "#f59e0b" },
-      { label: "Other", value: 1, color: "#6b7280" },
-    ],
-    projectMilestones: [
-      {
-        label: "Script Approval",
-        value: 8,
-        total: 10,
-        status: "in-progress",
-        color: "#3b82f6",
-      },
-      {
-        label: "Video Production",
-        value: 5,
-        total: 8,
-        status: "in-progress",
-        color: "#10b981",
-      },
-      {
-        label: "Final Delivery",
-        value: 3,
-        total: 5,
-        status: "pending",
-        color: "#f59e0b",
-      },
-    ],
-    financialTrend: [
-      { label: "Jan", value: 15000, color: "#10b981" },
-      { label: "Feb", value: 18000, color: "#10b981" },
-      { label: "Mar", value: 22000, color: "#10b981" },
-      { label: "Apr", value: 19000, color: "#10b981" },
-      { label: "May", value: 25000, color: "#10b981" },
-      { label: "Jun", value: 28000, color: "#10b981" },
-    ],
-    invoiceStatus: [
-      { label: "Paid", value: 15, color: "#10b981" },
-      { label: "Pending", value: 8, color: "#f59e0b" },
-      { label: "Overdue", value: 3, color: "#ef4444" },
-    ],
-    paymentProgress: [
-      {
-        label: "Q1 Payments",
-        value: 8,
-        total: 10,
-        status: "completed",
-        color: "#10b981",
-      },
-      {
-        label: "Q2 Payments",
-        value: 5,
-        total: 8,
-        status: "in-progress",
-        color: "#3b82f6",
-      },
-      {
-        label: "Q3 Payments",
-        value: 2,
-        total: 5,
-        status: "pending",
-        color: "#f59e0b",
-      },
-    ],
-    // Shoot statistics
-    postponedShootsCount: 5,
-    cancelledShootsCount: 3,
-  };
+export default function AnalyticsPage() {
+  const { data: session } = useSession();
+  const [data, setData] = useState<AnalyticsData | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  return baseAnalytics;
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    fetch("/api/analytics")
+      .then((r) => r.json())
+      .then(setData)
+      .catch(console.error)
+      .finally(() => setLoading(false));
+  }, [session?.user?.id]);
+
+  const fmt = (n: number) =>
+    n >= 100000 ? `₹${(n / 100000).toFixed(1)}L` : n >= 1000 ? `₹${(n / 1000).toFixed(1)}k` : `₹${n}`;
+
+  return (
+    <DashboardLayout loading={loading} skeleton={<AnalyticsSkeleton />}>
+      <div className="space-y-6 p-1">
+        {/* Header */}
+        <div>
+          <p className="text-xs font-semibold text-[#163300] uppercase tracking-widest mb-1">Reports</p>
+          <h1 className="text-2xl font-bold text-[#0E0F0C] flex items-center gap-2">
+            <BarChart3 className="w-6 h-6 text-[#163300]" /> Analytics
+          </h1>
+          <p className="text-sm text-[#6A6C6A] mt-0.5">Live data from your production pipeline</p>
+        </div>
+
+        {/* Top KPI strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatCard icon={Users} label="Active Clients" value={data?.summary.totalClients ?? "—"} accent />
+          <StatCard icon={Users} label="Team Members" value={data?.summary.totalStaff ?? "—"} />
+          <StatCard icon={CheckCircle} label="Tasks Completed" value={data?.summary.completedTasks ?? "—"} sub={data ? `of ${data.summary.totalTasks} total` : undefined} />
+          <StatCard icon={Camera} label="Shoots This Month" value={data?.shootStats.thisMonth ?? "—"} />
+        </div>
+
+        {/* Revenue + Invoice status */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.08)] p-5">
+            <p className="text-sm font-semibold text-[#0E0F0C] mb-4">Revenue Trend (6 months)</p>
+            {data?.revenueTrend && data.revenueTrend.some((r) => r.value > 0) ? (
+              <LineChart title="" description="" data={data.revenueTrend} trend={{ value: 0, isPositive: true, label: "" }} />
+            ) : (
+              <div className="space-y-2 mt-2">
+                {data?.revenueTrend.map((m) => (
+                  <div key={m.label} className="flex items-center gap-3">
+                    <span className="text-xs text-[#6A6C6A] w-8">{m.label}</span>
+                    <div className="flex-1 h-2 bg-[rgba(22,51,0,0.06)] rounded-full">
+                      <div className="h-2 bg-[#9FE870] rounded-full" style={{ width: "0%" }} />
+                    </div>
+                    <span className="text-xs font-medium text-[#0E0F0C] w-12 text-right">{fmt(m.value)}</span>
+                  </div>
+                ))}
+                <p className="text-xs text-[#6A6C6A] text-center py-4">No paid invoices recorded yet</p>
+              </div>
+            )}
+          </div>
+
+          <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.08)] p-5">
+            <p className="text-sm font-semibold text-[#0E0F0C] mb-4">Invoice Status</p>
+            {data?.invoiceStatus && data.invoiceStatus.length > 0 ? (
+              <PieChart title="" description="" data={data.invoiceStatus} />
+            ) : (
+              <p className="text-sm text-[#6A6C6A] py-8 text-center">No invoices yet</p>
+            )}
+          </div>
+        </div>
+
+        {/* Financial summary */}
+        <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.08)] p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <DollarSign className="w-4 h-4 text-[#163300]" />
+            <p className="text-sm font-semibold text-[#0E0F0C]">Financial Summary</p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {[
+              { label: "Total Revenue", value: fmt(data?.financialSummary.totalRevenue ?? 0), icon: TrendingUp, color: "text-[#163300]" },
+              { label: "Outstanding", value: fmt(data?.financialSummary.outstanding ?? 0), icon: Clock, color: "text-blue-600" },
+              { label: "Overdue", value: fmt(data?.financialSummary.overdue ?? 0), icon: AlertTriangle, color: "text-red-500" },
+              { label: "Collection Rate", value: `${data?.financialSummary.collectionRate ?? 0}%`, icon: CheckCircle, color: "text-[#9FE870]" },
+            ].map(({ label, value, icon: Icon, color }) => (
+              <div key={label} className="flex items-start gap-3 p-3 rounded-xl bg-[rgba(22,51,0,0.03)]">
+                <Icon className={`w-4 h-4 mt-0.5 flex-shrink-0 ${color}`} />
+                <div>
+                  <p className={`text-lg font-bold ${color}`}>{value}</p>
+                  <p className="text-xs text-[#6A6C6A]">{label}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Content + Shoot stats */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.08)] p-5">
+            <div className="flex items-center gap-2 mb-4">
+              <Video className="w-4 h-4 text-[#163300]" />
+              <p className="text-sm font-semibold text-[#0E0F0C]">Content Status Distribution</p>
+            </div>
+            {data?.reelDistribution && data.reelDistribution.length > 0 ? (
+              <PieChart title="" description="" data={data.reelDistribution} />
+            ) : (
+              <p className="text-sm text-[#6A6C6A] py-8 text-center">No reels created yet</p>
+            )}
+          </div>
+
+          <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.08)] p-5">
+            <div className="flex items-center gap-2 mb-4">
+              <Camera className="w-4 h-4 text-[#163300]" />
+              <p className="text-sm font-semibold text-[#0E0F0C]">Shoot Activity (6 months)</p>
+            </div>
+            {data?.shootStats.timeline && data.shootStats.timeline.some((s) => s.value > 0) ? (
+              <LineChart title="" description="" data={data.shootStats.timeline} trend={{ value: 0, isPositive: true, label: "" }} />
+            ) : (
+              <div className="space-y-2 mt-2">
+                {data?.shootStats.timeline.map((m) => (
+                  <div key={m.label} className="flex items-center gap-3">
+                    <span className="text-xs text-[#6A6C6A] w-8">{m.label}</span>
+                    <div className="flex-1 h-2 bg-[rgba(22,51,0,0.06)] rounded-full">
+                      <div className="h-2 bg-[#163300] rounded-full" style={{ width: `${Math.min(m.value * 10, 100)}%` }} />
+                    </div>
+                    <span className="text-xs font-medium text-[#0E0F0C] w-6 text-right">{m.value}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="grid grid-cols-3 sm:grid-cols-3 gap-3 mt-4 pt-4 border-t border-[rgba(14,15,12,0.06)]">
+              {[
+                { label: "Completed", value: data?.shootStats.completed ?? 0, color: "text-[#163300]" },
+                { label: "Scheduled", value: data?.shootStats.scheduled ?? 0, color: "text-blue-600" },
+                { label: "Cancelled", value: data?.shootStats.cancelled ?? 0, color: "text-red-500" },
+              ].map(({ label, value, color }) => (
+                <div key={label} className="text-center">
+                  <p className={`text-xl font-bold ${color}`}>{value}</p>
+                  <p className="text-xs text-[#6A6C6A]">{label}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Task completion */}
+        <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.08)] p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <FileText className="w-4 h-4 text-[#163300]" />
+            <p className="text-sm font-semibold text-[#0E0F0C]">Task Completion</p>
+          </div>
+          {data?.taskProgress && data.taskProgress.some((t) => t.total > 0) ? (
+            <ProgressChart title="" description="" data={data.taskProgress} />
+          ) : (
+            <p className="text-sm text-[#6A6C6A] py-4 text-center">No tasks created yet</p>
+          )}
+        </div>
+
+        {/* Attendance this month */}
+        <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.08)] p-5">
+          <p className="text-sm font-semibold text-[#0E0F0C] mb-4">Attendance This Month</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {[
+              { label: "Present", key: "PRESENT", color: "bg-[#9FE870] text-[#163300]" },
+              { label: "Absent", key: "ABSENT", color: "bg-red-100 text-red-700" },
+              { label: "WFH", key: "WORK_FROM_HOME", color: "bg-blue-100 text-blue-700" },
+              { label: "On Leave", key: "LEAVE", color: "bg-amber-100 text-amber-700" },
+            ].map(({ label, key, color }) => (
+              <div key={key} className={`rounded-xl px-4 py-3 ${color}`}>
+                <p className="text-2xl font-bold">{data?.attendanceThisMonth[key] ?? 0}</p>
+                <p className="text-xs mt-0.5">{label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </DashboardLayout>
+  );
 }

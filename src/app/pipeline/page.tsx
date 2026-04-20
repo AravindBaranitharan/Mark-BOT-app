@@ -23,10 +23,11 @@ import {
   Clock,
   AlertTriangle,
 } from "lucide-react";
-import { devLog, logger } from "@/lib/logger";
+import { logger } from "@/lib/logger";
 import { toast } from "sonner";
 import { KanbanBoard } from "@/components/pipeline/kanban-board";
 import { CreateTaskDialog } from "@/components/pipeline/create-task-dialog";
+import { TaskDetailDialog } from "@/components/pipeline/task-detail-dialog";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { PipelineSkeleton } from "@/components/layout/skeletons";
 import { useAblyChannel } from "@/contexts/ably-provider";
@@ -58,9 +59,10 @@ export default function PipelinePage() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterAssignee, setFilterAssignee] = useState<string>("all");
+  const [detailTask, setDetailTask] = useState<Task | null>(null);
+  const [detailEditMode, setDetailEditMode] = useState(false);
+  const [addTaskOpen, setAddTaskOpen] = useState(false);
 
-  // Track if user is actively interacting (task editing, etc.)
-  // TODO: Update this when task editing dialogs are implemented
   const isUserInteractingRef = useRef(false);
 
   // Reset loading when route changes
@@ -358,21 +360,51 @@ export default function PipelinePage() {
         </div>
       </div>
 
+      {/* Task detail / edit dialog */}
+      <TaskDetailDialog
+        task={detailTask}
+        open={!!detailTask}
+        editMode={detailEditMode}
+        onClose={() => {
+          setDetailTask(null);
+          isUserInteractingRef.current = false;
+        }}
+        onSaved={(updated) => {
+          setTasks((prev) =>
+            prev.map((t) => (t.id === updated.id ? { ...t, ...updated } : t)),
+          );
+          setDetailTask(null);
+          isUserInteractingRef.current = false;
+        }}
+      />
+
+      {/* Controlled create-task dialog triggered from column + buttons */}
+      <CreateTaskDialog
+        open={addTaskOpen}
+        onOpenChange={setAddTaskOpen}
+        onTaskCreated={() => {
+          setAddTaskOpen(false);
+          handleTaskCreated();
+        }}
+        trigger={<span />}
+      />
+
       {/* Kanban Board */}
       <KanbanBoard
         columns={columns}
         onTaskMove={handleTaskMove}
         onTaskClick={(task) => {
-          devLog.log("Task clicked:", task);
-          // TODO: Open task details modal
+          isUserInteractingRef.current = true;
+          setDetailTask(task);
+          setDetailEditMode(false);
         }}
-        onAddTask={(status) => {
-          devLog.log("Add task to:", status);
-          // TODO: Open create task dialog with status
+        onAddTask={() => {
+          setAddTaskOpen(true);
         }}
         onEditTask={(task) => {
-          devLog.log("Edit task:", task);
-          // TODO: Open edit task dialog
+          isUserInteractingRef.current = true;
+          setDetailTask(task);
+          setDetailEditMode(true);
         }}
         onDeleteTask={async (task) => {
           if (!confirm(`Are you sure you want to delete "${task.title}"?`)) {

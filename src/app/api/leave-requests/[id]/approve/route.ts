@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { UserRole, LeaveRequestStatus, LeaveType } from "@prisma/client";
 import { publish } from "@/lib/pubsub";
 import { invalidateLeaveRequestsCache } from "@/lib/cache/leave-requests";
+import { sendLeaveApprovedEmail, sendLeaveRejectedEmail } from "@/lib/email/service";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -298,6 +299,38 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       );
     } catch (error) {
       logger.error("Failed to create notification:", error);
+    }
+
+    // Send email notification
+    try {
+      const userEmail = updatedRequest.user?.email;
+      const approverName = updatedRequest.approver?.name || "Admin";
+      const startDateStr = new Date(leaveRequest.startDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+      const endDateStr = new Date(leaveRequest.endDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+      if (userEmail) {
+        if (approved) {
+          await sendLeaveApprovedEmail({
+            to: userEmail,
+            userName: updatedRequest.user?.name || "Team Member",
+            leaveType: leaveRequest.leaveType,
+            startDate: startDateStr,
+            endDate: endDateStr,
+            approverName,
+          });
+        } else {
+          await sendLeaveRejectedEmail({
+            to: userEmail,
+            userName: updatedRequest.user?.name || "Team Member",
+            leaveType: leaveRequest.leaveType,
+            startDate: startDateStr,
+            endDate: endDateStr,
+            approverName,
+            reason: updatedRequest.rejectionReason || undefined,
+          });
+        }
+      }
+    } catch (emailErr) {
+      logger.error("Failed to send leave email:", emailErr);
     }
 
     // Publish to Redis for SSE - notify user about approval

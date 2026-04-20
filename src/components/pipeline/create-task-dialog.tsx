@@ -42,6 +42,8 @@ interface CreateTaskDialogProps {
   initialStatus?: string;
   onTaskCreated?: () => void;
   trigger?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 type CreateTaskValues = z.infer<typeof createTaskSchema>;
@@ -51,8 +53,12 @@ export function CreateTaskDialog({
   initialStatus = "TODO",
   onTaskCreated,
   trigger,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
 }: CreateTaskDialogProps) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = controlledOnOpenChange !== undefined ? controlledOnOpenChange : setInternalOpen;
   const [loading, setLoading] = useState(false);
   const [projects, setProjects] = useState<Array<{ id: string; name: string }>>(
     []

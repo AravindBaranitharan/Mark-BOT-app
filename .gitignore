@@ -12,6 +12,9 @@
 
 # testing
 /coverage
+/playwright-report
+/test-results
+/tests/.auth/*.json
 
 # next.js
 /.next/
@@ -45,3 +48,11 @@ next-env.d.ts
 # dev log files
 *.err.log
 *.out.log
+
+# claude code memory & config
+.claude/
+
+# test scratch files
+test-s3.mjs
+test_final.txt
+test_s3_out.txt

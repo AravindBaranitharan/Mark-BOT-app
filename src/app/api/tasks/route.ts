@@ -42,6 +42,7 @@ export async function GET(request: NextRequest) {
       status: task.status,
       assigneeId: task.assigneeId,
       projectId: task.projectId,
+      dueDate: task.dueDate?.toISOString() ?? null,
       assignee: task.assignee,
       creator: task.creator,
       project: task.project,

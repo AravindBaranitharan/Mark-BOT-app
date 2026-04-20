@@ -1,0 +1,106 @@
+import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth/config";
+import { prisma } from "@/lib/db/prisma";
+import { InvoiceStatus } from "@prisma/client";
+import { sendInvoiceSentEmail } from "@/lib/email/service";
+
+export async function GET(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const { id } = await params;
+    const invoice = await prisma.invoice.findUnique({
+      where: { id },
+      include: {
+        client: { select: { id: true, name: true, email: true, phone: true, company: true } },
+        creator: { select: { id: true, name: true } },
+      },
+    });
+
+    if (!invoice) return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    return NextResponse.json({ invoice });
+  } catch (error) {
+    console.error("[invoice GET]", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const role = (session.user as any).role;
+    if (!["DIRECTOR", "ACCOUNTANT"].includes(role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const { id } = await params;
+    const body = await req.json();
+    const { status, paidDate, amount, dueDate } = body;
+
+    const data: Record<string, unknown> = {};
+    if (status) data.status = status.toUpperCase() as InvoiceStatus;
+    if (paidDate) data.paidDate = new Date(paidDate);
+    if (amount) data.amount = parseFloat(amount);
+    if (dueDate) data.dueDate = new Date(dueDate);
+
+    // When marking as paid, set paidDate to now if not provided
+    if (status?.toUpperCase() === "PAID" && !paidDate) {
+      data.paidDate = new Date();
+    }
+
+    const invoice = await prisma.invoice.update({
+      where: { id },
+      data,
+      include: { client: { select: { id: true, name: true, email: true } } },
+    });
+
+    // Email client when invoice is marked as SENT
+    if (status?.toUpperCase() === "SENT" && invoice.client?.email) {
+      try {
+        await sendInvoiceSentEmail({
+          to: invoice.client.email,
+          clientName: invoice.client.name,
+          invoiceNumber: invoice.number,
+          amount: Number(invoice.amount).toLocaleString("en-IN"),
+          dueDate: new Date(invoice.dueDate).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }),
+        });
+      } catch (emailErr) {
+        console.error("[invoice email]", emailErr);
+      }
+    }
+
+    return NextResponse.json({ invoice });
+  } catch (error) {
+    console.error("[invoice PATCH]", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const role = (session.user as any).role;
+    if (role !== "DIRECTOR") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const { id } = await params;
+    await prisma.invoice.delete({ where: { id } });
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("[invoice DELETE]", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}

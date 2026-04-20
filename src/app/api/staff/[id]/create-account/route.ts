@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidateStaffCache } from "@/lib/cache/staff";
+import { sendAccountCreatedEmail } from "@/lib/email/service";
 
 // Generate a random temporary password
 function generateTempPassword(): string {
@@ -105,6 +106,20 @@ export async function POST(request: NextRequest, context: RouteContext) {
       await publish("staff:list", { type: "staff_updated", staffId: userId });
     } catch (e) {
       // Non-fatal
+    }
+
+    // Email the new account credentials
+    if (user.email) {
+      try {
+        await sendAccountCreatedEmail({
+          to: user.email,
+          name: user.name || user.email,
+          email: user.email,
+          tempPassword,
+        });
+      } catch (emailErr) {
+        logger.error("Failed to send account creation email:", emailErr);
+      }
     }
 
     return NextResponse.json({

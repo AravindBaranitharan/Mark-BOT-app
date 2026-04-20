@@ -19,13 +19,16 @@ import {
   User,
   History,
   UserCheck,
+  LayoutDashboard,
+  Video,
+  Clapperboard,
+  Package,
 } from "lucide-react";
 import { getTeamTypeIconComponent } from "@/lib/icons/team-type-icon";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarHeader,
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
@@ -47,13 +50,14 @@ interface NavigationItem {
 }
 
 const DEFAULT_ORDER = {
-  Production: ["dashboard", "assets", "scripts", "calendar"],
+  Production: ["dashboard", "shoots", "assets", "scripts", "calendar", "client-overview", "client-content", "client-assets"],
   Management: ["clients", "staff", "attendance", "check-in", "billing", "reports", "logs"],
   Teams: ["teams"],
 };
 
 const ITEM_ID_MAP: Record<string, NavigationItem> = {
   dashboard: { name: "Dashboard", href: "/dashboard", icon: Home },
+  shoots: { name: "Shoots", href: "/shoots", icon: Clapperboard },
   assets: { name: "Assets", href: "/assets", icon: Play },
   scripts: { name: "Scripts", href: "/scripts", icon: ScrollText },
   calendar: { name: "Calendar", href: "/calendar", icon: Calendar },
@@ -65,6 +69,9 @@ const ITEM_ID_MAP: Record<string, NavigationItem> = {
   reports: { name: "Reports", href: "/analytics", icon: BarChart3 },
   logs: { name: "Logs", href: "/logs", icon: History },
   teams: { name: "Teams", href: "/teams", icon: Users },
+  "client-overview": { name: "Overview", href: "/client-portal", icon: LayoutDashboard },
+  "client-content": { name: "My Content", href: "/client-portal/content", icon: Video },
+  "client-assets": { name: "Deliverables", href: "/client-portal/assets", icon: Package },
 };
 
 export function AppSidebar() {
@@ -148,12 +155,14 @@ export function AppSidebar() {
           hiddenItems: data.data.hiddenItems || [],
         });
       }
-    } catch (error) {
-      logger.error("Failed to fetch sidebar preferences:", error);
-      setSidebarPreferences({
-        itemOrder: DEFAULT_ORDER,
-        hiddenItems: [],
-      });
+    } catch (error: any) {
+      // Silently fall back to defaults for network errors (e.g. tab switch, offline)
+      if (error?.name !== "AbortError") {
+        setSidebarPreferences({
+          itemOrder: DEFAULT_ORDER,
+          hiddenItems: [],
+        });
+      }
     } finally {
       setPreferencesLoading(false);
       preferencesFetchingRef.current = false;
@@ -172,37 +181,17 @@ export function AppSidebar() {
     }, [fetchPreferences]),
   );
 
-  // Listen for preference updates
+  // Listen for local preference updates (e.g. from settings page in same tab)
   useEffect(() => {
     const handlePreferencesUpdate = () => {
-      // Only fetch if page is visible (fetchPreferences already has fetch guard)
-      // If page is hidden, the visibility change handler will fetch when page becomes visible
       if (!document.hidden && !preferencesFetchingRef.current) {
         fetchPreferences();
       }
     };
 
-    window.addEventListener(
-      "sidebar-preferences-updated",
-      handlePreferencesUpdate,
-    );
-
-    // Handle page visibility changes - fetch when page becomes visible
-    // This ensures we get updates even if the event fired while tab was hidden
-    const handleVisibilityChange = () => {
-      if (!document.hidden && !preferencesFetchingRef.current) {
-        fetchPreferences();
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
+    window.addEventListener("sidebar-preferences-updated", handlePreferencesUpdate);
     return () => {
-      window.removeEventListener(
-        "sidebar-preferences-updated",
-        handlePreferencesUpdate,
-      );
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("sidebar-preferences-updated", handlePreferencesUpdate);
     };
   }, [fetchPreferences]);
 
@@ -224,11 +213,16 @@ export function AppSidebar() {
       }
     }
 
-    // Merge saved preferences with default order, ensuring new items are included
+    // Merge saved preferences with default order, ensuring new items added to defaults are included
+    const mergeSection = (saved: string[] | undefined, defaults: string[]) => {
+      if (!saved) return defaults;
+      const missing = defaults.filter((id) => !saved.includes(id));
+      return [...saved, ...missing];
+    };
     const itemOrder: Record<string, string[]> = {
-      Production: savedItemOrder.Production || DEFAULT_ORDER.Production,
-      Management: savedItemOrder.Management || DEFAULT_ORDER.Management,
-      Teams: savedItemOrder.Teams || DEFAULT_ORDER.Teams,
+      Production: mergeSection(savedItemOrder.Production, DEFAULT_ORDER.Production),
+      Management: mergeSection(savedItemOrder.Management, DEFAULT_ORDER.Management),
+      Teams: mergeSection(savedItemOrder.Teams, DEFAULT_ORDER.Teams),
     };
 
     // Ensure "attendance" is in Management section if user has access and it's not hidden
@@ -447,8 +441,6 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader className="relative py-1"></SidebarHeader>
-
       <SidebarContent ref={sidebarContentRef}>
         <nav ref={navRef} className="flex flex-col gap-1 relative">
           {navigationSections.map((section) => (
@@ -487,7 +479,7 @@ export function AppSidebar() {
                         "text-sidebar-foreground",
                         "hover:bg-sidebar-accent",
                         "focus-visible:outline-none focus-visible:ring-0",
-                        active && "bg-[#1a1a1a] text-[#D4A843] hover:bg-[#1a1a1a]",
+                        active && "bg-[rgba(22,51,0,0.08)] text-[#163300] font-semibold hover:bg-[rgba(22,51,0,0.12)]",
                         // Fixed padding and margin - same in both states
                         "px-3", // Same left and right padding always (12px each)
                         "mx-0", // No horizontal margin

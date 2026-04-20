@@ -72,7 +72,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       );
     }
 
-    if (body.status) {
+    const isStatusOnly =
+      body.status &&
+      body.title === undefined &&
+      body.description === undefined &&
+      body.assigneeId === undefined &&
+      body.dueDate === undefined;
+
+    if (isStatusOnly) {
       const task = await taskService.updateStatus(
         taskId,
         body.status as TaskStatus,
@@ -118,18 +125,20 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
       return NextResponse.json({
         success: true,
-        data: task,
+        data: { ...task, dueDate: task.dueDate?.toISOString() ?? null },
         message: "Task status updated successfully",
       });
     }
 
-    // For other updates, update the task first
+    // For combined updates (title/description/assignee/dueDate/status together)
     const updateData: any = {};
+    if (body.status !== undefined) updateData.status = body.status;
     if (body.title !== undefined) updateData.title = body.title;
     if (body.description !== undefined)
       updateData.description = body.description;
     if (body.assigneeId !== undefined) updateData.assigneeId = body.assigneeId;
-    if (body.dueDate !== undefined) updateData.dueDate = new Date(body.dueDate);
+    if (body.dueDate !== undefined)
+      updateData.dueDate = body.dueDate ? new Date(body.dueDate) : null;
 
     // Check if assignee was changed before updating
     const assigneeChanged =
@@ -262,6 +271,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     return NextResponse.json({
       success: true,
+      data: updatedTask
+        ? { ...updatedTask, dueDate: updatedTask.dueDate?.toISOString() ?? null }
+        : null,
       message: "Task updated successfully",
     });
   } catch (error) {

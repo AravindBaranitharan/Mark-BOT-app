@@ -137,6 +137,7 @@ model User {
   createdDailyTodos         DailyTodo[]                    @relation("DailyTodoCreator")
   activityLogs              ActivityLog[]
   sidebarPreference         UserSidebarPreference? // Inverse relation
+  contentComments           ContentComment[]       @relation("ContentCommentAuthor")
   attendances               Attendance[]
   hourlyCheckIns            HourlyCheckIn[]
   leaveRequests             LeaveRequest[]
@@ -147,6 +148,9 @@ model User {
   socialMediaManagedClients SocialMediaManagerAssignment[] @relation("SocialMediaManager")
   designerAssignedClients   DesignerAssignment[]           @relation("Designer")
   defaulterExcusals         DefaulterExcusal[]
+  uploadedAssets            Asset[]                        @relation("AssetUploader")
+  approvedAssets            Asset[]                        @relation("AssetApprover")
+  scripts                   Script[]
 
   @@map("users")
 }
@@ -223,6 +227,7 @@ model Client {
   postingSchedule              ClientPostingSchedule?
   postingRecords               ClientPostingRecord[]
   postingMonthCounters         ClientPostingMonthCounter[]
+  assets                       Asset[]
 
   @@index([teamId])
   @@index([isActive, isClosed])
@@ -382,25 +387,36 @@ model PipelineItem {
 
 // Asset Model
 model Asset {
-  id          String   @id @default(cuid())
-  name        String
-  description String?
-  filePath    String
-  fileSize    Int
-  mimeType    String
-  type        String   @default("video") // "video", "image", "audio", "document"
-  status      String   @default("draft") // "draft", "uploaded", "approved", "final"
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String   @id @default(cuid())
+  name         String
+  description  String?
+  s3Key        String   // S3 object key (path in bucket)
+  filePath     String   // legacy / same as s3Key for compat
+  fileSize     Int      // bytes
+  mimeType     String
+  type         String   @default("video") // "video", "image", "audio", "document"
+  status       String   @default("uploaded") // "uploaded", "approved", "rejected"
+  rejectedNote String?  // reason when rejected
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   // Relations
-  projectId   String
-  project     Project      @relation(fields: [projectId], references: [id])
-  shootId     String?
-  shoot       Shoot?       @relation(fields: [shootId], references: [id])
-  fileUploads FileUpload[]
-  approvals   Approval[]
+  projectId    String?
+  project      Project?     @relation(fields: [projectId], references: [id])
+  shootId      String?
+  shoot        Shoot?       @relation(fields: [shootId], references: [id])
+  clientId     String?
+  client       Client?      @relation(fields: [clientId], references: [id])
+  uploadedById String
+  uploadedBy   User         @relation("AssetUploader", fields: [uploadedById], references: [id])
+  approvedById String?
+  approvedBy   User?        @relation("AssetApprover", fields: [approvedById], references: [id])
+  fileUploads  FileUpload[]
+  approvals    Approval[]
 
+  @@index([clientId])
+  @@index([shootId])
+  @@index([uploadedById])
   @@map("assets")
 }
 
@@ -647,6 +663,8 @@ model Reel {
   client   Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
   shootId  String?
   shoot    Shoot?  @relation(fields: [shootId], references: [id], onDelete: SetNull)
+
+  contentComments ContentComment[]
 
   @@map("reels")
 }
@@ -906,4 +924,43 @@ model MonthlyLeaveBalance {
   @@unique([userId, year, month])
   @@index([userId, year, month])
   @@map("monthly_leave_balances")
+}
+
+// AI-generated and manually written scripts
+model Script {
+  id          String   @id @default(cuid())
+  title       String
+  clientName  String
+  content     String   @db.Text
+  status      String   @default("Draft")
+  platform    String?
+  tone        String?
+  language    String?
+  durationSec Int?
+  team        String   @default("Internal")
+  version     String   @default("v1.0")
+  createdById String
+  createdBy   User     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([createdById])
+  @@map("scripts")
+}
+
+// Client content comment / suggestion model
+model ContentComment {
+  id              String   @id @default(cuid())
+  content         String
+  reelId          String
+  authorId        String
+  isClientComment Boolean  @default(false) // true when posted by the client user
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  reel   Reel @relation(fields: [reelId], references: [id], onDelete: Cascade)
+  author User @relation("ContentCommentAuthor", fields: [authorId], references: [id])
+
+  @@index([reelId])
+  @@map("content_comments")
 }

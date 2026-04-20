@@ -306,7 +306,7 @@ async function getClientStats(userId: string) {
 async function getDefaultStats(userId: string) {
   return {
     overview: {
-      welcome: "Welcome to Wynza Digital Marketing!",
+      welcome: "Welcome to Mark Bot Digital Marketing!",
     },
     message:
       "Your dashboard is being set up. Please contact your administrator.",

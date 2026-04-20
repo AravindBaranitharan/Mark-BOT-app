@@ -1,0 +1,76 @@
+import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth/config";
+import { prisma } from "@/lib/db/prisma";
+import { InvoiceStatus } from "@prisma/client";
+
+export async function GET(req: NextRequest) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const { searchParams } = new URL(req.url);
+    const status = searchParams.get("status");
+    const search = searchParams.get("search");
+
+    const invoices = await prisma.invoice.findMany({
+      where: {
+        ...(status && status !== "all" ? { status: status.toUpperCase() as InvoiceStatus } : {}),
+        ...(search
+          ? {
+              OR: [
+                { number: { contains: search, mode: "insensitive" } },
+                { client: { name: { contains: search, mode: "insensitive" } } },
+              ],
+            }
+          : {}),
+      },
+      include: { client: { select: { id: true, name: true, email: true, niche: true } }, creator: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+    });
+
+    return NextResponse.json({ invoices });
+  } catch (error) {
+    console.error("[invoices GET]", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const role = (session.user as any).role;
+    if (!["DIRECTOR", "ACCOUNTANT"].includes(role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const body = await req.json();
+    const { clientId, amount, dueDate } = body;
+
+    if (!clientId || !amount || !dueDate) {
+      return NextResponse.json({ error: "clientId, amount, and dueDate are required" }, { status: 400 });
+    }
+
+    // Generate invoice number: INV-YYYY-NNNN
+    const count = await prisma.invoice.count();
+    const year = new Date().getFullYear();
+    const number = `INV-${year}-${String(count + 1).padStart(4, "0")}`;
+
+    const invoice = await prisma.invoice.create({
+      data: {
+        number,
+        clientId,
+        amount: parseFloat(amount),
+        dueDate: new Date(dueDate),
+        status: InvoiceStatus.DRAFT,
+        creatorId: session.user.id,
+      },
+      include: { client: { select: { id: true, name: true, email: true } } },
+    });
+
+    return NextResponse.json({ invoice }, { status: 201 });
+  } catch (error) {
+    console.error("[invoices POST]", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}

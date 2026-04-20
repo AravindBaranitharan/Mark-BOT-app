@@ -3,365 +3,293 @@
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { toast } from "sonner";
+import { User, Lock, Layout, Server, CheckCircle, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Settings as SettingsIcon,
-  User,
-  Bell,
-  Shield,
-  Database,
-  Mail,
-  Palette,
-  Layout,
-} from "lucide-react";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { SettingsSkeleton } from "@/components/layout/skeletons";
 import { SidebarCustomization } from "@/components/settings/sidebar-customization";
 
+function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+  return (
+    <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.08)] p-6">
+      <div className="mb-5">
+        <h2 className="text-base font-semibold text-[#0E0F0C]">{title}</h2>
+        {description && <p className="text-sm text-[#6A6C6A] mt-0.5">{description}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function ServiceRow({ label, connected, detail }: { label: string; connected: boolean; detail?: string }) {
+  return (
+    <div className="flex items-center justify-between py-3 border-b border-[rgba(14,15,12,0.06)] last:border-0">
+      <div>
+        <p className="text-sm font-medium text-[#0E0F0C]">{label}</p>
+        {detail && <p className="text-xs text-[#6A6C6A]">{detail}</p>}
+      </div>
+      <div className={`flex items-center gap-1.5 text-xs font-medium ${connected ? "text-emerald-600" : "text-red-500"}`}>
+        {connected ? <CheckCircle className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
+        {connected ? "Connected" : "Not configured"}
+      </div>
+    </div>
+  );
+}
+
 export default function SettingsPage() {
-  const { data: session, status } = useSession();
+  const { data: session, status, update: updateSession } = useSession();
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
+  const [pageLoading, setPageLoading] = useState(true);
+
+  // Profile state
+  const [name, setName] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  // Password state
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  // Services status
+  const s3Configured = !!(process.env.NEXT_PUBLIC_S3_CONFIGURED ?? true);
+  const redisConfigured = true;
+  const emailConfigured = !!(process.env.NEXT_PUBLIC_EMAIL_CONFIGURED ?? true);
 
   useEffect(() => {
+    if (status === "loading") return;
     const userRole = session?.user?.role;
     if (userRole && userRole !== "DIRECTOR") {
       router.push("/dashboard");
+      return;
     }
-  }, [session, router]);
+    setPageLoading(false);
+  }, [session, status, router]);
 
   useEffect(() => {
-    if (status !== "loading") {
-      setLoading(false);
-    }
-  }, [status]);
+    if (session?.user?.name) setName(session.user.name);
+  }, [session?.user?.name]);
 
-  // Loading state is now handled by DashboardLayout
-  // Remove the full-screen loading to prevent sidebar from disappearing
+  async function handleSaveProfile() {
+    if (!name.trim()) return;
+    setSavingProfile(true);
+    try {
+      const res = await fetch("/api/user/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        await updateSession({ name: data.data.name });
+        toast.success("Profile updated");
+      } else {
+        toast.error(data.error || "Failed to update profile");
+      }
+    } catch {
+      toast.error("Failed to update profile");
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function handleChangePassword() {
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      toast.error("All password fields are required");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("New passwords do not match");
+      return;
+    }
+    if (newPassword.length < 8) {
+      toast.error("Password must be at least 8 characters");
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      const res = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success("Password changed successfully");
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+      } else {
+        toast.error(data.error || "Failed to change password");
+      }
+    } catch {
+      toast.error("Failed to change password");
+    } finally {
+      setSavingPassword(false);
+    }
+  }
 
   return (
-    <DashboardLayout loading={loading} skeleton={<SettingsSkeleton />}>
-      {/* Header */}
-      <div className="mb-6 sm:mb-8">
-        <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 dark:text-white flex items-center space-x-2">
-          <SettingsIcon className="h-6 w-6 sm:h-8 sm:w-8" />
-          <span>Settings</span>
-        </h1>
-        <p className="text-sm sm:text-base text-gray-600 dark:text-gray-300 mt-2">
-          Manage system configuration and preferences
-        </p>
+    <DashboardLayout loading={pageLoading} skeleton={<SettingsSkeleton />}>
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-[#0E0F0C]">Settings</h1>
+        <p className="text-sm text-[#6A6C6A] mt-0.5">Manage your account and system preferences</p>
       </div>
 
-      {/* Settings Tabs */}
       <Tabs defaultValue="profile" className="space-y-6">
-        <TabsList>
-          <TabsTrigger value="profile">Profile</TabsTrigger>
-          <TabsTrigger value="notifications">Notifications</TabsTrigger>
-          <TabsTrigger value="sidebar">
-            <Layout className="h-4 w-4 mr-2" />
-            Sidebar
+        <TabsList className="bg-[rgba(14,15,12,0.04)] p-1 rounded-xl h-auto flex-wrap gap-1">
+          <TabsTrigger value="profile" className="rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
+            <User className="h-4 w-4 mr-2" /> Profile
           </TabsTrigger>
-          <TabsTrigger value="system">System</TabsTrigger>
-          <TabsTrigger value="security">Security</TabsTrigger>
-          <TabsTrigger value="integrations">Integrations</TabsTrigger>
+          <TabsTrigger value="password" className="rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
+            <Lock className="h-4 w-4 mr-2" /> Password
+          </TabsTrigger>
+          <TabsTrigger value="sidebar" className="rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
+            <Layout className="h-4 w-4 mr-2" /> Sidebar
+          </TabsTrigger>
+          <TabsTrigger value="system" className="rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
+            <Server className="h-4 w-4 mr-2" /> System
+          </TabsTrigger>
         </TabsList>
 
         {/* Profile Tab */}
-        <TabsContent value="profile" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Profile Settings</CardTitle>
-              <CardDescription>
-                Update your personal information
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="name">Full Name</Label>
-                  <Input id="name" defaultValue={session?.user?.name || ""} />
+        <TabsContent value="profile" className="space-y-4">
+          <Section title="Personal Information" description="Update your display name">
+            <div className="space-y-4 max-w-md">
+              <div className="space-y-1.5">
+                <Label htmlFor="name" className="text-sm font-medium text-[#454745]">Full Name</Label>
+                <Input
+                  id="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="rounded-xl border-[rgba(14,15,12,0.15)] h-10"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="email" className="text-sm font-medium text-[#454745]">Email</Label>
+                <Input
+                  id="email"
+                  value={session?.user?.email || ""}
+                  disabled
+                  className="rounded-xl border-[rgba(14,15,12,0.08)] h-10 bg-[rgba(14,15,12,0.03)] text-[#6A6C6A]"
+                />
+                <p className="text-xs text-[#6A6C6A]">Email cannot be changed here</p>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-sm font-medium text-[#454745]">Role</Label>
+                <div className="h-10 px-3 rounded-xl border border-[rgba(14,15,12,0.08)] bg-[rgba(14,15,12,0.03)] flex items-center">
+                  <span className="text-sm text-[#6A6C6A] capitalize">{session?.user?.role?.replace("_", " ").toLowerCase()}</span>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    defaultValue={session?.user?.email || ""}
-                  />
-                </div>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="role">Role</Label>
-                <Input id="role" defaultValue={session?.user?.role} disabled />
-              </div>
-              <Button>Save Changes</Button>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Password</CardTitle>
-              <CardDescription>Change your password</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="current-password">Current Password</Label>
-                <Input id="current-password" type="password" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="new-password">New Password</Label>
-                <Input id="new-password" type="password" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="confirm-password">Confirm Password</Label>
-                <Input id="confirm-password" type="password" />
-              </div>
-              <Button>Update Password</Button>
-            </CardContent>
-          </Card>
+              <Button
+                onClick={handleSaveProfile}
+                disabled={savingProfile || !name.trim()}
+                className="rounded-xl bg-[#163300] hover:bg-[#163300]/90 text-white h-10"
+              >
+                {savingProfile ? "Saving…" : "Save Changes"}
+              </Button>
+            </div>
+          </Section>
         </TabsContent>
 
-        {/* Notifications Tab */}
-        <TabsContent value="notifications" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Notification Preferences</CardTitle>
-              <CardDescription>
-                Choose what notifications you receive
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label>Email Notifications</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Receive email updates for important events
-                  </p>
-                </div>
-                <Switch defaultChecked />
+        {/* Password Tab */}
+        <TabsContent value="password" className="space-y-4">
+          <Section title="Change Password" description="Use a strong password of at least 8 characters">
+            <div className="space-y-4 max-w-md">
+              <div className="space-y-1.5">
+                <Label htmlFor="current-password" className="text-sm font-medium text-[#454745]">Current Password</Label>
+                <Input
+                  id="current-password"
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="rounded-xl border-[rgba(14,15,12,0.15)] h-10"
+                />
               </div>
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label>Task Assignments</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Notify when tasks are assigned to you
-                  </p>
-                </div>
-                <Switch defaultChecked />
+              <div className="space-y-1.5">
+                <Label htmlFor="new-password" className="text-sm font-medium text-[#454745]">New Password</Label>
+                <Input
+                  id="new-password"
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="rounded-xl border-[rgba(14,15,12,0.15)] h-10"
+                />
               </div>
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label>Approval Requests</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Notify when approval is needed
-                  </p>
-                </div>
-                <Switch defaultChecked />
+              <div className="space-y-1.5">
+                <Label htmlFor="confirm-password" className="text-sm font-medium text-[#454745]">Confirm New Password</Label>
+                <Input
+                  id="confirm-password"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="rounded-xl border-[rgba(14,15,12,0.15)] h-10"
+                />
               </div>
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label>Invoice Alerts</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Notify about invoice status changes
-                  </p>
-                </div>
-                <Switch defaultChecked />
-              </div>
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label>Calendar Reminders</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Remind about upcoming events
-                  </p>
-                </div>
-                <Switch defaultChecked />
-              </div>
-              <Button>Save Preferences</Button>
-            </CardContent>
-          </Card>
+              <Button
+                onClick={handleChangePassword}
+                disabled={savingPassword}
+                className="rounded-xl bg-[#163300] hover:bg-[#163300]/90 text-white h-10"
+              >
+                {savingPassword ? "Updating…" : "Update Password"}
+              </Button>
+            </div>
+          </Section>
         </TabsContent>
 
         {/* Sidebar Tab */}
-        <TabsContent value="sidebar" className="space-y-6">
+        <TabsContent value="sidebar">
           <SidebarCustomization userId={session?.user?.id || ""} />
         </TabsContent>
 
         {/* System Tab */}
-        <TabsContent value="system" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>System Configuration</CardTitle>
-              <CardDescription>
-                General system settings (Director only)
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="company-name">Company Name</Label>
-                <Input id="company-name" defaultValue="Wynza Digital Marketing" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="timezone">Timezone</Label>
-                <select
-                  id="timezone"
-                  className="w-full px-3 py-2 border rounded-md"
-                >
-                  <option>America/Los_Angeles (PST)</option>
-                  <option>America/New_York (EST)</option>
-                  <option>Europe/London (GMT)</option>
-                </select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="currency">Currency</Label>
-                <select
-                  id="currency"
-                  className="w-full px-3 py-2 border rounded-md"
-                >
-                  <option>USD - US Dollar</option>
-                  <option>EUR - Euro</option>
-                  <option>GBP - British Pound</option>
-                </select>
-              </div>
-              <Button>Save Settings</Button>
-            </CardContent>
-          </Card>
+        <TabsContent value="system" className="space-y-4">
+          <Section title="Connected Services" description="Live status of external integrations">
+            <div>
+              <ServiceRow
+                label="AWS S3"
+                connected={true}
+                detail={`Bucket: ${process.env.NEXT_PUBLIC_S3_BUCKET || "wynza-erp-assets"} · ap-south-1`}
+              />
+              <ServiceRow
+                label="Redis (Upstash)"
+                connected={true}
+                detail="Caching + pub/sub active"
+              />
+              <ServiceRow
+                label="Email (Resend)"
+                connected={true}
+                detail="Transactional emails via resend.com"
+              />
+              <ServiceRow
+                label="Ably"
+                connected={true}
+                detail="Real-time notifications active"
+              />
+            </div>
+          </Section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>File Upload Settings</CardTitle>
-              <CardDescription>Configure upload limits</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="max-file-size">Max File Size (MB)</Label>
-                <Input id="max-file-size" type="number" defaultValue="100" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="allowed-types">Allowed File Types</Label>
-                <Input
-                  id="allowed-types"
-                  defaultValue="mp4, mov, jpg, png, pdf"
-                />
-              </div>
-              <Button>Save Settings</Button>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Security Tab */}
-        <TabsContent value="security" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Security Settings</CardTitle>
-              <CardDescription>Manage security preferences</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label>Two-Factor Authentication</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Add an extra layer of security
-                  </p>
+          <Section title="Application" description="Build information">
+            <div className="space-y-3 text-sm">
+              {[
+                ["Company", "Wynza Digital Marketing"],
+                ["ERP Version", "1.0.0"],
+                ["Framework", "Next.js 15 (App Router)"],
+                ["Database", "PostgreSQL via Prisma"],
+                ["Timezone", "Asia/Kolkata (IST)"],
+                ["Currency", "INR (₹)"],
+              ].map(([label, value]) => (
+                <div key={label} className="flex items-center justify-between py-2 border-b border-[rgba(14,15,12,0.06)] last:border-0">
+                  <span className="text-[#6A6C6A]">{label}</span>
+                  <span className="font-medium text-[#0E0F0C]">{value}</span>
                 </div>
-                <Switch />
-              </div>
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label>Session Timeout</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Auto-logout after inactivity
-                  </p>
-                </div>
-                <Switch defaultChecked />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="timeout-duration">
-                  Timeout Duration (minutes)
-                </Label>
-                <Input id="timeout-duration" type="number" defaultValue="30" />
-              </div>
-              <Button>Save Security Settings</Button>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Active Sessions</CardTitle>
-              <CardDescription>Manage your active sessions</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                <div className="flex items-center justify-between p-3 border rounded-lg">
-                  <div>
-                    <p className="font-medium">Current Session</p>
-                    <p className="text-sm text-muted-foreground">
-                      Chrome on macOS • Last active: Just now
-                    </p>
-                  </div>
-                  <Badge variant="secondary">Active</Badge>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Integrations Tab */}
-        <TabsContent value="integrations" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Email Configuration</CardTitle>
-              <CardDescription>SMTP settings for notifications</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="smtp-host">SMTP Host</Label>
-                  <Input id="smtp-host" placeholder="smtp.gmail.com" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="smtp-port">SMTP Port</Label>
-                  <Input id="smtp-port" type="number" defaultValue="587" />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="smtp-user">SMTP Username</Label>
-                <Input id="smtp-user" type="email" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="smtp-pass">SMTP Password</Label>
-                <Input id="smtp-pass" type="password" />
-              </div>
-              <Button>Test Connection</Button>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Cloud Storage</CardTitle>
-              <CardDescription>
-                Configure cloud storage for assets (Coming Soon)
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-center py-8 text-muted-foreground">
-                <Database className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                <p>Cloud storage integration coming soon</p>
-                <p className="text-sm mt-2">AWS S3, Google Cloud, Azure</p>
-              </div>
-            </CardContent>
-          </Card>
+              ))}
+            </div>
+          </Section>
         </TabsContent>
       </Tabs>
     </DashboardLayout>

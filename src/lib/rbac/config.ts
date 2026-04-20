@@ -44,14 +44,15 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     "/calendar",
     "/logs",
     "/teams",
+    "/shoots",
+    "/assets",
     "/check-in",
-    // Team-specific route access will be handled in components
   ],
   [UserRole.TEAM_MEMBER]: [
     "/dashboard",
     "/teams",
+    "/assets",
     "/check-in",
-    // Team-specific route access will be handled in components
   ],
   [UserRole.ACCOUNTANT]: [
     "/dashboard",
@@ -60,8 +61,8 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     "/check-in",
   ],
   [UserRole.CLIENT]: [
+    "/client-portal",
     "/check-in",
-    // No dashboard access - will show coming soon
   ],
   [UserRole.UNASSIGNED]: [],
 };

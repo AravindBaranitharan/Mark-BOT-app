@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { UserRole } from "@prisma/client";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
+import { sendShootScheduledEmail } from "@/lib/email/service";
 import {
   getCachedShoots,
   cacheShoots,
@@ -33,12 +34,12 @@ export async function GET(request: NextRequest) {
     const endDate = searchParams.get("endDate");
     const teamIdParam = searchParams.get("teamId");
     const clientIdParam = searchParams.get("clientId");
+    const statusParam = searchParams.get("status");
     const light = searchParams.get("light") === "1" || searchParams.get("minimal") === "1";
 
     const where: any = {};
 
     if (startDate && endDate) {
-      // Parse dates in local timezone (IST) instead of UTC
       where.date = {
         gte: parseDateLocal(startDate),
         lte: parseDateLocal(endDate),
@@ -51,6 +52,10 @@ export async function GET(request: NextRequest) {
 
     if (clientIdParam) {
       where.clientId = clientIdParam;
+    }
+
+    if (statusParam) {
+      where.status = statusParam;
     }
 
     // Try cache if we have a date range (calendar view); skip for light/minimal (dashboard) requests
@@ -427,6 +432,30 @@ export async function POST(request: NextRequest) {
 
     // Invalidate shoot cache
     await invalidateShootCache(new Date(shoot.date));
+
+    // Email team members about the new shoot
+    try {
+      if (shoot.teamId) {
+        const teamMembers = await prisma.teamMembership.findMany({
+          where: { teamId: shoot.teamId },
+          include: { user: { select: { email: true } } },
+        });
+        const emails = teamMembers.map((m) => m.user.email).filter(Boolean) as string[];
+        if (emails.length > 0) {
+          await sendShootScheduledEmail({
+            to: emails,
+            shootTitle: shoot.title,
+            date: new Date(shoot.date).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+            location: shoot.location || undefined,
+            clientName: shoot.client.name,
+            teamName: shoot.team?.name || undefined,
+            contactPerson: shoot.contactPerson || undefined,
+          });
+        }
+      }
+    } catch (emailErr) {
+      logger.error("Failed to send shoot scheduled email:", emailErr);
+    }
 
     // Publish to Redis for SSE
     try {

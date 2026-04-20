@@ -1,12 +1,12 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* Wynza Digital Marketing - Premium Gold + Black Theme */
+/* Mark Bot Digital Marketing - Wise.com Inspired Light Theme */
 
-/* Global scrollbar - gold accent */
+/* Global scrollbar - forest green accent */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #D4A843 transparent;
+  scrollbar-color: rgba(22, 51, 0, 0.2) transparent;
 }
 *::-webkit-scrollbar {
   width: 6px;
@@ -16,17 +16,17 @@
   background: transparent;
 }
 *::-webkit-scrollbar-thumb {
-  background-color: rgba(212, 168, 67, 0.3);
+  background-color: rgba(22, 51, 0, 0.15);
   border-radius: 3px;
 }
 *::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(212, 168, 67, 0.5);
+  background-color: rgba(22, 51, 0, 0.3);
 }
 
 /* Selection color */
 ::selection {
-  background-color: rgba(212, 168, 67, 0.3);
-  color: #ffffff;
+  background-color: rgba(159, 232, 112, 0.3);
+  color: #0E0F0C;
 }
 
 /* Toast notification text color - ensure dark text for visibility */
@@ -53,12 +53,12 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  /* Wynza brand tokens for Tailwind */
-  --color-wynza-gold: #D4A843;
-  --color-wynza-gold-light: #F5C842;
-  --color-wynza-gold-dark: #B8860B;
-  --color-wynza-black: #0a0a0a;
-  --color-wynza-charcoal: #1a1a1a;
+  /* Wynza brand tokens for Tailwind — Wise-inspired green palette */
+  --color-wynza-green: #9FE870;
+  --color-wynza-green-light: #C1F5A0;
+  --color-wynza-green-dark: #163300;
+  --color-wynza-ink: #0E0F0C;
+  --color-wynza-neutral: #F2F4EF;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
@@ -99,51 +99,52 @@
 }
 
 :root {
-  --font-geist-sans: var(--font-poppins), "Poppins", sans-serif;
+  --font-geist-sans: var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-display-family: var(--font-display), "Barlow Condensed", "Arial Black", sans-serif;
   --font-geist-mono: "SFMono-Regular", Menlo, Monaco, Consolas,
     "Liberation Mono", "Courier New", monospace;
-  --radius: 0.5625rem;
+  --radius: 1.25rem;
   /* Header height used to offset fixed sidebar (matches DashboardLayout header) */
   --app-header-height: 3.5rem; /* h-14 */
-  /* Wynza brand colors */
-  --wynza-gold: #D4A843;
-  --wynza-gold-light: #F5C842;
-  --wynza-gold-dark: #B8860B;
-  --wynza-black: #0a0a0a;
-  --wynza-charcoal: #1a1a1a;
-  --wynza-dark-card: #141414;
-  /* Light mode - Wynza dark premium theme */
-  --background: oklch(0.985 0 0);
-  --foreground: oklch(0.145 0 0);
+  /* Wynza brand colors — Wise-inspired */
+  --wynza-green: #9FE870;
+  --wynza-green-light: #C1F5A0;
+  --wynza-green-dark: #163300;
+  --wynza-ink: #0E0F0C;
+  --wynza-surface: #F2F4EF;
+  --wynza-neutral-bg: rgba(22, 51, 0, 0.08);
+  /* Wise-inspired light theme */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.12 0.01 145);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.12 0.01 145);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.75 0.12 85);
-  --primary-foreground: oklch(0.13 0 0);
-  --secondary: oklch(0.96 0.01 85);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.96 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.85 0.1 85);
-  --accent-foreground: oklch(0.13 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.9 0.02 85);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.75 0.12 85);
-  --chart-1: oklch(0.75 0.12 85);
-  --chart-2: oklch(0.65 0.15 75);
-  --chart-3: oklch(0.55 0.1 85);
-  --chart-4: oklch(0.828 0.12 85);
-  --chart-5: oklch(0.45 0.08 85);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.75 0.12 85);
-  --sidebar-primary-foreground: oklch(0.13 0 0);
-  --sidebar-accent: oklch(0.96 0.01 85);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.9 0.02 85);
-  --sidebar-ring: oklch(0.75 0.12 85);
+  --popover-foreground: oklch(0.12 0.01 145);
+  --primary: oklch(0.85 0.19 140);
+  --primary-foreground: oklch(0.22 0.06 145);
+  --secondary: oklch(0.96 0.01 145);
+  --secondary-foreground: oklch(0.22 0.06 145);
+  --muted: oklch(0.97 0.005 145);
+  --muted-foreground: oklch(0.48 0.005 145);
+  --accent: oklch(0.96 0.015 145);
+  --accent-foreground: oklch(0.22 0.06 145);
+  --destructive: oklch(0.50 0.21 25);
+  --border: oklch(0.91 0.005 145);
+  --input: oklch(0.91 0.005 145);
+  --ring: oklch(0.85 0.19 140);
+  --chart-1: oklch(0.85 0.19 140);
+  --chart-2: oklch(0.55 0.12 160);
+  --chart-3: oklch(0.70 0.15 145);
+  --chart-4: oklch(0.75 0.10 180);
+  --chart-5: oklch(0.40 0.08 145);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.22 0.06 145);
+  --sidebar-primary: oklch(0.85 0.19 140);
+  --sidebar-primary-foreground: oklch(0.22 0.06 145);
+  --sidebar-accent: oklch(0.96 0.015 145);
+  --sidebar-accent-foreground: oklch(0.22 0.06 145);
+  --sidebar-border: oklch(0.91 0.005 145);
+  --sidebar-ring: oklch(0.85 0.19 140);
 }
 
 @media (min-width: 640px) {
@@ -153,38 +154,38 @@
 }
 
 .dark {
-  /* Wynza Dark Theme - Black + Gold premium */
-  --background: oklch(0.13 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.16 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.16 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.78 0.12 85);
-  --primary-foreground: oklch(0.13 0 0);
-  --secondary: oklch(0.2 0.01 85);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.2 0 0);
-  --muted-foreground: oklch(0.65 0 0);
-  --accent: oklch(0.25 0.03 85);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(0.78 0.12 85 / 15%);
-  --input: oklch(0.78 0.12 85 / 20%);
-  --ring: oklch(0.78 0.12 85);
-  --chart-1: oklch(0.78 0.12 85);
-  --chart-2: oklch(0.68 0.14 80);
-  --chart-3: oklch(0.58 0.1 85);
-  --chart-4: oklch(0.85 0.1 85);
-  --chart-5: oklch(0.48 0.08 85);
-  --sidebar: oklch(0.1 0 0);
-  --sidebar-foreground: oklch(0.92 0 0);
-  --sidebar-primary: oklch(0.78 0.12 85);
-  --sidebar-primary-foreground: oklch(0.13 0 0);
-  --sidebar-accent: oklch(0.18 0.02 85);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.78 0.12 85 / 12%);
-  --sidebar-ring: oklch(0.78 0.12 85);
+  /* Wise light theme — mirrors :root so dark class has no visual effect */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.12 0.01 145);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.12 0.01 145);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.12 0.01 145);
+  --primary: oklch(0.85 0.19 140);
+  --primary-foreground: oklch(0.22 0.06 145);
+  --secondary: oklch(0.96 0.01 145);
+  --secondary-foreground: oklch(0.22 0.06 145);
+  --muted: oklch(0.97 0.005 145);
+  --muted-foreground: oklch(0.48 0.005 145);
+  --accent: oklch(0.96 0.015 145);
+  --accent-foreground: oklch(0.22 0.06 145);
+  --destructive: oklch(0.50 0.21 25);
+  --border: oklch(0.91 0.005 145);
+  --input: oklch(0.91 0.005 145);
+  --ring: oklch(0.85 0.19 140);
+  --chart-1: oklch(0.85 0.19 140);
+  --chart-2: oklch(0.55 0.12 160);
+  --chart-3: oklch(0.70 0.15 145);
+  --chart-4: oklch(0.75 0.10 180);
+  --chart-5: oklch(0.40 0.08 145);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.22 0.06 145);
+  --sidebar-primary: oklch(0.85 0.19 140);
+  --sidebar-primary-foreground: oklch(0.22 0.06 145);
+  --sidebar-accent: oklch(0.96 0.015 145);
+  --sidebar-accent-foreground: oklch(0.22 0.06 145);
+  --sidebar-border: oklch(0.91 0.005 145);
+  --sidebar-ring: oklch(0.85 0.19 140);
 }
 
 @layer base {
@@ -194,7 +195,7 @@
 
   /* Fluid typography system - scaled to 90% globally across all resolutions natively */
   /* This universally scales all rem-based sizes (Tailwind classes) accurately */
-  
+
   /* Progressive downscaling for highly scaled/lower-resolution displays (like MacBook "Larger Text" settings) */
   /* Normal 1080p+ displays stay at roughly 95% scale relative to old sizing */
   html {
@@ -319,12 +320,12 @@
   [data-mounting="true"] [data-slot="sidebar-content"] nav h3 {
     transition: none !important;
   }
-  
+
   /* Force expanded state during mount */
   [data-mounting="true"] [data-slot="sidebar-container"] {
     width: var(--sidebar-width, 14.4rem) !important;
   }
-  
+
   [data-mounting="true"] [data-slot="sidebar-gap"] {
     width: var(--sidebar-width, 14.4rem) !important;
   }
@@ -384,19 +385,19 @@
   }
 }
 
-/* Premium sidebar active state styling */
+/* Wise-inspired sidebar active state styling */
 @layer components {
   /* Active state styling for sidebar links */
   [data-slot="sidebar-content"] nav a[aria-current="page"] {
-    background-color: var(--wynza-charcoal, #1a1a1a) !important;
-    color: var(--wynza-gold, #D4A843) !important;
-    border-radius: 0.375rem !important;
-    font-weight: 500 !important;
+    background-color: var(--wynza-neutral-bg, rgba(22, 51, 0, 0.08)) !important;
+    color: var(--wynza-green-dark, #163300) !important;
+    border-radius: 0.75rem !important;
+    font-weight: 600 !important;
   }
 
   [data-slot="sidebar-content"] nav a:hover {
-    background-color: hsl(var(--sidebar-accent) / 0.8);
-    border-radius: 0.375rem;
+    background-color: rgba(22, 51, 0, 0.05);
+    border-radius: 0.75rem;
   }
 
   /* Sidebar content container - consistent padding in both states */
@@ -407,7 +408,7 @@
     box-sizing: border-box !important; /* Include padding in width calculations */
     /* Ensure scrollbar is visible */
     scrollbar-width: thin;
-    scrollbar-color: hsl(var(--sidebar-foreground) / 0.3) transparent;
+    scrollbar-color: rgba(22, 51, 0, 0.15) transparent;
   }
 
   /* Scrollbar styling for webkit browsers */
@@ -420,12 +421,12 @@
   }
 
   [data-slot="sidebar-content"]::-webkit-scrollbar-thumb {
-    background-color: hsl(var(--sidebar-foreground) / 0.3);
+    background-color: rgba(22, 51, 0, 0.15);
     border-radius: 3px;
   }
 
   [data-slot="sidebar-content"]::-webkit-scrollbar-thumb:hover {
-    background-color: hsl(var(--sidebar-foreground) / 0.5);
+    background-color: rgba(22, 51, 0, 0.3);
   }
 
   /* Collapsed state - no centering, same padding */
@@ -551,10 +552,10 @@
     overflow: hidden !important; /* Clip content, but preserve border-radius */
     display: flex !important;
     align-items: center !important;
-    border-radius: 0.375rem !important; /* Keep rounded corners on ALL sides throughout expand/collapse */
+    border-radius: 0.75rem !important; /* Wise-style rounded corners */
     box-sizing: border-box !important; /* Ensure padding is included in width calculations */
     /* Base transition includes padding-right for smooth animation */
-    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0s, max-width 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0s, padding-right 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0s !important;
+    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0s, max-width 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0s, padding-right 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0s, background-color 0.15s ease, color 0.15s ease !important;
   }
 
   /* Collapsed state - width changes, right padding slightly increased for visual balance */
@@ -576,9 +577,9 @@
     margin-right: 0 !important;
     margin-top: 0 !important;
     margin-bottom: 0 !important;
-    border-radius: 0.375rem !important; /* Always rounded on ALL sides - overflow: hidden on parent preserves this */
+    border-radius: 0.75rem !important; /* Always rounded on ALL sides - overflow: hidden on parent preserves this */
     /* Match container/gap transition timing exactly for perfect synchronization */
-    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0s, max-width 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0s, padding-right 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0s !important;
+    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0s, max-width 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0s, padding-right 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0s, background-color 0.15s ease, color 0.15s ease !important;
   }
 
   /* Expanded state - full width, equal padding on both sides */
@@ -594,9 +595,9 @@
     margin-right: 0 !important;
     margin-top: 0 !important;
     margin-bottom: 0 !important;
-    border-radius: 0.375rem !important; /* Always rounded */
+    border-radius: 0.75rem !important; /* Always rounded */
     /* Match container/gap transition timing (0.2s delay) for perfect synchronization */
-    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0.2s, max-width 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0.2s, padding-right 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0.2s !important;
+    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0.2s, max-width 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0.2s, padding-right 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0.2s, background-color 0.15s ease, color 0.15s ease !important;
   }
 
   /* Icon wrapper - absolutely positioned at fixed left padding, perfectly centered vertically */
@@ -680,8 +681,8 @@
 
   /* Active state styling */
   [data-slot="sidebar-content"] nav a[aria-current="page"] {
-    background-color: var(--wynza-charcoal, #1a1a1a) !important;
-    color: var(--wynza-gold, #D4A843) !important;
+    background-color: var(--wynza-neutral-bg, rgba(22, 51, 0, 0.08)) !important;
+    color: var(--wynza-green-dark, #163300) !important;
   }
 
   /* Fix sidebar footer - position relative to contain absolutely positioned trigger */
@@ -723,7 +724,7 @@
     flex-shrink: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
-    border-radius: 0.375rem !important;
+    border-radius: 0.75rem !important;
     z-index: 10 !important;
   }
 

@@ -75,13 +75,8 @@ export function DashboardLayout({
   // Memoize the header to prevent unnecessary re-renders
   const header = useMemo(
     () => (
-      <header className="flex h-14 sm:h-16 shrink-0 items-center justify-between gap-2 sm:gap-4 px-2 sm:px-4 bg-sidebar z-50 w-full border-b border-[#D4A843]/10">
-        <div className="flex items-center gap-2 min-w-0">
-          <h1 className="text-sm sm:text-base lg:text-lg font-semibold truncate">
-            <span className="text-sidebar-foreground">Wynza</span>
-            <span className="text-[#D4A843] ml-1.5">Digital Marketing</span>
-          </h1>
-        </div>
+      <header className="flex h-14 sm:h-16 shrink-0 items-center justify-between gap-2 sm:gap-4 px-4 sm:px-6 bg-white z-50 w-full border-b border-[rgba(14,15,12,0.12)]">
+        <div />
         <div className="flex items-center gap-2 sm:gap-4 flex-shrink-0">
           <NotificationBell />
           <UserMenu />
@@ -115,7 +110,7 @@ export function DashboardLayout({
           {/* Sidebar - Stable across navigation */}
           {sidebar}
           <SidebarInset className="flex-1 overflow-auto bg-sidebar">
-            <main className="bg-background rounded-lg p-4 h-full shadow-sm shadow-[#D4A843]/5 ml-0 mr-4 mt-0 mb-4 border border-[#D4A843]/8">
+            <main className="bg-background rounded-xl p-4 h-full ml-0 mr-4 mt-0 mb-4 border border-[rgba(14,15,12,0.12)]">
               {isInitialAuthLoading ? (
                 skeleton || <PageLoading />
               ) : !session && status !== "loading" ? (
