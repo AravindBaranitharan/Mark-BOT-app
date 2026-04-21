@@ -40,6 +40,7 @@ import {
   Copy,
   Loader2,
   Trash2,
+  CheckCircle,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { ScriptsSkeleton } from "@/components/layout/skeletons";
@@ -56,9 +57,32 @@ interface ScriptItem {
   durationSec?: number;
   team: string;
   version: string;
+  clientId?: string | null;
+  shootId?: string | null;
+  client?: ClientOption | null;
+  shoot?: ShootOption | null;
   createdAt: string;
   updatedAt: string;
   createdBy?: { id: string; name: string };
+}
+
+interface ClientOption {
+  id: string;
+  name: string;
+  company?: string | null;
+  email?: string | null;
+}
+
+interface ShootOption {
+  id: string;
+  title: string;
+  date: string;
+  status: string;
+  location?: string | null;
+  shootType?: string | null;
+  duration?: string | null;
+  timeSlot?: string | null;
+  client?: ClientOption | null;
 }
 
 const PLATFORM_OPTIONS = [
@@ -79,13 +103,25 @@ const TONE_OPTIONS = [
   "Storytelling",
 ] as const;
 
-const LANGUAGE_OPTIONS = ["English", "Tamil"] as const;
+const LANGUAGE_OPTIONS = ["English", "Tamil", "Hindi", "Telugu"] as const;
 
 const SCRIPT_STATUS_OPTIONS = ["Draft", "In Review", "Final Draft", "Approved"] as const;
+
+const ENHANCEMENT_KIND_OPTIONS = [
+  { value: "custom", label: "Custom Change" },
+  { value: "shorter", label: "Make Shorter" },
+  { value: "longer", label: "Expand Detail" },
+  { value: "tone", label: "Change Tone" },
+  { value: "shoot-ready", label: "Shoot Ready" },
+] as const;
+
+type EnhancementKind = (typeof ENHANCEMENT_KIND_OPTIONS)[number]["value"];
 
 interface ScriptGeneratorForm {
   title: string;
   clientName: string;
+  clientId: string;
+  shootId: string;
   platform: (typeof PLATFORM_OPTIONS)[number];
   objective: string;
   targetAudience: string;
@@ -100,6 +136,8 @@ interface ScriptGeneratorForm {
 const initialFormState: ScriptGeneratorForm = {
   title: "",
   clientName: "",
+  clientId: "",
+  shootId: "",
   platform: "Instagram Reel",
   objective: "",
   targetAudience: "",
@@ -137,15 +175,66 @@ function toSlug(value: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+function getBaseScriptTitle(title: string): string {
+  return title.trim().replace(/\s+\d+$/, "").trim();
+}
+
+function getScriptTitleNumber(title: string): number | null {
+  const match = title.trim().match(/\s+(\d+)$/);
+  if (!match) return null;
+  const value = Number(match[1]);
+  return Number.isFinite(value) ? value : null;
+}
+
+function getNumberedScriptTitle(title: string, number: number): string {
+  const baseTitle = getBaseScriptTitle(title) || title.trim();
+  return `${baseTitle} ${number}`;
+}
+
+function isScriptReadyShootStatus(status: string): boolean {
+  const normalized = status.toLowerCase().replace(/[\s-]+/g, "_");
+  return (
+    normalized === "scheduled" ||
+    normalized === "ready_to_shoot" ||
+    normalized === "shooted"
+  );
+}
+
+function formatShootSchedule(shoot: ShootOption): string {
+  const date = new Date(shoot.date);
+  const dateText = Number.isNaN(date.getTime())
+    ? shoot.date
+    : date.toLocaleString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      });
+  const parts = [dateText, shoot.location, shoot.duration, shoot.timeSlot].filter(Boolean);
+  return parts.join(" - ");
+}
+
 export default function ScriptsPage() {
   const { data: session } = useSession();
   const pathname = usePathname();
   const [scripts, setScripts] = useState<ScriptItem[]>([]);
+  const [clients, setClients] = useState<ClientOption[]>([]);
+  const [shoots, setShoots] = useState<ShootOption[]>([]);
   const [loading, setLoading] = useState(true);
+  const [clientsLoading, setClientsLoading] = useState(false);
+  const [shootsLoading, setShootsLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [generatedScript, setGeneratedScript] = useState("");
   const [generatedAt, setGeneratedAt] = useState<string | null>(null);
+  const [generatedTitle, setGeneratedTitle] = useState("");
+  const [generatedClientName, setGeneratedClientName] = useState("");
+  const [generatedVersion, setGeneratedVersion] = useState("");
+  const [generatedScriptId, setGeneratedScriptId] = useState<string | null>(null);
+  const [enhancementKind, setEnhancementKind] = useState<EnhancementKind>("custom");
+  const [enhancementInstruction, setEnhancementInstruction] = useState("");
+  const [enhancing, setEnhancing] = useState(false);
   const [form, setForm] = useState<ScriptGeneratorForm>(initialFormState);
 
   // Edit dialog state
@@ -172,11 +261,47 @@ export default function ScriptsPage() {
     }
   }, []);
 
+  const fetchClients = useCallback(async () => {
+    setClientsLoading(true);
+    try {
+      const res = await fetch("/api/clients");
+      const data = await res.json();
+      if (data.success) {
+        setClients(data.data || []);
+      }
+    } catch {
+      // silent
+    } finally {
+      setClientsLoading(false);
+    }
+  }, []);
+
+  const fetchShootsForClient = useCallback(async (clientId: string) => {
+    if (!clientId) {
+      setShoots([]);
+      return;
+    }
+
+    setShootsLoading(true);
+    try {
+      const res = await fetch(`/api/shoots?clientId=${encodeURIComponent(clientId)}&light=1`);
+      const data = await res.json();
+      if (data.success) {
+        setShoots((data.data || []).filter((shoot: ShootOption) => isScriptReadyShootStatus(shoot.status)));
+      }
+    } catch {
+      setShoots([]);
+    } finally {
+      setShootsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!session?.user?.id) return;
     setLoading(true);
     fetchScripts();
-  }, [session?.user?.id, pathname, fetchScripts]);
+    fetchClients();
+  }, [session?.user?.id, pathname, fetchScripts, fetchClients]);
 
   const updateForm = <T extends keyof ScriptGeneratorForm>(
     field: T,
@@ -186,6 +311,139 @@ export default function ScriptsPage() {
   };
 
   const handleReset = () => setForm(initialFormState);
+
+  const selectedShoot = shoots.find((shoot) => shoot.id === form.shootId) || null;
+
+  const handleClientSelect = (clientId: string) => {
+    if (clientId === "__manual__") {
+      setForm((prev) => ({ ...prev, clientId: "", shootId: "" }));
+      setShoots([]);
+      return;
+    }
+
+    const client = clients.find((item) => item.id === clientId);
+    setForm((prev) => ({
+      ...prev,
+      clientId,
+      shootId: "",
+      clientName: client?.name || prev.clientName,
+    }));
+    fetchShootsForClient(clientId);
+  };
+
+  const handleShootSelect = (shootId: string) => {
+    if (shootId === "__none__") {
+      setForm((prev) => ({ ...prev, shootId: "" }));
+      return;
+    }
+
+    const shoot = shoots.find((item) => item.id === shootId);
+    setForm((prev) => ({
+      ...prev,
+      shootId,
+      title: shoot?.title ? getBaseScriptTitle(shoot.title) : prev.title,
+      clientName: shoot?.client?.name || prev.clientName,
+    }));
+  };
+
+  const getRelatedScriptContext = useCallback(
+    (title: string, clientName: string, currentContent: string) => {
+      const normalizedTitle = getBaseScriptTitle(title).toLowerCase();
+      const normalizedClient = clientName.trim().toLowerCase();
+      const related = scripts
+        .filter(
+          (script) =>
+            getBaseScriptTitle(script.title).toLowerCase() === normalizedTitle &&
+            script.clientName.trim().toLowerCase() === normalizedClient,
+        )
+        .sort(
+          (a, b) =>
+            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+        )
+        .map((script) => ({
+          title: script.title,
+          version: script.version,
+          status: script.status,
+          content: script.content,
+        }));
+
+      if (
+        currentContent.trim() &&
+        !related.some((script) => script.content.trim() === currentContent.trim())
+      ) {
+        related.push({
+          title,
+          version: generatedVersion || "Current",
+          status: "Draft",
+          content: currentContent,
+        });
+      }
+
+      return related.slice(-8);
+    },
+    [generatedVersion, scripts],
+  );
+
+  const getNextVersion = useCallback(
+    (title: string, clientName: string) => {
+      const normalizedTitle = getBaseScriptTitle(title).toLowerCase();
+      const versionNumbers = scripts
+        .filter(
+          (script) =>
+            getBaseScriptTitle(script.title).toLowerCase() === normalizedTitle &&
+            script.clientName.trim().toLowerCase() === clientName.trim().toLowerCase(),
+        )
+        .map((script) => Number(script.version.replace(/^v/i, "")))
+        .filter((version) => Number.isFinite(version));
+
+      const latest = versionNumbers.length > 0 ? Math.max(...versionNumbers) : 1;
+      return `v${(latest + 1).toFixed(1)}`;
+    },
+    [scripts],
+  );
+
+  const getNextTitleNumber = useCallback(
+    (title: string, clientName: string) => {
+      const normalizedTitle = getBaseScriptTitle(title).toLowerCase();
+      const normalizedClient = clientName.trim().toLowerCase();
+      const titleNumbers = scripts
+        .filter(
+          (script) =>
+            getBaseScriptTitle(script.title).toLowerCase() === normalizedTitle &&
+            script.clientName.trim().toLowerCase() === normalizedClient,
+        )
+        .map((script) => getScriptTitleNumber(script.title))
+        .filter((number): number is number => number !== null);
+
+      return titleNumbers.length > 0 ? Math.max(...titleNumbers) + 1 : 1;
+    },
+    [scripts],
+  );
+
+  const loadScriptAsContext = (script: ScriptItem) => {
+    setGeneratedScript(script.content);
+    setGeneratedAt(script.updatedAt);
+    setGeneratedTitle(script.title);
+    setGeneratedClientName(script.clientName);
+    setGeneratedVersion(script.version);
+    setGeneratedScriptId(script.id);
+    setForm((prev) => ({
+      ...prev,
+      title: getBaseScriptTitle(script.title),
+      clientName: script.clientName,
+      clientId: script.clientId || "",
+      shootId: script.shootId || "",
+      platform: (script.platform as ScriptGeneratorForm["platform"]) || prev.platform,
+      tone: (script.tone as ScriptGeneratorForm["tone"]) || prev.tone,
+      language: (script.language as ScriptGeneratorForm["language"]) || prev.language,
+      durationSeconds: script.durationSec || prev.durationSeconds,
+    }));
+    if (script.clientId) {
+      fetchShootsForClient(script.clientId);
+    }
+    setViewScript(null);
+    toast.success("Script loaded as enhancement context");
+  };
 
   const handleCopyScript = async (scriptText: string) => {
     try {
@@ -250,6 +508,17 @@ export default function ScriptsPage() {
           callToAction: form.callToAction,
           language: form.language,
           additionalNotes: form.additionalNotes || undefined,
+          shootContext: selectedShoot
+            ? {
+                title: selectedShoot.title,
+                date: formatShootSchedule(selectedShoot),
+                status: selectedShoot.status,
+                location: selectedShoot.location,
+                shootType: selectedShoot.shootType,
+                duration: selectedShoot.duration,
+                timeSlot: selectedShoot.timeSlot,
+              }
+            : undefined,
         }),
       });
 
@@ -269,9 +538,17 @@ export default function ScriptsPage() {
         typeof result.data.generatedAt === "string"
           ? result.data.generatedAt
           : new Date().toISOString();
+      const savedTitle = getNumberedScriptTitle(
+        form.title,
+        getNextTitleNumber(form.title, form.clientName),
+      );
 
       setGeneratedScript(scriptText);
       setGeneratedAt(scriptGeneratedAt);
+      setGeneratedTitle(savedTitle);
+      setGeneratedClientName(form.clientName);
+      setGeneratedVersion("v1.0");
+      setGeneratedScriptId(null);
 
       // Save to DB
       try {
@@ -279,7 +556,7 @@ export default function ScriptsPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            title: form.title,
+            title: savedTitle,
             clientName: form.clientName,
             content: scriptText,
             status: "Draft",
@@ -289,11 +566,15 @@ export default function ScriptsPage() {
             durationSec: form.durationSeconds,
             team: "AI Studio",
             version: "v1.0",
+            clientId: form.clientId || undefined,
+            shootId: form.shootId || undefined,
           }),
         });
         const saveData = await saveRes.json();
         if (saveData.success) {
           setScripts((prev) => [saveData.data, ...prev]);
+          setGeneratedScriptId(saveData.data.id);
+          setGeneratedVersion(saveData.data.version);
           toast.success("Script generated and saved");
         } else {
           toast.success("Script generated");
@@ -305,6 +586,177 @@ export default function ScriptsPage() {
       toast.error("Something went wrong while generating the script");
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const handleEnhanceScript = async () => {
+    if (!generatedScript.trim()) {
+      toast.error("Select or generate a script before enhancing");
+      return;
+    }
+
+    const title = generatedTitle || form.title;
+    const clientName = generatedClientName || form.clientName;
+    if (!title.trim() || !clientName.trim()) {
+      toast.error("Script title and client are required for enhancements");
+      return;
+    }
+
+    if (
+      (enhancementKind === "custom" || enhancementKind === "tone") &&
+      !enhancementInstruction.trim()
+    ) {
+      toast.error("Add the custom change you want before enhancing");
+      return;
+    }
+
+    const keyPoints = form.keyPointsText
+      .split("\n")
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    const nextVersion = getNextVersion(title, clientName);
+    const nextTitle = getNumberedScriptTitle(
+      title,
+      getNextTitleNumber(title, clientName),
+    );
+    const previousOutputs = getRelatedScriptContext(
+      title,
+      clientName,
+      generatedScript,
+    );
+
+    setEnhancing(true);
+    try {
+      const response = await fetch("/api/scripts/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: getBaseScriptTitle(title),
+          clientName,
+          platform: form.platform,
+          objective:
+            form.objective ||
+            "Improve the existing saved script according to the enhancement request.",
+          targetAudience:
+            form.targetAudience ||
+            "Use the same target audience from the previous script context.",
+          tone: form.tone,
+          durationSeconds: form.durationSeconds,
+          keyPoints:
+            keyPoints.length > 0
+              ? keyPoints
+              : ["Preserve important context and messaging from previous outputs."],
+          callToAction:
+            form.callToAction ||
+            "Keep the same call to action from the previous script context.",
+          language: form.language,
+          additionalNotes: form.additionalNotes || undefined,
+          shootContext: selectedShoot
+            ? {
+                title: selectedShoot.title,
+                date: formatShootSchedule(selectedShoot),
+                status: selectedShoot.status,
+                location: selectedShoot.location,
+                shootType: selectedShoot.shootType,
+                duration: selectedShoot.duration,
+                timeSlot: selectedShoot.timeSlot,
+              }
+            : undefined,
+          enhancementKind,
+          enhancementInstruction: enhancementInstruction || undefined,
+          previousOutputs,
+        }),
+      });
+
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        toast.error(result?.error || "Failed to enhance script");
+        return;
+      }
+
+      const enhancedText = result?.data?.script;
+      if (!enhancedText || typeof enhancedText !== "string") {
+        toast.error("Received an invalid response from the server");
+        return;
+      }
+
+      const scriptText = enhancedText.trim();
+      const saveRes = await fetch("/api/scripts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: nextTitle,
+          clientName,
+          content: scriptText,
+          status: enhancementKind === "shoot-ready" ? "Final Draft" : "Draft",
+          platform: form.platform,
+          tone: form.tone,
+          language: form.language,
+          durationSec: form.durationSeconds,
+          team: "AI Studio",
+          version: nextVersion,
+          clientId: form.clientId || undefined,
+          shootId: form.shootId || undefined,
+        }),
+      });
+
+      const saveData = await saveRes.json().catch(() => null);
+      if (!saveRes.ok || !saveData?.success) {
+        toast.error(saveData?.error || "Enhanced script generated but not saved");
+        setGeneratedScript(scriptText);
+        setGeneratedAt(result.data.generatedAt || new Date().toISOString());
+        setGeneratedTitle(nextTitle);
+        setGeneratedClientName(clientName);
+        setGeneratedVersion(nextVersion);
+        setGeneratedScriptId(null);
+        return;
+      }
+
+      setScripts((prev) => [saveData.data, ...prev]);
+      setGeneratedScript(scriptText);
+      setGeneratedAt(saveData.data.createdAt);
+      setGeneratedTitle(saveData.data.title);
+      setGeneratedClientName(saveData.data.clientName);
+      setGeneratedVersion(saveData.data.version);
+      setGeneratedScriptId(saveData.data.id);
+      setEnhancementInstruction("");
+      toast.success(`Enhanced script saved as ${saveData.data.version}`);
+    } catch {
+      toast.error("Something went wrong while enhancing the script");
+    } finally {
+      setEnhancing(false);
+    }
+  };
+
+  const handleFinalizeForShoot = async (script?: ScriptItem) => {
+    const targetId = script?.id || generatedScriptId;
+    if (!targetId) {
+      toast.error("Save or select a script before finalizing");
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/scripts/${targetId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "Approved" }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        toast.error(data.error || "Failed to finalize script");
+        return;
+      }
+
+      setScripts((prev) =>
+        prev.map((item) => (item.id === targetId ? data.data : item)),
+      );
+      if (generatedScriptId === targetId) {
+        setGeneratedAt(data.data.updatedAt);
+      }
+      toast.success("Script finalized for shoot");
+    } catch {
+      toast.error("Failed to finalize script");
     }
   };
 
@@ -397,6 +849,63 @@ export default function ScriptsPage() {
               <CardDescription>Fill campaign details, then generate a script draft.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
+              <div className="space-y-4 rounded-md border p-4 bg-muted/20">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Client</Label>
+                    <Select
+                      value={form.clientId || "__manual__"}
+                      onValueChange={handleClientSelect}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder={clientsLoading ? "Loading clients..." : "Select client"} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__manual__">Manual client</SelectItem>
+                        {clients.map((client) => (
+                          <SelectItem key={client.id} value={client.id}>
+                            {client.name}{client.company ? ` - ${client.company}` : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Booked Shoot</Label>
+                    <Select
+                      value={form.shootId || "__none__"}
+                      onValueChange={handleShootSelect}
+                      disabled={!form.clientId || shootsLoading}
+                    >
+                      <SelectTrigger>
+                        <SelectValue
+                          placeholder={
+                            shootsLoading
+                              ? "Loading shoots..."
+                              : form.clientId
+                                ? "Select scheduled shoot"
+                                : "Select client first"
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">No shoot selected</SelectItem>
+                        {shoots.map((shoot) => (
+                          <SelectItem key={shoot.id} value={shoot.id}>
+                            {shoot.title} - {formatShootSchedule(shoot)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                {selectedShoot && (
+                  <div className="text-xs text-muted-foreground">
+                    Script will be created for {form.clientName} and linked to booked shoot "{selectedShoot.title}" ({formatShootSchedule(selectedShoot)}).
+                  </div>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="script-title">Script Title</Label>
@@ -414,6 +923,7 @@ export default function ScriptsPage() {
                     placeholder="Example: Mark Bot Fitness"
                     value={form.clientName}
                     onChange={(e) => updateForm("clientName", e.target.value)}
+                    readOnly={!!form.clientId}
                   />
                 </div>
               </div>
@@ -499,14 +1009,20 @@ export default function ScriptsPage() {
                     <SelectContent>
                       {LANGUAGE_OPTIONS.map((l) => (
                         <SelectItem key={l} value={l}>
-                          {l === "Tamil" ? "Tamil (Tanglish)" : l}
+                          {l === "Tamil"
+                            ? "Tamil (Tanglish)"
+                            : l === "Hindi"
+                              ? "Hindi (Hinglish)"
+                              : l === "Telugu"
+                                ? "Telugu (Teglish)"
+                                : l}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                  {form.language === "Tamil" && (
+                  {form.language !== "English" && (
                     <p className="text-xs text-muted-foreground">
-                      Tamil output will be generated in Tanglish (Tamil words in English letters).
+                      Output will use English letters for the selected language.
                     </p>
                   )}
                 </div>
@@ -545,9 +1061,6 @@ export default function ScriptsPage() {
                 <Button variant="outline" onClick={handleReset} disabled={generating}>
                   Reset Inputs
                 </Button>
-                <p className="text-xs text-muted-foreground">
-                  Requires <code>OPENAI_API_KEY</code> in server environment.
-                </p>
               </div>
             </CardContent>
           </Card>
@@ -567,6 +1080,25 @@ export default function ScriptsPage() {
 
               {!generating && generatedScript && (
                 <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/20 px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">
+                        {generatedTitle || form.title || "Untitled Script"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {generatedClientName || form.clientName || "No client"} - {generatedVersion || "Unsaved"}
+                      </p>
+                    </div>
+                    {generatedScriptId && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleFinalizeForShoot()}
+                      >
+                        <CheckCircle className="h-4 w-4 mr-1" /> Finalize
+                      </Button>
+                    )}
+                  </div>
                   <div className="rounded-md border p-4 max-h-[460px] overflow-y-auto bg-muted/20">
                     <pre className="whitespace-pre-wrap text-sm leading-6 font-sans">{generatedScript}</pre>
                   </div>
@@ -586,6 +1118,58 @@ export default function ScriptsPage() {
                         <Download className="h-4 w-4 mr-1" /> Download
                       </Button>
                     </div>
+                  </div>
+                  <div className="space-y-3 rounded-md border p-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label>Enhancement Kind</Label>
+                        <Select
+                          value={enhancementKind}
+                          onValueChange={(value) => setEnhancementKind(value as EnhancementKind)}
+                        >
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            {ENHANCEMENT_KIND_OPTIONS.map((option) => (
+                              <SelectItem key={option.value} value={option.value}>
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>Context</Label>
+                        <div className="rounded-md border px-3 py-2 text-xs text-muted-foreground h-10 flex items-center">
+                          {getRelatedScriptContext(
+                            generatedTitle || form.title,
+                            generatedClientName || form.clientName,
+                            generatedScript,
+                          ).length} saved output(s)
+                        </div>
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="enhancement-instruction">Custom Change</Label>
+                      <Textarea
+                        id="enhancement-instruction"
+                        rows={3}
+                        placeholder="Example: Make the hook stronger, add more founder emotion, and keep the CTA softer."
+                        value={enhancementInstruction}
+                        onChange={(event) => setEnhancementInstruction(event.target.value)}
+                      />
+                    </div>
+                    <Button
+                      variant="outline"
+                      onClick={handleEnhanceScript}
+                      disabled={enhancing || generating}
+                      className="w-full"
+                    >
+                      {enhancing ? (
+                        <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Enhancing...</>
+                      ) : (
+                        <><Sparkles className="h-4 w-4 mr-2" />Generate Next Version</>
+                      )}
+                    </Button>
                   </div>
                 </>
               )}
@@ -692,6 +1276,13 @@ export default function ScriptsPage() {
                     <Button
                       variant="outline"
                       size="sm"
+                      onClick={() => loadScriptAsContext(script)}
+                    >
+                      <Sparkles className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
                       onClick={() => downloadScript(script.content, script.title)}
                     >
                       <Download className="h-4 w-4" />
@@ -705,6 +1296,16 @@ export default function ScriptsPage() {
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
+                  {script.status !== "Approved" && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full"
+                      onClick={() => handleFinalizeForShoot(script)}
+                    >
+                      <CheckCircle className="h-4 w-4 mr-1" /> Finalize for Shoot
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -737,6 +1338,22 @@ export default function ScriptsPage() {
             </pre>
           </div>
           <DialogFooter className="flex gap-2 pt-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => viewScript && loadScriptAsContext(viewScript)}
+            >
+              <Sparkles className="h-4 w-4 mr-1" /> Enhance
+            </Button>
+            {viewScript?.status !== "Approved" && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => viewScript && handleFinalizeForShoot(viewScript)}
+              >
+                <CheckCircle className="h-4 w-4 mr-1" /> Finalize
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"

@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { createActivityLog } from "@/lib/utils/activity-logger";
-import { getPresignedDownloadUrl } from "@/lib/s3";
+import { AWS_S3_BUCKET, getPresignedDownloadUrl } from "@/lib/s3";
 import { publish } from "@/lib/pubsub";
 import { invalidateNotificationsCache } from "@/lib/cache/notifications";
 
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
 
     await s3.send(
       new PutObjectCommand({
-        Bucket: process.env.AWS_S3_BUCKET!,
+        Bucket: AWS_S3_BUCKET,
         Key: s3Key,
         Body: buffer,
         ContentType: file.type,

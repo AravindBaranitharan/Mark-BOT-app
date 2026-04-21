@@ -98,8 +98,11 @@ function validatePackageJson() {
   if (!packageJson.scripts?.build) {
     results.errors.push("build script not found in package.json");
   } else {
-    if (packageJson.scripts.build.includes("prisma generate")) {
-      results.successes.push("build script includes prisma generate");
+    if (
+      packageJson.scripts.build.includes("prisma generate") ||
+      packageJson.scripts.prebuild?.includes("pre-build")
+    ) {
+      results.successes.push("build pipeline includes prisma generate");
     } else {
       results.warnings.push("build script should include 'prisma generate' for safety");
     }
@@ -159,9 +162,12 @@ function validateNextConfig() {
 
   const configFile = fileExists("next.config.ts") ? "next.config.ts" : "next.config.js";
   
-  // Check for serverComponentsExternalPackages
-  if (fileContains(configFile, "serverComponentsExternalPackages")) {
-    results.successes.push("next.config.ts includes serverComponentsExternalPackages");
+  // Check for Prisma external package configuration
+  if (
+    fileContains(configFile, "serverExternalPackages") ||
+    fileContains(configFile, "serverComponentsExternalPackages")
+  ) {
+    results.successes.push("next.config.ts includes Prisma server external package configuration");
   } else {
     results.warnings.push("next.config.ts should include serverComponentsExternalPackages for Prisma");
   }

@@ -3,8 +3,8 @@ import { z } from "zod";
 import { auth } from "@/lib/auth/config";
 import { logger } from "@/lib/logger";
 
-const languageSchema = z.enum(["English", "Tamil"]);
-const tamilUnicodeRegex = /[\u0B80-\u0BFF]/;
+const languageSchema = z.enum(["English", "Tamil", "Hindi", "Telugu"]);
+const indicUnicodeRegex = /[\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F]/;
 
 const generateScriptSchema = z.object({
   title: z.string().min(3, "Title is required").max(120),
@@ -25,6 +25,39 @@ const generateScriptSchema = z.object({
   callToAction: z.string().min(3, "Call to action is required").max(200),
   language: languageSchema.default("English"),
   additionalNotes: z.string().max(1200).optional(),
+  shootContext: z
+    .object({
+      title: z.string().max(160),
+      date: z.string().max(80).optional(),
+      status: z.string().max(60).optional(),
+      location: z.string().max(160).optional().nullable(),
+      shootType: z.string().max(80).optional().nullable(),
+      duration: z.string().max(80).optional().nullable(),
+      timeSlot: z.string().max(80).optional().nullable(),
+    })
+    .optional(),
+  enhancementKind: z
+    .enum([
+      "fresh",
+      "custom",
+      "shorter",
+      "longer",
+      "tone",
+      "shoot-ready",
+    ])
+    .default("fresh"),
+  enhancementInstruction: z.string().max(1600).optional(),
+  previousOutputs: z
+    .array(
+      z.object({
+        title: z.string().max(160),
+        version: z.string().max(40).optional(),
+        status: z.string().max(40).optional(),
+        content: z.string().max(12000),
+      }),
+    )
+    .max(8)
+    .optional(),
 });
 
 type GenerateScriptInput = z.infer<typeof generateScriptSchema>;
@@ -34,8 +67,8 @@ function estimateTargetWords(durationSeconds: number): number {
   return Math.round((durationSeconds / 60) * 140);
 }
 
-function containsTamilUnicode(text: string): boolean {
-  return tamilUnicodeRegex.test(text);
+function containsIndicUnicode(text: string): boolean {
+  return indicUnicodeRegex.test(text);
 }
 
 function getLanguageInstructions(
@@ -50,6 +83,26 @@ function getLanguageInstructions(
     ];
   }
 
+  if (language === "Hindi") {
+    return [
+      "- Language mode: Hindi in Hinglish format.",
+      "- Write Hindi speech using English letters only (Roman script).",
+      "- Do not use Devanagari/Hindi Unicode script characters.",
+      "- Keep the rhythm natural for Indian short-form video delivery.",
+      "- Use simple spoken Hindi words mixed with clear English where it sounds natural.",
+    ];
+  }
+
+  if (language === "Telugu") {
+    return [
+      "- Language mode: Telugu in Teglish format.",
+      "- Write Telugu speech using English letters only (Roman script).",
+      "- Do not use Telugu Unicode script characters.",
+      "- Keep the phrasing natural, conversational, and easy for a Telugu speaker to record.",
+      "- Use English brand/product terms as-is where they are commonly spoken that way.",
+    ];
+  }
+
   return [
     "- Language mode: English.",
     "- Use clear, conversational English suitable for video voice-over.",
@@ -60,9 +113,23 @@ function buildPrompt(data: GenerateScriptInput): string {
   const targetWords = estimateTargetWords(data.durationSeconds);
   const notes = data.additionalNotes?.trim();
   const languageInstructions = getLanguageInstructions(data.language);
+  const previousOutputs = data.previousOutputs ?? [];
+  const shootContext = data.shootContext;
+  const enhancementInstruction = data.enhancementInstruction?.trim();
+  const isEnhancement = data.enhancementKind !== "fresh" && previousOutputs.length > 0;
+  const enhancementKindLabel: Record<GenerateScriptInput["enhancementKind"], string> = {
+    fresh: "Fresh draft",
+    custom: "Custom revision",
+    shorter: "Shorter revision",
+    longer: "Expanded revision",
+    tone: "Tone revision",
+    "shoot-ready": "Shoot-ready finalization",
+  };
 
   return [
-    "Create a production-ready marketing video script.",
+    isEnhancement
+      ? "Create the next improved version of this marketing video script."
+      : "Create a production-ready marketing video script.",
     "",
     "Campaign context:",
     `- Title: ${data.title}`,
@@ -74,14 +141,51 @@ function buildPrompt(data: GenerateScriptInput): string {
     `- Duration target: ${data.durationSeconds} seconds (~${targetWords} words)`,
     `- Call to action: ${data.callToAction}`,
     `- Key points: ${data.keyPoints.join("; ")}`,
+    shootContext ? "" : "",
+    shootContext ? "Booked shoot context:" : "",
+    shootContext ? `- Shoot title: ${shootContext.title}` : "",
+    shootContext?.date ? `- Shoot date/time: ${shootContext.date}` : "",
+    shootContext?.status ? `- Shoot status: ${shootContext.status}` : "",
+    shootContext?.location ? `- Location: ${shootContext.location}` : "",
+    shootContext?.shootType ? `- Shoot type: ${shootContext.shootType}` : "",
+    shootContext?.duration ? `- Shoot duration: ${shootContext.duration}` : "",
+    shootContext?.timeSlot ? `- Time slot: ${shootContext.timeSlot}` : "",
+    shootContext
+      ? "- The script must fit this already-booked shoot schedule and be practical for that production day."
+      : "",
     ...languageInstructions,
     notes ? `- Additional notes: ${notes}` : "",
+    "",
+    isEnhancement ? "Previous output context:" : "",
+    ...previousOutputs.flatMap((output, index) => [
+      isEnhancement
+        ? `Output ${index + 1}${output.version ? ` (${output.version})` : ""}${output.status ? ` - ${output.status}` : ""}: ${output.title}`
+        : "",
+      isEnhancement ? output.content : "",
+    ]),
+    isEnhancement ? "" : "",
+    isEnhancement ? "Enhancement request:" : "",
+    isEnhancement ? `- Enhancement kind: ${enhancementKindLabel[data.enhancementKind]}` : "",
+    enhancementInstruction ? `- User instruction: ${enhancementInstruction}` : "",
+    data.enhancementKind === "shorter"
+      ? "- Make the script tighter and faster while preserving core message, CTA, and brand context."
+      : "",
+    data.enhancementKind === "longer"
+      ? "- Add more detail, stronger transitions, and richer shot direction without becoming repetitive."
+      : "",
+    data.enhancementKind === "tone"
+      ? "- Keep the same structure and message, but adapt the tone according to the user instruction."
+      : "",
+    data.enhancementKind === "shoot-ready"
+      ? "- Produce a polished final script that is ready for a shoot: clear spoken lines, practical shot suggestions, and no unresolved placeholders."
+      : "",
     "",
     "Personalization requirements:",
     `- Speak directly to ${data.targetAudience} and reflect their real pain points/motivations.`,
     `- Make ${data.clientName} feel like the natural solution for this audience.`,
     `- Align every section with the objective: ${data.objective}.`,
     "- Keep delivery human, emotionally relevant, and specific instead of generic ad copy.",
+    "- Make every line useful for production: no filler, no vague claims, and no unresolved placeholders.",
     "",
     "Output requirements:",
     "1. Use this structure exactly:",
@@ -92,6 +196,10 @@ function buildPrompt(data: GenerateScriptInput): string {
     "2. Keep language clear and natural for spoken delivery.",
     "3. Keep total script length close to the target duration.",
     "4. Avoid placeholder text and avoid markdown tables.",
+    "5. Keep the output ready for a writer, director, and editor to understand without extra explanation.",
+    isEnhancement
+      ? "6. Preserve useful context from previous outputs, but return only the new improved script."
+      : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -156,11 +264,19 @@ function extractApiErrorMessage(payload: unknown): string | null {
   return null;
 }
 
-async function rewriteTamilToTanglish(params: {
+async function rewriteIndicToRoman(params: {
   apiKey: string;
   model: string;
   script: string;
+  language: GenerateScriptInput["language"];
 }): Promise<string | null> {
+  const mode =
+    params.language === "Tamil"
+      ? "Tanglish"
+      : params.language === "Hindi"
+        ? "Hinglish"
+        : "Teglish";
+
   const rewriteResponse = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: {
@@ -175,16 +291,16 @@ async function rewriteTamilToTanglish(params: {
         {
           role: "system",
           content:
-            "You transliterate Tamil video scripts into Tanglish. Preserve meaning and structure, keep natural spoken style, and output only Roman letters (no Tamil Unicode).",
+            `You transliterate ${params.language} video scripts into ${mode}. Preserve meaning and structure, keep natural spoken style, and output only Roman letters.`,
         },
         {
           role: "user",
           content: [
-            "Rewrite the following script into Tanglish.",
+            `Rewrite the following script into ${mode}.`,
             "Rules:",
             "- Keep the same section headings and flow.",
             "- Keep all brand names and numbers unchanged.",
-            "- Do not use Tamil script characters.",
+            "- Do not use Indic script characters.",
             "",
             params.script,
           ].join("\n"),
@@ -197,7 +313,7 @@ async function rewriteTamilToTanglish(params: {
 
   if (!rewriteResponse.ok) {
     logger.error(
-      "Tanglish rewrite request failed:",
+      "Romanized language rewrite request failed:",
       extractApiErrorMessage(payload) || "Unknown rewrite error"
     );
     return null;
@@ -282,23 +398,24 @@ export async function POST(request: NextRequest) {
 
     let finalScript = script;
 
-    if (parsed.data.language === "Tamil" && containsTamilUnicode(finalScript)) {
-      const tanglishRewrite = await rewriteTamilToTanglish({
+    if (parsed.data.language !== "English" && containsIndicUnicode(finalScript)) {
+      const romanRewrite = await rewriteIndicToRoman({
         apiKey,
         model,
         script: finalScript,
+        language: parsed.data.language,
       });
 
-      if (tanglishRewrite) {
-        finalScript = tanglishRewrite;
+      if (romanRewrite) {
+        finalScript = romanRewrite;
       }
     }
 
-    if (parsed.data.language === "Tamil" && containsTamilUnicode(finalScript)) {
+    if (parsed.data.language !== "English" && containsIndicUnicode(finalScript)) {
       return NextResponse.json(
         {
           error:
-            "Unable to enforce Tanglish output right now. Please retry generation.",
+            "Unable to enforce English-letter output right now. Please retry generation.",
         },
         { status: 502 }
       );

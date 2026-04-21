@@ -1,16 +1,12 @@
 "use client"
 
+import type { CSSProperties } from "react"
 import { useTheme } from "next-themes"
 import { Toaster as Sonner, ToasterProps } from "sonner"
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  let resolvedTheme: string = "light";
-  try {
-    const { theme } = useTheme();
-    if (theme) resolvedTheme = theme;
-  } catch {
-    // next-themes provider may not be mounted
-  }
+  const { theme } = useTheme();
+  const resolvedTheme = theme || "light";
 
   return (
     <Sonner
@@ -24,7 +20,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--info-bg": "var(--popover)",
           "--info-text": "var(--popover-foreground)",
           "--info-border": "var(--border)",
-        } as React.CSSProperties
+        } as CSSProperties
       }
       toastOptions={{
         className: "!text-foreground",

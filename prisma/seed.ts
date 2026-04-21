@@ -814,6 +814,7 @@ async function main() {
   const flPostingDays = [1,2,3,4,5,7,8,9,10,11,14,15,16,17];
   for (let i = 0; i < flPostingDays.length; i++) {
     const day = flPostingDays[i];
+    const reelSeed = reelsData[i % reelsData.length];
     const scheduledDate = new Date(`2026-04-${String(day).padStart(2, "0")}`);
     const status = day <= 14 ? "posted" : "pending";
     await prisma.clientPostingRecord.upsert({
@@ -827,7 +828,9 @@ async function main() {
         postedDate: status === "posted" ? new Date(`2026-04-${String(day).padStart(2,"0")}T09:00:00`) : undefined,
         videoMonth: "2026-04",
         reelSequenceNumber: i + 1,
-        reelTitle: reelsData[i % reelsData.length]?.topics ?? `FitLife Reel ${i + 1}`,
+        reelTitle: "topics" in reelSeed && typeof reelSeed.topics === "string"
+          ? reelSeed.topics
+          : `FitLife Reel ${i + 1}`,
       },
     });
   }

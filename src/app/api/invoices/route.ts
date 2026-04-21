@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/config";
-import { prisma } from "@/lib/db/prisma";
+import { prisma } from "@/lib/db";
 import { InvoiceStatus } from "@prisma/client";
 
 export async function GET(req: NextRequest) {

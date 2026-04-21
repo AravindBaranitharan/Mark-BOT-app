@@ -3,9 +3,26 @@ import { logger } from "@/lib/logger";
 import bcrypt from "bcryptjs";
 import { registerSchema } from "@/lib/validations";
 import { userService } from "@/lib/db/services";
+import { auth } from "@/lib/auth/config";
+import { UserRole } from "@prisma/client";
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await auth();
+    if (!session?.user?.id) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 }
+      );
+    }
+
+    if (session.user.role !== UserRole.DIRECTOR) {
+      return NextResponse.json(
+        { success: false, error: "Forbidden" },
+        { status: 403 }
+      );
+    }
+
     const body = await request.json();
     const validatedData = registerSchema.parse(body);
 

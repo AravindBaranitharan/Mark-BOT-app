@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
+const scriptModel = prisma.script as any;
+
 export async function GET() {
   try {
     const session = await auth();
@@ -11,7 +13,7 @@ export async function GET() {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
 
-    const scripts = await prisma.script.findMany({
+    const scripts = await scriptModel.findMany({
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -25,6 +27,21 @@ export async function GET() {
         durationSec: true,
         team: true,
         version: true,
+        clientId: true,
+        shootId: true,
+        client: { select: { id: true, name: true, company: true } },
+        shoot: {
+          select: {
+            id: true,
+            title: true,
+            date: true,
+            status: true,
+            location: true,
+            shootType: true,
+            duration: true,
+            timeSlot: true,
+          },
+        },
         createdAt: true,
         updatedAt: true,
         createdBy: { select: { id: true, name: true } },
@@ -46,7 +63,20 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { title, clientName, content, status, platform, tone, language, durationSec, team, version } = body;
+    const {
+      title,
+      clientName,
+      content,
+      status,
+      platform,
+      tone,
+      language,
+      durationSec,
+      team,
+      version,
+      clientId,
+      shootId,
+    } = body;
 
     if (!title?.trim() || !clientName?.trim() || !content?.trim()) {
       return NextResponse.json(
@@ -55,7 +85,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const script = await prisma.script.create({
+    const script = await scriptModel.create({
       data: {
         title: title.trim(),
         clientName: clientName.trim(),
@@ -67,6 +97,8 @@ export async function POST(request: NextRequest) {
         durationSec: durationSec ? Number(durationSec) : null,
         team: team || "AI Studio",
         version: version || "v1.0",
+        clientId: clientId || null,
+        shootId: shootId || null,
         createdById: session.user.id,
       },
       select: {
@@ -81,6 +113,21 @@ export async function POST(request: NextRequest) {
         durationSec: true,
         team: true,
         version: true,
+        clientId: true,
+        shootId: true,
+        client: { select: { id: true, name: true, company: true } },
+        shoot: {
+          select: {
+            id: true,
+            title: true,
+            date: true,
+            status: true,
+            location: true,
+            shootType: true,
+            duration: true,
+            timeSlot: true,
+          },
+        },
         createdAt: true,
         updatedAt: true,
         createdBy: { select: { id: true, name: true } },

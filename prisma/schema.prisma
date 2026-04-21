@@ -228,6 +228,7 @@ model Client {
   postingRecords               ClientPostingRecord[]
   postingMonthCounters         ClientPostingMonthCounter[]
   assets                       Asset[]
+  scripts                      Script[]
 
   @@index([teamId])
   @@index([isActive, isClosed])
@@ -277,6 +278,7 @@ model Shoot {
   dailyTodos  DailyTodo[]
   reels       Reel[]
   topics      Topic[] // Topics for this shoot
+  scripts     Script[]
 
   @@index([date, teamId])
   @@index([clientId, date])
@@ -941,10 +943,16 @@ model Script {
   version     String   @default("v1.0")
   createdById String
   createdBy   User     @relation(fields: [createdById], references: [id])
+  clientId    String?
+  client      Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  shootId     String?
+  shoot       Shoot?   @relation(fields: [shootId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@index([createdById])
+  @@index([clientId])
+  @@index([shootId])
   @@map("scripts")
 }
 

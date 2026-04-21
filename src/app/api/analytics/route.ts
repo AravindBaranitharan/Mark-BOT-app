@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth/config";
-import { prisma } from "@/lib/db/prisma";
+import { prisma } from "@/lib/db";
 import { InvoiceStatus } from "@prisma/client";
 import { startOfMonth, subMonths, format } from "date-fns";
 

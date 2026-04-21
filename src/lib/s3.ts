@@ -14,7 +14,8 @@ const s3 = new S3Client({
   },
 });
 
-const BUCKET = process.env.AWS_S3_BUCKET!;
+export const AWS_S3_BUCKET =
+  process.env.AWS_S3_BUCKET || process.env.AWS_S3_BUCKET_NAME || "";
 
 export function getS3Key(folder: string, filename: string): string {
   const timestamp = Date.now();
@@ -28,7 +29,7 @@ export async function getPresignedUploadUrl(
   expiresIn = 300,
 ): Promise<string> {
   const command = new PutObjectCommand({
-    Bucket: BUCKET,
+    Bucket: AWS_S3_BUCKET,
     Key: s3Key,
     ContentType: mimeType,
   });
@@ -40,13 +41,13 @@ export async function getPresignedDownloadUrl(
   expiresIn = 3600,
 ): Promise<string> {
   const command = new GetObjectCommand({
-    Bucket: BUCKET,
+    Bucket: AWS_S3_BUCKET,
     Key: s3Key,
   });
   return getSignedUrl(s3, command, { expiresIn });
 }
 
 export async function deleteS3Object(s3Key: string): Promise<void> {
-  const command = new DeleteObjectCommand({ Bucket: BUCKET, Key: s3Key });
+  const command = new DeleteObjectCommand({ Bucket: AWS_S3_BUCKET, Key: s3Key });
   await s3.send(command);
 }

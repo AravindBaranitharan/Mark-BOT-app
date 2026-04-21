@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
+const scriptModel = prisma.script as any;
+
 export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> },
@@ -16,14 +18,14 @@ export async function PATCH(
 
     const { id } = await context.params;
     const body = await request.json();
-    const { title, clientName, content, status, version } = body;
+    const { title, clientName, content, status, version, clientId, shootId } = body;
 
-    const existing = await prisma.script.findUnique({ where: { id } });
+    const existing = await scriptModel.findUnique({ where: { id } });
     if (!existing) {
       return NextResponse.json({ success: false, error: "Script not found" }, { status: 404 });
     }
 
-    const script = await prisma.script.update({
+    const script = await scriptModel.update({
       where: { id },
       data: {
         ...(title?.trim() && { title: title.trim() }),
@@ -31,6 +33,8 @@ export async function PATCH(
         ...(content?.trim() && { content: content.trim() }),
         ...(status && { status }),
         ...(version && { version }),
+        ...(clientId !== undefined && { clientId: clientId || null }),
+        ...(shootId !== undefined && { shootId: shootId || null }),
       },
       select: {
         id: true,
@@ -44,6 +48,21 @@ export async function PATCH(
         durationSec: true,
         team: true,
         version: true,
+        clientId: true,
+        shootId: true,
+        client: { select: { id: true, name: true, company: true } },
+        shoot: {
+          select: {
+            id: true,
+            title: true,
+            date: true,
+            status: true,
+            location: true,
+            shootType: true,
+            duration: true,
+            timeSlot: true,
+          },
+        },
         createdAt: true,
         updatedAt: true,
         createdBy: { select: { id: true, name: true } },
@@ -68,12 +87,12 @@ export async function DELETE(
     }
 
     const { id } = await context.params;
-    const existing = await prisma.script.findUnique({ where: { id } });
+    const existing = await scriptModel.findUnique({ where: { id } });
     if (!existing) {
       return NextResponse.json({ success: false, error: "Script not found" }, { status: 404 });
     }
 
-    await prisma.script.delete({ where: { id } });
+    await scriptModel.delete({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Script DELETE error:", error);

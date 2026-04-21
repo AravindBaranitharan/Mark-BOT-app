@@ -1,22 +1,25 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useState } from "react";
-import Ably from "ably";
+import type { Message, Realtime } from "ably";
 
 /** Event name used for all server-published messages (must match src/lib/realtime.ts) */
 const ABLY_UPDATE_EVENT = "update";
 
-const ABLY_CLIENT_KEY = process.env.NEXT_PUBLIC_ABLY_CLIENT_KEY;
+const ABLY_CLIENT_KEY =
+  process.env.NEXT_PUBLIC_ABLY_CLIENT_KEY ||
+  process.env.NEXT_PUBLIC_ABLY_API_KEY;
 
-type AblyClient = Ably.Realtime | null;
+type AblyClient = Realtime | null;
 
 const AblyContext = createContext<AblyClient>(null);
 
 let clientInstance: AblyClient = null;
 
-function getAblyClient(): AblyClient {
+async function getAblyClient(): Promise<AblyClient> {
   if (!ABLY_CLIENT_KEY) return null;
   if (!clientInstance) {
+    const Ably = (await import("ably")).default;
     clientInstance = new Ably.Realtime({
       key: ABLY_CLIENT_KEY,
       // Do not pass clientId unless it's string | null - Ably rejects undefined
@@ -26,7 +29,24 @@ function getAblyClient(): AblyClient {
 }
 
 export function AblyProvider({ children }: { children: React.ReactNode }) {
-  const [client] = useState<AblyClient>(() => getAblyClient());
+  const [client, setClient] = useState<AblyClient>(clientInstance);
+
+  React.useEffect(() => {
+    let isMounted = true;
+    if (!ABLY_CLIENT_KEY || client) return () => {};
+
+    getAblyClient()
+      .then((loadedClient) => {
+        if (isMounted) setClient(loadedClient);
+      })
+      .catch((error) => {
+        console.error("[Ably] Failed to load realtime client:", error);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [client]);
 
   return (
     <AblyContext.Provider value={client}>
@@ -50,7 +70,7 @@ export function useAblyChannel<T = unknown>(
   const client = useAbly();
 
   const stableOnMessage = useCallback(
-    (msg: Ably.Message) => {
+    (msg: Message) => {
       try {
         const data = msg.data as T;
         if (data != null) onMessage(data);
@@ -82,9 +102,10 @@ export function useAblyChannels<T = unknown>(
   onMessage: (data: T) => void,
 ) {
   const client = useAbly();
+  const channelNamesKey = channelNames.join("\u001f");
 
   const stableOnMessage = useCallback(
-    (msg: Ably.Message) => {
+    (msg: Message) => {
       try {
         const data = msg.data as T;
         if (data != null) onMessage(data);
@@ -96,9 +117,11 @@ export function useAblyChannels<T = unknown>(
   );
 
   React.useEffect(() => {
-    if (!client || channelNames.length === 0) return () => {};
+    if (!client || !channelNamesKey) return () => {};
 
-    const channels = channelNames.map((name) => client.channels.get(name));
+    const channels = channelNamesKey
+      .split("\u001f")
+      .map((name) => client.channels.get(name));
     channels.forEach((ch) => ch.subscribe(ABLY_UPDATE_EVENT, stableOnMessage));
 
     return () => {
@@ -106,5 +129,5 @@ export function useAblyChannels<T = unknown>(
         ch.unsubscribe(ABLY_UPDATE_EVENT, stableOnMessage),
       );
     };
-  }, [client, channelNames.join(","), stableOnMessage]);
+  }, [client, channelNamesKey, stableOnMessage]);
 }

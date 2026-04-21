@@ -858,13 +858,24 @@ export const assetService = {
   async create(data: {
     name: string;
     description?: string;
+    s3Key?: string;
     filePath: string;
     fileSize: number;
     mimeType: string;
     projectId: string;
+    uploadedById: string;
   }) {
     return await prisma.asset.create({
-      data,
+      data: {
+        name: data.name,
+        description: data.description,
+        s3Key: data.s3Key ?? data.filePath,
+        filePath: data.filePath,
+        fileSize: data.fileSize,
+        mimeType: data.mimeType,
+        projectId: data.projectId,
+        uploadedById: data.uploadedById,
+      },
       include: {
         project: true,
       },

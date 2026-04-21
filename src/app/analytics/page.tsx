@@ -17,7 +17,7 @@ interface AnalyticsData {
   invoiceStatus: { label: string; value: number; amount: number; color: string }[];
   financialSummary: { totalRevenue: number; outstanding: number; overdue: number; collectionRate: number };
   shootStats: { completed?: number; scheduled?: number; cancelled?: number; postponed?: number; thisMonth: number; timeline: { label: string; value: number; color: string }[] };
-  taskProgress: { label: string; value: number; total: number; status: string; color: string }[];
+  taskProgress: { label: string; value: number; total: number; status: "completed" | "in-progress" | "pending" | "overdue"; color: string }[];
   reelDistribution: { label: string; value: number; color: string }[];
   summary: { totalClients: number; totalStaff: number; completedTasks: number; totalTasks: number };
   attendanceThisMonth: Record<string, number>;

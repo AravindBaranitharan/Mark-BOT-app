@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import Clarity from "@microsoft/clarity";
 
 const CLARITY_PROJECT_ID = process.env.NEXT_PUBLIC_CLARITY_PROJECT_ID;
 
@@ -12,7 +11,14 @@ const CLARITY_PROJECT_ID = process.env.NEXT_PUBLIC_CLARITY_PROJECT_ID;
 export function ClarityProvider() {
   useEffect(() => {
     if (!CLARITY_PROJECT_ID || typeof window === "undefined") return;
-    Clarity.init(CLARITY_PROJECT_ID);
+
+    import("@microsoft/clarity")
+      .then(({ default: Clarity }) => {
+        Clarity.init(CLARITY_PROJECT_ID);
+      })
+      .catch((error) => {
+        console.error("[Clarity] Failed to load analytics:", error);
+      });
   }, []);
 
   return null;
