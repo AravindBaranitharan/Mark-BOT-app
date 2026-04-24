@@ -23,6 +23,8 @@ import {
   Video,
   Clapperboard,
   Package,
+  Banknote,
+  GitBranch,
 } from "lucide-react";
 import { getTeamTypeIconComponent } from "@/lib/icons/team-type-icon";
 import {
@@ -50,8 +52,8 @@ interface NavigationItem {
 }
 
 const DEFAULT_ORDER = {
-  Production: ["dashboard", "shoots", "assets", "scripts", "calendar", "client-overview", "client-content", "client-assets"],
-  Management: ["clients", "staff", "attendance", "check-in", "billing", "reports", "logs"],
+  Production: ["dashboard", "shoots", "assets", "scripts", "content-pipeline", "calendar", "client-overview", "client-content", "client-assets"],
+  Management: ["clients", "staff", "attendance", "check-in", "billing", "salary", "reports", "logs"],
   Teams: ["teams"],
 };
 
@@ -72,6 +74,8 @@ const ITEM_ID_MAP: Record<string, NavigationItem> = {
   "client-overview": { name: "Overview", href: "/client-portal", icon: LayoutDashboard },
   "client-content": { name: "My Content", href: "/client-portal/content", icon: Video },
   "client-assets": { name: "Deliverables", href: "/client-portal/assets", icon: Package },
+  salary: { name: "Salary", href: "/salary", icon: Banknote },
+  "content-pipeline": { name: "Content Flow", href: "/content-pipeline", icon: GitBranch },
 };
 
 export function AppSidebar() {

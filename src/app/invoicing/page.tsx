@@ -16,7 +16,7 @@ import {
 import { toast } from "sonner";
 import {
   DollarSign, Search, Plus, FileText, CheckCircle2,
-  Clock, AlertTriangle, Send, Eye, Pencil, X, Download,
+  Clock, AlertTriangle, Send, Eye, Pencil, X, Download, Layers, Trash2,
 } from "lucide-react";
 
 interface InvoiceClient { id: string; name: string; email: string; niche?: string }
@@ -30,6 +30,11 @@ interface Invoice {
   createdAt: string;
   client: InvoiceClient;
   creator?: { name: string };
+}
+interface InvoiceItem {
+  id: string;
+  description: string;
+  amount: string;
 }
 
 const STATUS_STYLES: Record<string, string> = {
@@ -61,6 +66,15 @@ export default function InvoicingPage() {
   const [editInvoice, setEditInvoice] = useState<Invoice | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [newStatus, setNewStatus] = useState("");
+
+  // Line items dialog
+  const [itemsInvoice, setItemsInvoice] = useState<Invoice | null>(null);
+  const [items, setItems] = useState<InvoiceItem[]>([]);
+  const [itemsLoading, setItemsLoading] = useState(false);
+  const [newItem, setNewItem] = useState({ description: "", amount: "" });
+  const [addingItem, setAddingItem] = useState(false);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [editItemDraft, setEditItemDraft] = useState({ description: "", amount: "" });
 
   const canManage = ["DIRECTOR", "ACCOUNTANT"].includes((session?.user as any)?.role ?? "");
 
@@ -105,6 +119,70 @@ export default function InvoicingPage() {
       }
     } finally {
       setCreating(false);
+    }
+  };
+
+  const openItemsDialog = async (inv: Invoice) => {
+    setItemsInvoice(inv);
+    setItemsLoading(true);
+    setItems([]);
+    const res = await fetch(`/api/invoices/${inv.id}/items`);
+    const data = await res.json();
+    setItems(data.items || []);
+    setItemsLoading(false);
+  };
+
+  const handleAddItem = async () => {
+    if (!itemsInvoice || !newItem.description.trim() || !newItem.amount) return;
+    setAddingItem(true);
+    try {
+      const res = await fetch(`/api/invoices/${itemsInvoice.id}/items`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newItem),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const updated = await fetch(`/api/invoices/${itemsInvoice.id}/items`);
+        const updatedData = await updated.json();
+        setItems(updatedData.items || []);
+        setNewItem({ description: "", amount: "" });
+        fetchInvoices();
+      } else {
+        const e = await res.json();
+        toast.error(e.error || "Failed to add item");
+      }
+    } finally {
+      setAddingItem(false);
+    }
+  };
+
+  const handleSaveEditItem = async (itemId: string) => {
+    if (!itemsInvoice) return;
+    const res = await fetch(`/api/invoices/${itemsInvoice.id}/items/${itemId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(editItemDraft),
+    });
+    if (res.ok) {
+      const updated = await fetch(`/api/invoices/${itemsInvoice.id}/items`);
+      const data = await updated.json();
+      setItems(data.items || []);
+      setEditingItemId(null);
+      fetchInvoices();
+    } else {
+      toast.error("Failed to update item");
+    }
+  };
+
+  const handleDeleteItem = async (itemId: string) => {
+    if (!itemsInvoice) return;
+    const res = await fetch(`/api/invoices/${itemsInvoice.id}/items/${itemId}`, { method: "DELETE" });
+    if (res.ok) {
+      setItems((prev) => prev.filter((i) => i.id !== itemId));
+      fetchInvoices();
+    } else {
+      toast.error("Failed to delete item");
     }
   };
 
@@ -228,8 +306,8 @@ export default function InvoicingPage() {
                 <div className="col-span-3">Client</div>
                 <div className="col-span-2">Amount</div>
                 <div className="col-span-2">Status</div>
-                <div className="col-span-2">Due Date</div>
-                <div className="col-span-1" />
+                <div className="col-span-1">Due Date</div>
+                <div className="col-span-2" />
               </div>
               {invoices.map((inv) => (
                 <div key={inv.id} className="grid grid-cols-12 gap-2 px-4 py-3.5 border-b border-[rgba(14,15,12,0.04)] hover:bg-[rgba(22,51,0,0.02)] transition-colors items-center last:border-0">
@@ -254,12 +332,19 @@ export default function InvoicingPage() {
                       </p>
                     )}
                   </div>
-                  <div className="col-span-2">
+                  <div className="col-span-1">
                     <p className={`text-xs font-medium ${new Date(inv.dueDate) < new Date() && inv.status !== "PAID" ? "text-red-600" : "text-[#6A6C6A]"}`}>
                       {new Date(inv.dueDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" })}
                     </p>
                   </div>
-                  <div className="col-span-1 flex items-center gap-1">
+                  <div className="col-span-2 flex items-center gap-1">
+                    <button
+                      onClick={() => openItemsDialog(inv)}
+                      title="Line items"
+                      className="p-1.5 rounded-lg hover:bg-[rgba(22,51,0,0.06)] text-[#6A6C6A] hover:text-[#163300] transition-colors"
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                    </button>
                     <button
                       onClick={() => handleDownloadPDF(inv)}
                       title="Download PDF"
@@ -331,6 +416,97 @@ export default function InvoicingPage() {
               {creating ? "Creating…" : "Create Invoice"}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Line Items Dialog */}
+      <Dialog open={!!itemsInvoice} onOpenChange={(o) => { if (!o) { setItemsInvoice(null); setEditingItemId(null); setNewItem({ description: "", amount: "" }); } }}>
+        <DialogContent className="rounded-2xl max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="text-[#0E0F0C]">
+              Line Items — {itemsInvoice?.number}
+            </DialogTitle>
+            <p className="text-sm text-[#6A6C6A]">{itemsInvoice?.client.name}</p>
+          </DialogHeader>
+          <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+            {itemsLoading ? (
+              <p className="text-sm text-[#6A6C6A] py-4 text-center">Loading…</p>
+            ) : items.length === 0 ? (
+              <p className="text-sm text-[#6A6C6A] py-4 text-center">No line items yet. Add the first one below.</p>
+            ) : (
+              items.map((item) => (
+                <div key={item.id} className="flex items-center gap-2 p-3 rounded-xl bg-[rgba(22,51,0,0.03)] border border-[rgba(14,15,12,0.06)]">
+                  {editingItemId === item.id ? (
+                    <>
+                      <Input
+                        value={editItemDraft.description}
+                        onChange={(e) => setEditItemDraft((d) => ({ ...d, description: e.target.value }))}
+                        placeholder="Description"
+                        className="flex-1 h-8 rounded-lg text-sm border-[rgba(14,15,12,0.15)]"
+                      />
+                      <Input
+                        type="number"
+                        value={editItemDraft.amount}
+                        onChange={(e) => setEditItemDraft((d) => ({ ...d, amount: e.target.value }))}
+                        placeholder="Amount"
+                        className="w-28 h-8 rounded-lg text-sm border-[rgba(14,15,12,0.15)]"
+                      />
+                      <button onClick={() => handleSaveEditItem(item.id)} className="p-1.5 rounded-lg bg-[#9FE870] text-[#163300] hover:bg-[#8DD860]">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button onClick={() => setEditingItemId(null)} className="p-1.5 rounded-lg hover:bg-[rgba(22,51,0,0.06)] text-[#6A6C6A]">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="flex-1 text-sm text-[#0E0F0C]">{item.description}</span>
+                      <span className="text-sm font-semibold text-[#0E0F0C] w-24 text-right">₹{parseFloat(item.amount).toLocaleString("en-IN")}</span>
+                      {canManage && (
+                        <>
+                          <button onClick={() => { setEditingItemId(item.id); setEditItemDraft({ description: item.description, amount: item.amount }); }} className="p-1.5 rounded-lg hover:bg-[rgba(22,51,0,0.06)] text-[#6A6C6A] hover:text-[#163300]">
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button onClick={() => handleDeleteItem(item.id)} className="p-1.5 rounded-lg hover:bg-red-50 text-[#6A6C6A] hover:text-red-600">
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+          {items.length > 0 && (
+            <div className="flex justify-end pt-1 border-t border-[rgba(14,15,12,0.06)]">
+              <span className="text-sm font-bold text-[#0E0F0C]">
+                Total: ₹{items.reduce((s, i) => s + parseFloat(i.amount), 0).toLocaleString("en-IN")}
+              </span>
+            </div>
+          )}
+          {canManage && (
+            <div className="flex items-center gap-2 pt-2 border-t border-[rgba(14,15,12,0.06)]">
+              <Input
+                value={newItem.description}
+                onChange={(e) => setNewItem((d) => ({ ...d, description: e.target.value }))}
+                placeholder="Service description…"
+                className="flex-1 h-9 rounded-xl text-sm border-[rgba(14,15,12,0.15)]"
+                onKeyDown={(e) => e.key === "Enter" && handleAddItem()}
+              />
+              <Input
+                type="number"
+                value={newItem.amount}
+                onChange={(e) => setNewItem((d) => ({ ...d, amount: e.target.value }))}
+                placeholder="Amount"
+                className="w-28 h-9 rounded-xl text-sm border-[rgba(14,15,12,0.15)]"
+                onKeyDown={(e) => e.key === "Enter" && handleAddItem()}
+              />
+              <Button onClick={handleAddItem} disabled={addingItem || !newItem.description.trim() || !newItem.amount} className="bg-[#9FE870] hover:bg-[#8DD860] text-[#163300] rounded-xl h-9 px-3 font-semibold">
+                <Plus className="w-4 h-4" />
+              </Button>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 
