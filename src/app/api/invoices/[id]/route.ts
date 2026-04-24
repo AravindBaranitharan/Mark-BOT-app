@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { InvoiceStatus } from "@prisma/client";
 import { sendInvoiceSentEmail } from "@/lib/email/service";
+import { generateInvoicePDF } from "@/lib/pdf/invoice";
 
 export async function GET(
   _req: NextRequest,
@@ -65,12 +66,33 @@ export async function PATCH(
     // Email client when invoice is marked as SENT
     if (status?.toUpperCase() === "SENT" && invoice.client?.email) {
       try {
+        const fullInvoice = await prisma.invoice.findUnique({
+          where: { id },
+          include: {
+            client: { select: { name: true, email: true, phone: true, company: true } },
+            creator: { select: { name: true } },
+          },
+        });
+        let pdfBytes: Uint8Array | undefined;
+        if (fullInvoice) {
+          pdfBytes = await generateInvoicePDF({
+            number: fullInvoice.number,
+            amount: Number(fullInvoice.amount),
+            status: fullInvoice.status,
+            dueDate: fullInvoice.dueDate,
+            paidDate: fullInvoice.paidDate,
+            createdAt: fullInvoice.createdAt,
+            client: fullInvoice.client,
+            creator: fullInvoice.creator,
+          });
+        }
         await sendInvoiceSentEmail({
           to: invoice.client.email,
           clientName: invoice.client.name,
           invoiceNumber: invoice.number,
           amount: Number(invoice.amount).toLocaleString("en-IN"),
           dueDate: new Date(invoice.dueDate).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }),
+          pdfBytes,
         });
       } catch (emailErr) {
         console.error("[invoice email]", emailErr);

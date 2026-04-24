@@ -10,11 +10,17 @@
 
 const RESEND_API = "https://api.resend.com/emails";
 
+interface EmailAttachment {
+  filename: string;
+  content: string; // base64
+}
+
 interface EmailPayload {
   to: string | string[];
   subject: string;
   html: string;
   replyTo?: string;
+  attachments?: EmailAttachment[];
 }
 
 async function sendEmail(payload: EmailPayload): Promise<void> {
@@ -40,6 +46,7 @@ async function sendEmail(payload: EmailPayload): Promise<void> {
         subject: payload.subject,
         html: payload.html,
         ...(payload.replyTo ? { reply_to: payload.replyTo } : {}),
+        ...(payload.attachments?.length ? { attachments: payload.attachments } : {}),
       }),
     });
 
@@ -189,10 +196,15 @@ export async function sendInvoiceSentEmail(opts: {
   invoiceNumber: string;
   amount: string;
   dueDate: string;
+  pdfBytes?: Uint8Array;
 }) {
+  const attachments: EmailAttachment[] = opts.pdfBytes
+    ? [{ filename: `${opts.invoiceNumber}.pdf`, content: Buffer.from(opts.pdfBytes).toString("base64") }]
+    : [];
   await sendEmail({
     to: opts.to,
     subject: `Invoice ${opts.invoiceNumber} from Mark Bot Digital Marketing`,
+    attachments: attachments.length ? attachments : undefined,
     html: wrap(`
       <h2 style="margin:0 0 8px;color:#0E0F0C;font-size:22px;">Invoice from Mark Bot</h2>
       <p style="margin:0 0 20px;color:#6A6C6A;font-size:14px;">Dear ${opts.clientName},</p>

@@ -106,18 +106,29 @@ export async function GET(request: NextRequest) {
 
 // Director Dashboard Stats – single queries + lightweight client list
 async function getDirectorStats(userId: string) {
+  const now = new Date();
+
   const [
     projectCounts,
     invoiceCounts,
     clientsList,
     teamPerformance,
     recentActivity,
+    pendingApprovals,
+    overdueTasks,
   ] = await Promise.all([
     projectService.getCountsForDashboard(),
     invoiceService.getCountsForDashboard(),
-    clientService.findAllForList(undefined, true), // Director: include inactive for stats
+    clientService.findAllForList(undefined, true),
     getTeamPerformance(),
     getRecentActivity(),
+    prisma.approval.count({ where: { status: "pending" } }),
+    prisma.task.count({
+      where: {
+        dueDate: { lt: now },
+        status: { notIn: ["COMPLETED", "CANCELLED"] },
+      },
+    }),
   ]);
 
   const postponedShootsCount = clientsList.reduce(
@@ -145,6 +156,8 @@ async function getDirectorStats(userId: string) {
       pendingInvoices: invoiceCounts.sentOrDraft,
       postponedShootsCount,
       cancelledShootsCount,
+      pendingApprovals,
+      overdueTasks,
     },
     teamPerformance,
     recentActivity,

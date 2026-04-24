@@ -33,6 +33,9 @@ import {
   Package,
   ChevronLeft,
   ChevronRight,
+  AlertTriangle,
+  Clock,
+  CheckCircle2,
 } from "lucide-react";
 import { useAblyChannels } from "@/contexts/ably-provider";
 
@@ -90,6 +93,11 @@ export default function Dashboard() {
   const [todayAttendance, setTodayAttendance] = useState<any>(null);
   const [attendanceStats, setAttendanceStats] = useState<any>(null);
   const [attendanceLoading, setAttendanceLoading] = useState(true);
+  const [directorAlerts, setDirectorAlerts] = useState<{
+    pendingApprovals: number;
+    overdueTasks: number;
+    totalRevenue: number;
+  } | null>(null);
 
   // Redirect CLIENT role to their dedicated portal
   const isClient = session?.user?.role === UserRole.CLIENT;
@@ -213,6 +221,13 @@ export default function Dashboard() {
               (overview.totalRevenue as number) ?? 0,
             ),
           );
+          if (userRole === UserRole.DIRECTOR) {
+            setDirectorAlerts({
+              pendingApprovals: (overview.pendingApprovals as number) ?? 0,
+              overdueTasks: (overview.overdueTasks as number) ?? 0,
+              totalRevenue: (overview.totalRevenue as number) ?? 0,
+            });
+          }
         } else {
           setStats(buildStatCards());
         }
@@ -477,6 +492,63 @@ export default function Dashboard() {
               </Card>
             ))}
           </section>
+
+          {/* Director Alerts — pending approvals, overdue tasks, live revenue */}
+          {userRole === UserRole.DIRECTOR && directorAlerts !== null && (
+            <section>
+              <h2 className="text-lg font-semibold text-foreground mb-3">Action Required</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <Card className={`border ${directorAlerts.pendingApprovals > 0 ? "border-amber-300 bg-amber-50/40" : "border-border/80"}`}>
+                  <CardContent className="flex items-center gap-3 p-4">
+                    <div className={`flex h-10 w-10 items-center justify-center rounded-full flex-shrink-0 ${directorAlerts.pendingApprovals > 0 ? "bg-amber-100 text-amber-700" : "bg-muted text-muted-foreground"}`}>
+                      <Clock className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Pending Approvals</p>
+                      <p className={`text-2xl font-bold ${directorAlerts.pendingApprovals > 0 ? "text-amber-700" : "text-foreground"}`}>
+                        {directorAlerts.pendingApprovals}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {directorAlerts.pendingApprovals === 0 ? "All clear" : "Needs your review"}
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className={`border ${directorAlerts.overdueTasks > 0 ? "border-red-300 bg-red-50/40" : "border-border/80"}`}>
+                  <CardContent className="flex items-center gap-3 p-4">
+                    <div className={`flex h-10 w-10 items-center justify-center rounded-full flex-shrink-0 ${directorAlerts.overdueTasks > 0 ? "bg-red-100 text-red-700" : "bg-muted text-muted-foreground"}`}>
+                      <AlertTriangle className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Overdue Tasks</p>
+                      <p className={`text-2xl font-bold ${directorAlerts.overdueTasks > 0 ? "text-red-700" : "text-foreground"}`}>
+                        {directorAlerts.overdueTasks}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {directorAlerts.overdueTasks === 0 ? "All on track" : "Past due date"}
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="border border-green-200 bg-green-50/30">
+                  <CardContent className="flex items-center gap-3 p-4">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full flex-shrink-0 bg-green-100 text-green-700">
+                      <CheckCircle2 className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Total Revenue</p>
+                      <p className="text-2xl font-bold text-green-700">
+                        ₹{directorAlerts.totalRevenue.toLocaleString("en-IN")}
+                      </p>
+                      <p className="text-xs text-muted-foreground">From paid invoices</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            </section>
+          )}
 
           {/* Attendance Section - Only for Directors and Project Managers */}
           {session?.user?.id &&

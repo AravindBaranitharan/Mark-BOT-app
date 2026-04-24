@@ -50,6 +50,13 @@ import {
   DrawerTitle,
   DrawerDescription,
 } from "@/components/ui/drawer";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { AttendanceCalendarView } from "@/components/attendance/attendance-calendar-view";
 import { Calendar } from "@/components/ui/calendar";
 import { LeaveRequestDialog } from "@/components/attendance/leave-request-dialog";
@@ -159,6 +166,10 @@ export default function AttendancePage() {
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
   const [markAttendanceDialogOpen, setMarkAttendanceDialogOpen] =
     useState(false);
+  const [bulkMarkOpen, setBulkMarkOpen] = useState(false);
+  const [bulkMarkDate, setBulkMarkDate] = useState<string>(() => format(new Date(), "yyyy-MM-dd"));
+  const [bulkMarkStatus, setBulkMarkStatus] = useState<string>("PRESENT");
+  const [bulkMarking, setBulkMarking] = useState(false);
   const [userDrawerOpen, setUserDrawerOpen] = useState(false);
   const [leaveRequestDetailDialogOpen, setLeaveRequestDetailDialogOpen] =
     useState(false);
@@ -188,6 +199,7 @@ export default function AttendancePage() {
     isUserInteractingRef.current =
       leaveDialogOpen ||
       markAttendanceDialogOpen ||
+      bulkMarkOpen ||
       userDrawerOpen ||
       leaveRequestDetailDialogOpen;
 
@@ -286,6 +298,7 @@ export default function AttendancePage() {
   }, [
     leaveDialogOpen,
     markAttendanceDialogOpen,
+    bulkMarkOpen,
     userDrawerOpen,
     leaveRequestDetailDialogOpen,
     status,
@@ -1176,6 +1189,40 @@ export default function AttendancePage() {
     }
   };
 
+  const handleBulkMark = async () => {
+    if (!bulkMarkDate || !bulkMarkStatus) return;
+    setBulkMarking(true);
+    try {
+      const res = await fetch("/api/attendance/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: bulkMarkDate, status: bulkMarkStatus }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        toast.success(`Marked ${json.updated} of ${json.total} staff as ${bulkMarkStatus.replace("_", " ")}`);
+        setBulkMarkOpen(false);
+        // Refresh today's and records data
+        const today = new Date();
+        const params = new URLSearchParams({
+          startDate: startOfDay(today).toISOString(),
+          endDate: endOfDay(today).toISOString(),
+        });
+        fetch(`/api/attendance?${params.toString()}`)
+          .then((r) => r.json())
+          .then((j) => {
+            if (j.success) setTodayAttendances(j.data || []);
+          });
+      } else {
+        toast.error(json.error || "Bulk mark failed");
+      }
+    } catch {
+      toast.error("Bulk mark failed");
+    } finally {
+      setBulkMarking(false);
+    }
+  };
+
   const handleExport = () => {
     if (attendances.length === 0) {
       toast.error("No attendance records to export");
@@ -1649,7 +1696,18 @@ export default function AttendancePage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {/* Mark Attendance button removed for Team Managers and Team Members */}
+            {isAdmin && (
+              <>
+                <Button variant="outline" size="sm" onClick={handleExport} className="gap-2">
+                  <Download className="h-4 w-4" />
+                  Export CSV
+                </Button>
+                <Button size="sm" onClick={() => setBulkMarkOpen(true)} className="gap-2">
+                  <UserCheck className="h-4 w-4" />
+                  Bulk Mark
+                </Button>
+              </>
+            )}
           </div>
         </div>
 
@@ -2994,6 +3052,59 @@ export default function AttendancePage() {
             user={selectedUserForDrawer}
           />
         )}
+
+        {/* Bulk Mark Attendance Dialog */}
+        <Dialog open={bulkMarkOpen} onOpenChange={setBulkMarkOpen}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Bulk Mark Attendance</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              <p className="text-sm text-muted-foreground">
+                Mark attendance for all active staff on a selected date.
+              </p>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Date</label>
+                <input
+                  type="date"
+                  value={bulkMarkDate}
+                  onChange={(e) => setBulkMarkDate(e.target.value)}
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Status</label>
+                <Select value={bulkMarkStatus} onValueChange={setBulkMarkStatus}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="PRESENT">Present</SelectItem>
+                    <SelectItem value="ABSENT">Absent</SelectItem>
+                    <SelectItem value="WORK_FROM_HOME">Work From Home</SelectItem>
+                    <SelectItem value="HOLIDAY">Holiday</SelectItem>
+                    <SelectItem value="LEAVE">Leave</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setBulkMarkOpen(false)}>
+                Cancel
+              </Button>
+              <Button onClick={handleBulkMark} disabled={bulkMarking}>
+                {bulkMarking ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Marking…
+                  </>
+                ) : (
+                  "Mark All Staff"
+                )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </DashboardLayout>
   );

@@ -16,7 +16,7 @@ import {
 import { toast } from "sonner";
 import {
   DollarSign, Search, Plus, FileText, CheckCircle2,
-  Clock, AlertTriangle, Send, Eye, Pencil, X,
+  Clock, AlertTriangle, Send, Eye, Pencil, X, Download,
 } from "lucide-react";
 
 interface InvoiceClient { id: string; name: string; email: string; niche?: string }
@@ -108,6 +108,13 @@ export default function InvoicingPage() {
     }
   };
 
+  const handleDownloadPDF = (inv: Invoice) => {
+    const a = document.createElement("a");
+    a.href = `/api/invoices/${inv.id}/pdf`;
+    a.download = `${inv.number}.pdf`;
+    a.click();
+  };
+
   const handleStatusUpdate = async () => {
     if (!editInvoice || !newStatus) return;
     setUpdatingStatus(true);
@@ -118,7 +125,11 @@ export default function InvoicingPage() {
         body: JSON.stringify({ status: newStatus }),
       });
       if (res.ok) {
-        toast.success(`Invoice marked as ${STATUS_LABEL[newStatus]}`);
+        if (newStatus === "SENT") {
+          toast.success(`Invoice sent to ${editInvoice.client.email} with PDF attached`);
+        } else {
+          toast.success(`Invoice marked as ${STATUS_LABEL[newStatus]}`);
+        }
         setEditInvoice(null);
         fetchInvoices();
       } else {
@@ -218,7 +229,7 @@ export default function InvoicingPage() {
                 <div className="col-span-2">Amount</div>
                 <div className="col-span-2">Status</div>
                 <div className="col-span-2">Due Date</div>
-                <div className="col-span-1">Actions</div>
+                <div className="col-span-1" />
               </div>
               {invoices.map((inv) => (
                 <div key={inv.id} className="grid grid-cols-12 gap-2 px-4 py-3.5 border-b border-[rgba(14,15,12,0.04)] hover:bg-[rgba(22,51,0,0.02)] transition-colors items-center last:border-0">
@@ -248,10 +259,18 @@ export default function InvoicingPage() {
                       {new Date(inv.dueDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" })}
                     </p>
                   </div>
-                  <div className="col-span-1">
+                  <div className="col-span-1 flex items-center gap-1">
+                    <button
+                      onClick={() => handleDownloadPDF(inv)}
+                      title="Download PDF"
+                      className="p-1.5 rounded-lg hover:bg-[rgba(22,51,0,0.06)] text-[#6A6C6A] hover:text-[#163300] transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                    </button>
                     {canManage && inv.status !== "PAID" && inv.status !== "CANCELLED" && (
                       <button
                         onClick={() => { setEditInvoice(inv); setNewStatus(inv.status); }}
+                        title="Update status"
                         className="p-1.5 rounded-lg hover:bg-[rgba(22,51,0,0.06)] text-[#6A6C6A] hover:text-[#163300] transition-colors"
                       >
                         <Pencil className="w-3.5 h-3.5" />
