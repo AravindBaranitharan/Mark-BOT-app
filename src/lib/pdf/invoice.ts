@@ -1,5 +1,7 @@
 import { PDFDocument, StandardFonts, rgb, PageSizes } from "pdf-lib";
 
+const fmtAmount = (n: number) => `Rs. ${n.toLocaleString("en-US")}`;
+
 export interface InvoicePDFData {
   number: string;
   amount: number;
@@ -106,7 +108,7 @@ export async function generateInvoicePDF(data: InvoicePDFData): Promise<Uint8Arr
   const rowY = tableY - 26;
   page.drawRectangle({ x: margin, y: rowY, width: contentWidth, height: 26, color: LIGHT_GRAY });
   page.drawText("Digital Marketing Services", { x: margin + 12, y: rowY + 9, size: 10, font: regular, color: DARK });
-  const amountStr = `₹${Number(data.amount).toLocaleString("en-IN")}`;
+  const amountStr = fmtAmount(data.amount);
   const amountWidth = bold.widthOfTextAtSize(amountStr, 10);
   page.drawText(amountStr, { x: width - margin - 12 - amountWidth, y: rowY + 9, size: 10, font: bold, color: DARK });
 
@@ -114,7 +116,7 @@ export async function generateInvoicePDF(data: InvoicePDFData): Promise<Uint8Arr
   const totalBoxY = rowY - 46;
   page.drawRectangle({ x: width - margin - 200, y: totalBoxY, width: 200, height: 36, color: FOREST_GREEN });
   page.drawText("TOTAL DUE", { x: width - margin - 188, y: totalBoxY + 22, size: 8, font: bold, color: LIME_GREEN });
-  const totalStr = `₹${Number(data.amount).toLocaleString("en-IN")}`;
+  const totalStr = fmtAmount(data.amount);
   const totalW = bold.widthOfTextAtSize(totalStr, 14);
   page.drawText(totalStr, { x: width - margin - 12 - totalW, y: totalBoxY + 8, size: 14, font: bold, color: rgb(1, 1, 1) });
 
