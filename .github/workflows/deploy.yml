@@ -14,9 +14,10 @@ jobs:
           host: ${{ secrets.EC2_HOST }}
           username: ubuntu
           key: ${{ secrets.EC2_SSH_KEY }}
+          command_timeout: 30m
           script: |
             cd /home/ubuntu/markbot
             git pull origin main
-            docker compose build --no-cache
+            docker compose build
             docker compose up -d
             docker image prune -f
