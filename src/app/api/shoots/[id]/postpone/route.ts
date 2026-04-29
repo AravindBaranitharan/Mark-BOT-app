@@ -6,6 +6,7 @@ import { z } from "zod";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidateShootCache } from "@/lib/cache/shoots";
+import { invalidateNotificationsCache } from "@/lib/cache/notifications";
 import {
   parseDateTimeLocal,
   formatDateTimeLocal,
@@ -275,29 +276,50 @@ export async function POST(
       logger.error("Failed to publish shoot postponed event:", error);
     }
 
-    // Email team members about the postponement
+    // Email + in-app notifications for team members about the postponement
     try {
       if (oldShoot.teamId) {
         const teamMembers = await prisma.teamMembership.findMany({
           where: { teamId: oldShoot.teamId },
-          include: { user: { select: { email: true } } },
+          include: { user: { select: { id: true, email: true } } },
         });
+
+        const oldDateStr = new Date(oldShoot.date).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+        const newDateStr = new Date(newDate).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
         const emails = teamMembers.map((m) => m.user.email).filter(Boolean) as string[];
         if (emails.length > 0) {
           await sendShootPostponedEmail({
             to: emails,
             shootTitle: oldShoot.title,
-            oldDate: new Date(oldShoot.date).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
-            newDate: new Date(newDate).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+            oldDate: oldDateStr,
+            newDate: newDateStr,
             location: oldShoot.location || undefined,
             clientName: oldShoot.client.name,
             teamName: oldShoot.team?.name || undefined,
             contactPerson: oldShoot.contactPerson || undefined,
           });
         }
+
+        await Promise.all(
+          teamMembers.map(async ({ user }) => {
+            const notification = await prisma.notification.create({
+              data: {
+                userId: user.id,
+                type: "CALENDAR_CHANGE",
+                title: "Shoot Postponed",
+                message: `"${oldShoot.title}" has been rescheduled from ${oldDateStr} to ${newDateStr}.`,
+              },
+            });
+            await invalidateNotificationsCache(user.id);
+            await publish(`notifications:user:${user.id}`, {
+              notification: { ...notification, createdAt: notification.createdAt.toISOString() },
+            });
+          }),
+        );
       }
     } catch (emailErr) {
-      logger.error("Failed to send shoot postponed email:", emailErr);
+      logger.error("Failed to send shoot postponed notifications:", emailErr);
     }
 
     return NextResponse.json({

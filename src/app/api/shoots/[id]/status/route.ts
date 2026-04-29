@@ -6,6 +6,7 @@ import { z } from "zod";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidateShootCache } from "@/lib/cache/shoots";
+import { invalidateNotificationsCache } from "@/lib/cache/notifications";
 import { sendShootCancelledEmail } from "@/lib/email/service";
 
 const updateShootStatusSchema = z.object({
@@ -149,29 +150,49 @@ export async function PATCH(
       logger.error("Failed to publish shoot status changed event:", error);
     }
 
-    // Email team members when a shoot is cancelled
+    // Email + in-app notifications for team members when a shoot is cancelled
     if (status === "cancelled") {
       try {
         if (shoot.teamId) {
           const teamMembers = await prisma.teamMembership.findMany({
             where: { teamId: shoot.teamId },
-            include: { user: { select: { email: true } } },
+            include: { user: { select: { id: true, email: true } } },
           });
+
+          const dateStr = new Date(shoot.date).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
           const emails = teamMembers.map((m) => m.user.email).filter(Boolean) as string[];
           if (emails.length > 0) {
             await sendShootCancelledEmail({
               to: emails,
               shootTitle: shoot.title,
-              date: new Date(shoot.date).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+              date: dateStr,
               location: shoot.location || undefined,
               clientName: shoot.client.name,
               teamName: shoot.team?.name || undefined,
               contactPerson: shoot.contactPerson || undefined,
             });
           }
+
+          await Promise.all(
+            teamMembers.map(async ({ user }) => {
+              const notification = await prisma.notification.create({
+                data: {
+                  userId: user.id,
+                  type: "CALENDAR_CHANGE",
+                  title: "Shoot Cancelled",
+                  message: `"${shoot.title}" scheduled for ${dateStr} has been cancelled.`,
+                },
+              });
+              await invalidateNotificationsCache(user.id);
+              await publish(`notifications:user:${user.id}`, {
+                notification: { ...notification, createdAt: notification.createdAt.toISOString() },
+              });
+            }),
+          );
         }
       } catch (emailErr) {
-        logger.error("Failed to send shoot cancelled email:", emailErr);
+        logger.error("Failed to send shoot cancelled notifications:", emailErr);
       }
     }
 

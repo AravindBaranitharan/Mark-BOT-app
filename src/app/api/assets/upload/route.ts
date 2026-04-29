@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
     // Notify all Directors and Project Managers to review the new asset
     try {
       const reviewers = await prisma.user.findMany({
-        where: { role: { in: ["DIRECTOR", "PROJECT_MANAGER"] }, id: { not: session.user.id } },
+        where: { role: { in: ["DIRECTOR", "PROJECT_MANAGER", "TEAM_MANAGER"] }, id: { not: session.user.id } },
         select: { id: true },
       });
       const uploaderName = asset.uploadedBy.name || "A team member";
