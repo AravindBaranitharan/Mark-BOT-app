@@ -329,7 +329,7 @@ export default function AssetsPage() {
                   </p>
                 )}
                 <p className="text-xs text-[#454745]">
-                  {asset.uploadedBy.name} · {new Date(asset.createdAt).toLocaleDateString("en-IN")}
+                  {asset.uploadedBy.name} · {new Date(asset.createdAt).toLocaleDateString("en-IN")} {new Date(asset.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
                 </p>
               </div>
             ))}
@@ -365,7 +365,7 @@ export default function AssetsPage() {
                     <td className="px-4 py-3 text-[#454745]">{asset.client?.name || "—"}</td>
                     <td className="px-4 py-3 text-[#454745]">{formatBytes(asset.fileSize)}</td>
                     <td className="px-4 py-3"><StatusBadge status={asset.status} /></td>
-                    <td className="px-4 py-3 text-[#454745]">{new Date(asset.createdAt).toLocaleDateString("en-IN")}</td>
+                    <td className="px-4 py-3 text-[#454745]">{new Date(asset.createdAt).toLocaleDateString("en-IN")} {new Date(asset.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</td>
                     <td className="px-4 py-3">
                       <button
                         onClick={(e) => { e.stopPropagation(); handleDownload(asset.id); }}
@@ -416,7 +416,7 @@ export default function AssetsPage() {
                 </div>
                 <div>
                   <p className="text-xs text-[#454745] mb-0.5">Date</p>
-                  <p className="font-medium text-[#0E0F0C]">{new Date(selectedAsset.createdAt).toLocaleDateString("en-IN")}</p>
+                  <p className="font-medium text-[#0E0F0C]">{new Date(selectedAsset.createdAt).toLocaleDateString("en-IN")} {new Date(selectedAsset.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</p>
                 </div>
                 {selectedAsset.client && (
                   <div>
