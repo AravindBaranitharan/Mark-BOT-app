@@ -3,6 +3,7 @@ import {
   PutObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
@@ -57,4 +58,13 @@ export async function getPresignedDownloadUrl(
 export async function deleteS3Object(s3Key: string): Promise<void> {
   const command = new DeleteObjectCommand({ Bucket: AWS_S3_BUCKET, Key: s3Key });
   await s3.send(command);
+}
+
+export async function s3ObjectExists(s3Key: string): Promise<boolean> {
+  try {
+    await s3.send(new HeadObjectCommand({ Bucket: AWS_S3_BUCKET, Key: s3Key }));
+    return true;
+  } catch {
+    return false;
+  }
 }

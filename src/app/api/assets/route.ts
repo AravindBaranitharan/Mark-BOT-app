@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
-import { getPresignedDownloadUrl } from "@/lib/s3";
+import { getPresignedDownloadUrl, s3ObjectExists } from "@/lib/s3";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 
 export async function GET(request: NextRequest) {
@@ -37,17 +37,26 @@ export async function GET(request: NextRequest) {
       take: 200,
     });
 
-    // Generate presigned download URLs for each asset
-    const assetsWithUrls = await Promise.all(
+    // Check S3 existence and generate presigned URLs; auto-delete orphaned DB records
+    const results = await Promise.all(
       assets.map(async (asset) => {
+        const exists = await s3ObjectExists(asset.s3Key);
+        if (!exists) return { id: asset.id, missing: true as const };
         try {
           const downloadUrl = await getPresignedDownloadUrl(asset.s3Key);
-          return { ...asset, downloadUrl };
+          return { ...asset, downloadUrl, missing: false as const };
         } catch {
-          return { ...asset, downloadUrl: null };
+          return { ...asset, downloadUrl: null, missing: false as const };
         }
       }),
     );
+
+    const orphanIds = results.filter((r) => r.missing).map((r) => r.id);
+    if (orphanIds.length > 0) {
+      await prisma.asset.deleteMany({ where: { id: { in: orphanIds } } });
+    }
+
+    const assetsWithUrls = results.filter((r) => !r.missing);
 
     return NextResponse.json({ success: true, data: assetsWithUrls });
   } catch (error) {
