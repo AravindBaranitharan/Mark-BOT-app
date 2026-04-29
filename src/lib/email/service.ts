@@ -284,6 +284,93 @@ export async function sendAssetRejectedEmail(opts: {
   });
 }
 
+export async function sendShootPostponedEmail(opts: {
+  to: string | string[];
+  shootTitle: string;
+  oldDate: string;
+  newDate: string;
+  location?: string;
+  clientName: string;
+  teamName?: string;
+  contactPerson?: string;
+}) {
+  await sendEmail({
+    to: opts.to,
+    subject: `Shoot Postponed: ${opts.shootTitle} — Mark Bot ERP`,
+    html: wrap(`
+      <h2 style="margin:0 0 8px;color:#0E0F0C;font-size:22px;">Shoot Postponed 📅</h2>
+      <p style="margin:0 0 24px;color:#6A6C6A;font-size:14px;">The following shoot has been rescheduled to a new date.</p>
+      <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+        ${[
+          ["Title", opts.shootTitle],
+          ["Client", opts.clientName],
+          ["Previous Date", opts.oldDate],
+          ["New Date", opts.newDate],
+          ...(opts.location ? [["Location", opts.location]] : []),
+          ...(opts.teamName ? [["Team", opts.teamName]] : []),
+          ...(opts.contactPerson ? [["Contact", opts.contactPerson]] : []),
+        ]
+          .map(
+            ([label, value]) => `
+          <tr>
+            <td style="padding:8px 0;font-size:13px;color:#9ca3af;width:120px;">${label}</td>
+            <td style="padding:8px 0;font-size:14px;color:#0E0F0C;font-weight:500;${label === "New Date" ? "color:#163300;" : ""}">${value}</td>
+          </tr>`
+          )
+          .join("")}
+      </table>
+      <a href="${process.env.NEXTAUTH_URL || "http://localhost:3000"}/calendar"
+         style="display:inline-block;background:#163300;color:#9FE870;padding:12px 24px;border-radius:10px;font-weight:600;font-size:14px;text-decoration:none;">
+        View in Calendar →
+      </a>
+    `),
+  });
+}
+
+export async function sendShootCancelledEmail(opts: {
+  to: string | string[];
+  shootTitle: string;
+  date: string;
+  location?: string;
+  clientName: string;
+  teamName?: string;
+  contactPerson?: string;
+}) {
+  await sendEmail({
+    to: opts.to,
+    subject: `Shoot Cancelled: ${opts.shootTitle} — Mark Bot ERP`,
+    html: wrap(`
+      <h2 style="margin:0 0 8px;color:#0E0F0C;font-size:22px;">Shoot Cancelled ❌</h2>
+      <p style="margin:0 0 24px;color:#6A6C6A;font-size:14px;">The following shoot has been cancelled.</p>
+      <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+        ${[
+          ["Title", opts.shootTitle],
+          ["Client", opts.clientName],
+          ["Date", opts.date],
+          ...(opts.location ? [["Location", opts.location]] : []),
+          ...(opts.teamName ? [["Team", opts.teamName]] : []),
+          ...(opts.contactPerson ? [["Contact", opts.contactPerson]] : []),
+        ]
+          .map(
+            ([label, value]) => `
+          <tr>
+            <td style="padding:8px 0;font-size:13px;color:#9ca3af;width:120px;">${label}</td>
+            <td style="padding:8px 0;font-size:14px;color:#0E0F0C;font-weight:500;">${value}</td>
+          </tr>`
+          )
+          .join("")}
+      </table>
+      <div style="background:#fef2f2;border-radius:12px;padding:16px 20px;margin-bottom:24px;">
+        <p style="margin:0;font-size:13px;color:#b91c1c;">Please check with your manager for further instructions.</p>
+      </div>
+      <a href="${process.env.NEXTAUTH_URL || "http://localhost:3000"}/calendar"
+         style="display:inline-block;background:#163300;color:#9FE870;padding:12px 24px;border-radius:10px;font-weight:600;font-size:14px;text-decoration:none;">
+        View in Calendar →
+      </a>
+    `),
+  });
+}
+
 export async function sendAccountCreatedEmail(opts: {
   to: string;
   name: string;

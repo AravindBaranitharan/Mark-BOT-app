@@ -15,6 +15,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }
 
     const { id } = await context.params;
+    const inline = request.nextUrl.searchParams.get("inline") === "true";
     const asset = await prisma.asset.findUnique({
       where: { id },
       select: { id: true, s3Key: true, name: true },
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ success: false, error: "Asset not found" }, { status: 404 });
     }
 
-    const url = await getPresignedDownloadUrl(asset.s3Key, 300);
+    const url = await getPresignedDownloadUrl(asset.s3Key, 300, asset.name, inline);
     return NextResponse.json(
       { success: true, url },
       {

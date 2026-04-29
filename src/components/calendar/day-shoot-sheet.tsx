@@ -85,6 +85,9 @@ export function DayShootSheet({
   const [showBookDialog, setShowBookDialog] = useState(false);
   const [editingShoot, setEditingShoot] = useState<Shoot | null>(null);
   const [fadeIn, setFadeIn] = useState(false);
+  const [postponingShootId, setPostponingShootId] = useState<string | null>(null);
+  const [postponeDate, setPostponeDate] = useState("");
+  const [isPostponing, setIsPostponing] = useState(false);
 
   // Memoize shoots prop to prevent unnecessary re-renders when dialog is open
   // This prevents SSE updates from interfering with the dialog
@@ -190,6 +193,31 @@ export function DayShootSheet({
       onShootBooked(); // Refresh to restore previous state
       logger.error("Failed to update shoot status:", error);
       toast.error("Failed to update shoot status", { id: `shoot-${shootId}` });
+    }
+  };
+
+  const handlePostponeWithDate = async (shootId: string, newDate: string) => {
+    if (!newDate) return;
+    setIsPostponing(true);
+    try {
+      const response = await fetch(`/api/shoots/${shootId}/postpone`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newDate }),
+      });
+      const data = await response.json();
+      if (data.success) {
+        toast.success("Shoot postponed and team notified");
+        setPostponingShootId(null);
+        setPostponeDate("");
+        onShootBooked();
+      } else {
+        toast.error(data.error || "Failed to postpone shoot");
+      }
+    } catch {
+      toast.error("Failed to postpone shoot");
+    } finally {
+      setIsPostponing(false);
     }
   };
 
@@ -427,17 +455,8 @@ export function DayShootSheet({
                                 <>
                                   <DropdownMenuItem
                                     onClick={() => {
-                                      if (onPostponeShoot) {
-                                        onPostponeShoot(shoot);
-                                        toast.info(
-                                          "Choose another date for this shoot",
-                                        );
-                                      } else {
-                                        updateShootStatus(
-                                          shoot.id,
-                                          "postponed",
-                                        );
-                                      }
+                                      setPostponingShootId(shoot.id);
+                                      setPostponeDate("");
                                     }}
                                     className="text-yellow-600"
                                   >
@@ -490,17 +509,8 @@ export function DayShootSheet({
                                 <>
                                   <DropdownMenuItem
                                     onClick={() => {
-                                      if (onPostponeShoot) {
-                                        onPostponeShoot(shoot);
-                                        toast.info(
-                                          "Choose another date for this shoot",
-                                        );
-                                      } else {
-                                        updateShootStatus(
-                                          shoot.id,
-                                          "postponed",
-                                        );
-                                      }
+                                      setPostponingShootId(shoot.id);
+                                      setPostponeDate("");
                                     }}
                                     className="text-yellow-600"
                                   >
@@ -584,6 +594,40 @@ export function DayShootSheet({
                         </div>
                       )}
                     </div>
+
+                    {/* Inline postpone date picker */}
+                    {postponingShootId === shoot.id && (
+                      <div className="mt-3 pt-3 border-t border-yellow-200">
+                        <p className="text-xs font-medium text-yellow-700 mb-2 flex items-center gap-1">
+                          <ClockIcon className="h-3 w-3" /> Select new date for this shoot
+                        </p>
+                        <input
+                          type="date"
+                          value={postponeDate}
+                          min={new Date().toISOString().split("T")[0]}
+                          onChange={(e) => setPostponeDate(e.target.value)}
+                          className="w-full text-sm border border-yellow-300 rounded-lg px-3 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-yellow-400 mb-2"
+                        />
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            disabled={!postponeDate || isPostponing}
+                            onClick={() => handlePostponeWithDate(shoot.id, postponeDate)}
+                            className="flex-1 bg-yellow-600 hover:bg-yellow-700 text-white rounded-lg text-xs h-8"
+                          >
+                            {isPostponing ? "Postponing…" : "Confirm Postpone"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => { setPostponingShootId(null); setPostponeDate(""); }}
+                            className="flex-1 rounded-lg text-xs h-8"
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

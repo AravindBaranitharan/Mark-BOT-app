@@ -46,7 +46,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     const role = session.user.role;
-    if (!["DIRECTOR", "PROJECT_MANAGER"].includes(role)) {
+    if (!["DIRECTOR", "PROJECT_MANAGER", "TEAM_MANAGER"].includes(role)) {
       return NextResponse.json({ success: false, error: "Insufficient permissions" }, { status: 403 });
     }
 
@@ -143,7 +143,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     }
 
     const role = session.user.role;
-    if (!["DIRECTOR", "PROJECT_MANAGER"].includes(role)) {
+    if (!["DIRECTOR", "PROJECT_MANAGER", "TEAM_MANAGER"].includes(role)) {
       return NextResponse.json({ success: false, error: "Insufficient permissions" }, { status: 403 });
     }
 

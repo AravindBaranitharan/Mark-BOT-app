@@ -39,10 +39,17 @@ export async function getPresignedUploadUrl(
 export async function getPresignedDownloadUrl(
   s3Key: string,
   expiresIn = 3600,
+  filename?: string,
+  inline = false,
 ): Promise<string> {
   const command = new GetObjectCommand({
     Bucket: AWS_S3_BUCKET,
     Key: s3Key,
+    ResponseContentDisposition: inline
+      ? "inline"
+      : filename
+        ? `attachment; filename="${filename.replace(/"/g, '\\"')}"`
+        : "attachment",
   });
   return getSignedUrl(s3, command, { expiresIn });
 }

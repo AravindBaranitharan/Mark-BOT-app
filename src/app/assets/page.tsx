@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   Upload, Search, Grid3X3, List, FileVideo, FileImage, FileAudio, File,
-  Download, CheckCircle, Clock, XCircle, Trash2, X, Package,
+  Download, CheckCircle, Clock, XCircle, Trash2, X, Package, Eye,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { AssetsSkeleton } from "@/components/layout/skeletons";
@@ -87,20 +87,39 @@ export default function AssetsPage() {
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
 
   const role = session?.user?.role;
-  const canApprove = role === "DIRECTOR" || role === "PROJECT_MANAGER";
-  const canDelete = role === "DIRECTOR" || role === "PROJECT_MANAGER";
+  const canApprove = role === "DIRECTOR" || role === "PROJECT_MANAGER" || role === "TEAM_MANAGER";
+  const canDelete = role === "DIRECTOR" || role === "PROJECT_MANAGER" || role === "TEAM_MANAGER";
 
   async function handleDownload(id: string) {
     try {
       const res = await fetch(`/api/assets/${id}/download?t=${Date.now()}`, { cache: "no-store" });
       const data = await res.json();
       if (data.success && data.url) {
-        window.open(data.url, "_blank", "noopener,noreferrer");
+        const a = document.createElement("a");
+        a.href = data.url;
+        a.style.display = "none";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
       } else {
         toast.error("Failed to get download link");
       }
     } catch {
       toast.error("Download failed");
+    }
+  }
+
+  async function handlePreview(id: string) {
+    try {
+      const res = await fetch(`/api/assets/${id}/download?inline=true&t=${Date.now()}`, { cache: "no-store" });
+      const data = await res.json();
+      if (data.success && data.url) {
+        window.open(data.url, "_blank", "noopener,noreferrer");
+      } else {
+        toast.error("Failed to get preview link");
+      }
+    } catch {
+      toast.error("Preview failed");
     }
   }
 
@@ -390,12 +409,22 @@ export default function AssetsPage() {
                     <td className="px-4 py-3"><StatusBadge status={asset.status} /></td>
                     <td className="px-4 py-3 text-[#454745]">{new Date(asset.createdAt).toLocaleDateString("en-IN")} {new Date(asset.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</td>
                     <td className="px-4 py-3">
-                      <button
-                        onClick={(e) => { e.stopPropagation(); handleDownload(asset.id); }}
-                        className="text-[#163300] hover:opacity-70"
-                      >
-                        <Download className="h-4 w-4" />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={(e) => { e.stopPropagation(); handlePreview(asset.id); }}
+                          className="text-[#454745] hover:opacity-70"
+                          title="Preview"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); handleDownload(asset.id); }}
+                          className="text-[#163300] hover:opacity-70"
+                          title="Download"
+                        >
+                          <Download className="h-4 w-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -536,53 +565,74 @@ export default function AssetsPage() {
                   <p className="text-sm text-red-600">{selectedAsset.rejectedNote}</p>
                 </div>
               )}
-              <div className="flex flex-wrap gap-2 pt-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="rounded-xl"
-                  onClick={() => handleDownload(selectedAsset.id)}
-                >
-                  <Download className="h-4 w-4 mr-1" /> Download
-                </Button>
-                {canApprove && selectedAsset.status !== "approved" && (
+              <div className="space-y-3 pt-2">
+                {/* File actions */}
+                <div className="flex gap-2">
                   <Button
-                    size="sm"
-                    onClick={() => handleApprove(selectedAsset.id)}
-                    className="rounded-xl bg-[#9FE870] text-[#163300] hover:bg-[#9FE870]/80"
-                  >
-                    <CheckCircle className="h-4 w-4 mr-1" /> Approve
-                  </Button>
-                )}
-                {canApprove && selectedAsset.status !== "rejected" && (
-                  <Button
-                    size="sm"
                     variant="outline"
-                    onClick={() => { setRejectTarget(selectedAsset.id); setShowRejectDialog(true); }}
-                    className="rounded-xl border-red-200 text-red-600 hover:bg-red-50"
-                  >
-                    <XCircle className="h-4 w-4 mr-1" /> Reject
-                  </Button>
-                )}
-                {canApprove && selectedAsset.status === "approved" && (
-                  <Button
                     size="sm"
-                    onClick={() => handleToggleDeliverable(selectedAsset.id, !selectedAsset.isDeliverable)}
-                    className={`rounded-xl ${selectedAsset.isDeliverable ? "bg-[#163300] text-white hover:bg-[#163300]/80" : "bg-[#9FE870]/20 text-[#163300] hover:bg-[#9FE870]/40 border border-[#9FE870]"}`}
+                    className="rounded-xl"
+                    onClick={() => handlePreview(selectedAsset.id)}
                   >
-                    <Package className="h-4 w-4 mr-1" />
-                    {selectedAsset.isDeliverable ? "In Deliverables ✓" : "Add to Deliverables"}
+                    <Eye className="h-4 w-4 mr-1.5" /> Preview
                   </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-xl"
+                    onClick={() => handleDownload(selectedAsset.id)}
+                  >
+                    <Download className="h-4 w-4 mr-1.5" /> Download
+                  </Button>
+                </div>
+
+                {/* Moderation actions */}
+                {canApprove && (
+                  <div className="flex flex-wrap gap-2">
+                    {selectedAsset.status !== "approved" && (
+                      <Button
+                        size="sm"
+                        onClick={() => handleApprove(selectedAsset.id)}
+                        className="rounded-xl bg-[#9FE870] text-[#163300] hover:bg-[#9FE870]/80"
+                      >
+                        <CheckCircle className="h-4 w-4 mr-1.5" /> Approve
+                      </Button>
+                    )}
+                    {selectedAsset.status !== "rejected" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => { setRejectTarget(selectedAsset.id); setShowRejectDialog(true); }}
+                        className="rounded-xl border-red-200 text-red-600 hover:bg-red-50"
+                      >
+                        <XCircle className="h-4 w-4 mr-1.5" /> Reject
+                      </Button>
+                    )}
+                    {selectedAsset.status === "approved" && (
+                      <Button
+                        size="sm"
+                        onClick={() => handleToggleDeliverable(selectedAsset.id, !selectedAsset.isDeliverable)}
+                        className={`rounded-xl ${selectedAsset.isDeliverable ? "bg-[#163300] text-white hover:bg-[#163300]/80" : "bg-[#9FE870]/20 text-[#163300] hover:bg-[#9FE870]/40 border border-[#9FE870]"}`}
+                      >
+                        <Package className="h-4 w-4 mr-1.5" />
+                        {selectedAsset.isDeliverable ? "In Deliverables ✓" : "Add to Deliverables"}
+                      </Button>
+                    )}
+                  </div>
                 )}
+
+                {/* Danger zone */}
                 {canDelete && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleDelete(selectedAsset.id)}
-                    className="rounded-xl border-red-200 text-red-600 hover:bg-red-50 ml-auto"
-                  >
-                    <Trash2 className="h-4 w-4 mr-1" /> Delete
-                  </Button>
+                  <div className="border-t border-[rgba(14,15,12,0.06)] pt-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleDelete(selectedAsset.id)}
+                      className="rounded-xl border-red-200 text-red-600 hover:bg-red-50"
+                    >
+                      <Trash2 className="h-4 w-4 mr-1.5" /> Delete
+                    </Button>
+                  </div>
                 )}
               </div>
             </div>
@@ -757,7 +807,7 @@ function UploadDialog({
           {files.length > 0 && (
             <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
               {files.map((item) => (
-                <div key={item.id} className="flex items-center gap-3 bg-[rgba(14,15,12,0.03)] rounded-xl px-3 py-2">
+                <div key={item.id} className="flex items-center gap-3 bg-[rgba(14,15,12,0.03)] rounded-xl px-3 py-2 overflow-hidden">
                   <FileIcon type={getFileType(item.file.type)} className="h-5 w-5 flex-shrink-0" />
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-medium text-[#0E0F0C] truncate">{item.file.name}</p>

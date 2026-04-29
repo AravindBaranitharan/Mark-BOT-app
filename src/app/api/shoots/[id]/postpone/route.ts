@@ -11,6 +11,7 @@ import {
   formatDateTimeLocal,
   startOfDayLocal,
 } from "@/lib/utils";
+import { sendShootPostponedEmail } from "@/lib/email/service";
 
 const postponeShootSchema = z.object({
   newDate: z.string(),
@@ -272,6 +273,31 @@ export async function POST(
       }
     } catch (error) {
       logger.error("Failed to publish shoot postponed event:", error);
+    }
+
+    // Email team members about the postponement
+    try {
+      if (oldShoot.teamId) {
+        const teamMembers = await prisma.teamMembership.findMany({
+          where: { teamId: oldShoot.teamId },
+          include: { user: { select: { email: true } } },
+        });
+        const emails = teamMembers.map((m) => m.user.email).filter(Boolean) as string[];
+        if (emails.length > 0) {
+          await sendShootPostponedEmail({
+            to: emails,
+            shootTitle: oldShoot.title,
+            oldDate: new Date(oldShoot.date).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+            newDate: new Date(newDate).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+            location: oldShoot.location || undefined,
+            clientName: oldShoot.client.name,
+            teamName: oldShoot.team?.name || undefined,
+            contactPerson: oldShoot.contactPerson || undefined,
+          });
+        }
+      }
+    } catch (emailErr) {
+      logger.error("Failed to send shoot postponed email:", emailErr);
     }
 
     return NextResponse.json({

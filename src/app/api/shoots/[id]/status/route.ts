@@ -6,6 +6,7 @@ import { z } from "zod";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidateShootCache } from "@/lib/cache/shoots";
+import { sendShootCancelledEmail } from "@/lib/email/service";
 
 const updateShootStatusSchema = z.object({
   status: z.enum(["scheduled", "completed", "cancelled", "postponed"]),
@@ -146,6 +147,32 @@ export async function PATCH(
       }
     } catch (error) {
       logger.error("Failed to publish shoot status changed event:", error);
+    }
+
+    // Email team members when a shoot is cancelled
+    if (status === "cancelled") {
+      try {
+        if (shoot.teamId) {
+          const teamMembers = await prisma.teamMembership.findMany({
+            where: { teamId: shoot.teamId },
+            include: { user: { select: { email: true } } },
+          });
+          const emails = teamMembers.map((m) => m.user.email).filter(Boolean) as string[];
+          if (emails.length > 0) {
+            await sendShootCancelledEmail({
+              to: emails,
+              shootTitle: shoot.title,
+              date: new Date(shoot.date).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+              location: shoot.location || undefined,
+              clientName: shoot.client.name,
+              teamName: shoot.team?.name || undefined,
+              contactPerson: shoot.contactPerson || undefined,
+            });
+          }
+        }
+      } catch (emailErr) {
+        logger.error("Failed to send shoot cancelled email:", emailErr);
+      }
     }
 
     return NextResponse.json({
