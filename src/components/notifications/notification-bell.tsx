@@ -74,16 +74,13 @@ export function NotificationBell() {
           );
           for (const n of newUnread) {
             shownToastIdsRef.current.add(n.id);
-            const type = String(n.type || "").toUpperCase();
-            if (type === "TASK_ASSIGNED") {
-              toast.info(n.title || "Task Notification", {
-                description: n.message || "You have a task notification",
-                duration: 5000,
-                className:
-                  "!text-foreground [&>div]:!text-foreground [&>div>div]:!text-foreground",
-                style: { color: "hsl(var(--foreground))" },
-              });
-            }
+            toast.info(n.title || "Notification", {
+              description: n.message,
+              duration: 5000,
+              className:
+                "!text-foreground [&>div]:!text-foreground [&>div>div]:!text-foreground",
+              style: { color: "hsl(var(--foreground))" },
+            });
           }
         }
         previousIdsRef.current = new Set(list.map((n) => n.id));

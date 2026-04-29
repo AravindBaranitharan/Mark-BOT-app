@@ -274,7 +274,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       const notification = await prisma.notification.create({
         data: {
           userId: leaveRequest.userId,
-          type: "TASK_ASSIGNED", // Using TASK_ASSIGNED type for leave-related notifications (same as task assignments)
+          type: approved ? "APPROVAL_APPROVED" : "APPROVAL_REJECTED",
           title: title,
           message: message,
         },

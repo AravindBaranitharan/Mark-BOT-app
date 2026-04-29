@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
       await Promise.all(
         reviewers.map(async (reviewer) => {
           const notification = await prisma.notification.create({
-            data: { userId: reviewer.id, type: "TASK_ASSIGNED", title: notifTitle, message: notifMessage },
+            data: { userId: reviewer.id, type: "APPROVAL_REQUESTED", title: notifTitle, message: notifMessage },
           });
           await invalidateNotificationsCache(reviewer.id);
           await publish(`notifications:user:${reviewer.id}`, {

@@ -114,7 +114,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         const notification = await prisma.notification.create({
           data: {
             userId: asset.uploadedBy.id,
-            type: "TASK_ASSIGNED",
+            type: isApproved ? "APPROVAL_APPROVED" : "APPROVAL_REJECTED",
             title: notifTitle,
             message: notifMessage,
           },
