@@ -21,6 +21,7 @@ export async function GET() {
       where: {
         clientId: clientAccount.clientId,
         status: "approved",
+        isDeliverable: true,
       },
       orderBy: { createdAt: "desc" },
       select: {

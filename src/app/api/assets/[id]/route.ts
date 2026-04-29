@@ -52,7 +52,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const { id } = await context.params;
     const body = await request.json();
-    const { status, rejectedNote } = body;
+    const { status, rejectedNote, isDeliverable } = body;
 
     const validStatuses = ["uploaded", "approved", "rejected"];
     if (status && !validStatuses.includes(status)) {
@@ -69,7 +69,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (status === "rejected") {
         updateData.rejectedNote = rejectedNote || null;
         updateData.approvedById = null;
+        updateData.isDeliverable = false;
       }
+    }
+    if (isDeliverable !== undefined) {
+      updateData.isDeliverable = isDeliverable;
     }
 
     const asset = await prisma.asset.update({
@@ -82,13 +86,19 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       },
     });
 
+    const logAction = isDeliverable !== undefined
+      ? (isDeliverable ? "marked_deliverable" : "removed_deliverable")
+      : (status === "approved" ? "approved" : "rejected");
+    const logDesc = isDeliverable !== undefined
+      ? `${isDeliverable ? "Added" : "Removed"} asset "${asset.name}" ${isDeliverable ? "to" : "from"} deliverables`
+      : `${status === "approved" ? "Approved" : "Rejected"} asset "${asset.name}"`;
     await createActivityLog({
       userId: session.user.id,
-      action: status === "approved" ? "approved" : "rejected",
+      action: logAction,
       entityType: "asset",
       entityId: asset.id,
-      description: `${status === "approved" ? "Approved" : "Rejected"} asset "${asset.name}"`,
-      metadata: { assetId: asset.id, status, rejectedNote },
+      description: logDesc,
+      metadata: { assetId: asset.id, status, rejectedNote, isDeliverable },
     });
 
     // Notify uploader via in-app notification + email

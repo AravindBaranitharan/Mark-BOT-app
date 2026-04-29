@@ -400,9 +400,10 @@ model Asset {
   fileSize     Int      // bytes
   mimeType     String
   type         String   @default("video") // "video", "image", "audio", "document"
-  status       String   @default("uploaded") // "uploaded", "approved", "rejected"
-  rejectedNote String?  // reason when rejected
-  createdAt    DateTime @default(now())
+  status        String   @default("uploaded") // "uploaded", "approved", "rejected"
+  rejectedNote  String?  // reason when rejected
+  isDeliverable Boolean  @default(false)
+  createdAt     DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   // Relations

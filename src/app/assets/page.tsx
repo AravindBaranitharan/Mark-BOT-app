@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   Upload, Search, Grid3X3, List, FileVideo, FileImage, FileAudio, File,
-  Download, CheckCircle, Clock, XCircle, Trash2, X,
+  Download, CheckCircle, Clock, XCircle, Trash2, X, Package,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { AssetsSkeleton } from "@/components/layout/skeletons";
@@ -29,6 +29,7 @@ interface Asset {
   type: string;
   status: string;
   rejectedNote?: string;
+  isDeliverable: boolean;
   createdAt: string;
   downloadUrl?: string;
   uploadedBy: { id: string; name: string; email: string };
@@ -188,6 +189,21 @@ export default function AssetsPage() {
     }
   }
 
+  async function handleToggleDeliverable(id: string, value: boolean) {
+    const res = await fetch(`/api/assets/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isDeliverable: value }),
+    });
+    if (res.ok) {
+      toast.success(value ? "Added to deliverables" : "Removed from deliverables");
+      fetchAssets();
+      setSelectedAsset((prev) => prev ? { ...prev, isDeliverable: value } : null);
+    } else {
+      toast.error("Failed to update");
+    }
+  }
+
   const filtered = assets.filter((a) => {
     if (search && !a.name.toLowerCase().includes(search.toLowerCase())) return false;
     return true;
@@ -319,7 +335,14 @@ export default function AssetsPage() {
               >
                 <div className="flex items-start justify-between mb-3">
                   <FileIcon type={asset.type} />
-                  <StatusBadge status={asset.status} />
+                  <div className="flex flex-col items-end gap-1">
+                    <StatusBadge status={asset.status} />
+                    {asset.isDeliverable && (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#163300] text-white flex items-center gap-1">
+                        <Package className="w-2.5 h-2.5" /> Deliverable
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <p className="font-medium text-sm text-[#0E0F0C] truncate mb-1">{asset.name}</p>
                 <p className="text-xs text-[#454745] mb-3">{formatBytes(asset.fileSize)}</p>
@@ -380,6 +403,76 @@ export default function AssetsPage() {
             </table>
           </div>
         )}
+
+        {/* Deliverables Section */}
+        {(() => {
+          const deliverables = assets.filter((a) => a.isDeliverable);
+          const byClient = deliverables.reduce<Record<string, { name: string; assets: Asset[] }>>((acc, a) => {
+            const key = a.client?.id || "none";
+            if (!acc[key]) acc[key] = { name: a.client?.name || "No Client", assets: [] };
+            acc[key].assets.push(a);
+            return acc;
+          }, {});
+
+          return (
+            <div className="pt-2 border-t border-[rgba(14,15,12,0.08)] space-y-4">
+              <div className="flex items-center gap-3">
+                <Package className="h-5 w-5 text-[#163300]" />
+                <h2 className="text-lg font-semibold text-[#0E0F0C]">Deliverables</h2>
+                {deliverables.length > 0 && (
+                  <span className="text-xs bg-[#9FE870]/30 text-[#163300] font-semibold px-2.5 py-0.5 rounded-full">
+                    {deliverables.length}
+                  </span>
+                )}
+                <span className="text-sm text-[#454745]">Approved assets shared with clients via their portal</span>
+              </div>
+
+              {deliverables.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.08)] py-12 text-center">
+                  <Package className="h-8 w-8 text-[#454745] mx-auto mb-3" />
+                  <p className="text-sm font-medium text-[#0E0F0C]">No deliverables yet</p>
+                  <p className="text-xs text-[#454745] mt-1">Approve an asset then click "Add to Deliverables" to share it with the client</p>
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {Object.entries(byClient).map(([key, group]) => (
+                    <div key={key}>
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className="text-sm font-semibold text-[#163300] bg-[#9FE870]/15 rounded-lg px-3 py-1">
+                          {group.name}
+                        </span>
+                        <span className="text-xs text-[#454745]">{group.assets.length} file{group.assets.length !== 1 ? "s" : ""}</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                        {group.assets.map((asset) => (
+                          <div
+                            key={asset.id}
+                            className="bg-white rounded-2xl border border-[#9FE870]/40 p-4 hover:shadow-sm transition-all"
+                          >
+                            <div className="flex items-start justify-between mb-3">
+                              <FileIcon type={asset.type} />
+                              <button
+                                onClick={() => handleToggleDeliverable(asset.id, false)}
+                                className="text-xs text-[#454745] hover:text-red-500 font-medium transition-colors"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                            <p className="font-medium text-sm text-[#0E0F0C] truncate mb-1">{asset.name}</p>
+                            <p className="text-xs text-[#454745] mb-2">{formatBytes(asset.fileSize)}</p>
+                            <p className="text-xs text-[#454745]">
+                              {new Date(asset.createdAt).toLocaleDateString("en-IN")} {new Date(asset.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Upload Dialog */}
@@ -469,6 +562,16 @@ export default function AssetsPage() {
                     className="rounded-xl border-red-200 text-red-600 hover:bg-red-50"
                   >
                     <XCircle className="h-4 w-4 mr-1" /> Reject
+                  </Button>
+                )}
+                {canApprove && selectedAsset.status === "approved" && (
+                  <Button
+                    size="sm"
+                    onClick={() => handleToggleDeliverable(selectedAsset.id, !selectedAsset.isDeliverable)}
+                    className={`rounded-xl ${selectedAsset.isDeliverable ? "bg-[#163300] text-white hover:bg-[#163300]/80" : "bg-[#9FE870]/20 text-[#163300] hover:bg-[#9FE870]/40 border border-[#9FE870]"}`}
+                  >
+                    <Package className="h-4 w-4 mr-1" />
+                    {selectedAsset.isDeliverable ? "In Deliverables ✓" : "Add to Deliverables"}
                   </Button>
                 )}
                 {canDelete && (
