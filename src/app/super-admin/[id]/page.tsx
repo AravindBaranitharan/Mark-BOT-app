@@ -128,24 +128,24 @@ export default function OrgDetailPage() {
           <p className="mt-1 text-sm text-[#6A6C6A]">{org.slug} · created {new Date(org.createdAt).toLocaleDateString()}</p>
         </div>
         <div className="flex gap-2">
-          {!isCancelled &&
-            (isSuspended ? (
-              <Button
-                onClick={() => patch({ status: "ACTIVE" })}
-                disabled={busy}
-                className="bg-[#163300] text-[#9FE870] hover:bg-[#1f4500]"
-              >
-                <Play className="mr-1 h-4 w-4" /> Reactivate
-              </Button>
-            ) : (
-              <Button
-                variant="outline"
-                onClick={() => patch({ status: "SUSPENDED" })}
-                disabled={busy}
-              >
-                <Pause className="mr-1 h-4 w-4" /> Suspend
-              </Button>
-            ))}
+          {(isSuspended || isCancelled) && (
+            <Button
+              onClick={() => patch({ status: "ACTIVE" })}
+              disabled={busy}
+              className="bg-[#163300] text-[#9FE870] hover:bg-[#1f4500]"
+            >
+              <Play className="mr-1 h-4 w-4" /> Reactivate
+            </Button>
+          )}
+          {!isSuspended && !isCancelled && (
+            <Button
+              variant="outline"
+              onClick={() => patch({ status: "SUSPENDED" })}
+              disabled={busy}
+            >
+              <Pause className="mr-1 h-4 w-4" /> Suspend
+            </Button>
+          )}
           {!isCancelled && (
             <Button
               variant="outline"
