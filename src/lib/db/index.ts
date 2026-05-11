@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { tenantExtension } from "./tenant-extension";
 
 import { devLog, logger } from "@/lib/logger";
 
@@ -12,13 +13,13 @@ if (url && typeof url === "string" && !url.includes("connect_timeout=")) {
 }
 
 const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined;
+  prismaBase: PrismaClient | undefined;
+  prisma: ReturnType<PrismaClient["$extends"]> | undefined;
 };
 
-// Prisma Client configuration for serverless environments (Vercel)
-// Prisma Client automatically reads DATABASE_URL from environment variables
-export const prisma =
-  globalForPrisma.prisma ??
+// Base client (unscoped). Singleton across hot reloads + serverless invocations.
+const prismaBase: PrismaClient =
+  globalForPrisma.prismaBase ??
   new PrismaClient({
     log:
       process.env.NODE_ENV === "development"
@@ -26,12 +27,27 @@ export const prisma =
         : ["error"],
   });
 
-// Reuse Prisma Client instance across function invocations
-// This is critical for serverless environments (Vercel) to avoid connection limits
-// In serverless, global variables are reused across invocations in the same container
+if (!globalForPrisma.prismaBase) {
+  globalForPrisma.prismaBase = prismaBase;
+}
+
+// Prisma Client extended with the tenant-scope extension.
+// All queries to tenant-scoped models are auto-filtered by the current user's organizationId.
+// SUPER_ADMIN users and contexts without an active session bypass scoping.
+export const prisma =
+  (globalForPrisma.prisma as ReturnType<PrismaClient["$extends"]> | undefined) ??
+  prismaBase.$extends(tenantExtension);
+
 if (!globalForPrisma.prisma) {
   globalForPrisma.prisma = prisma;
 }
+
+// Escape hatch: UNSCOPED Prisma client. Use only when tenant filtering must be bypassed:
+//  - NextAuth `authorize()` user lookup (no session yet)
+//  - Super admin operations that span tenants
+//  - Seed scripts and migrations
+// Every call site should comment why it needs unscoped access.
+export const prismaUnscoped: PrismaClient = prismaBase;
 
 // Note: Don't disconnect Prisma in serverless environments
 // Prisma Client manages connections automatically and disconnecting

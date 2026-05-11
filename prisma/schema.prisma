@@ -19,6 +19,74 @@ enum UserRole {
   TEAM_MEMBER
   CLIENT
   ACCOUNTANT
+  SUPER_ADMIN
+}
+
+// Organization Status
+enum OrganizationStatus {
+  TRIAL
+  ACTIVE
+  SUSPENDED
+  CANCELLED
+}
+
+// Organization Plan
+enum OrganizationPlan {
+  STARTER
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+// Organization Model (Tenant)
+model Organization {
+  id            String              @id @default(cuid())
+  name          String
+  slug          String              @unique
+  status        OrganizationStatus  @default(TRIAL)
+  plan          OrganizationPlan    @default(STARTER)
+  seatLimit     Int                 @default(10)
+  trialEndsAt   DateTime?
+  suspendedAt   DateTime?
+  notes         String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  // Relations
+  users                      User[]
+  teams                      Team[]
+  clients                    Client[]
+  shoots                     Shoot[]
+  projects                   Project[]
+  assets                     Asset[]
+  invoices                   Invoice[]
+  tasks                      Task[]
+  pipelines                  Pipeline[]
+  notifications              Notification[]
+  calendarEvents             CalendarEvent[]
+  fileUploads                FileUpload[]
+  approvals                  Approval[]
+  deadlines                  Deadline[]
+  shootStages                ShootStage[]
+  dailyTodos                 DailyTodo[]
+  reels                      Reel[]
+  scripts                    Script[]
+  contentComments            ContentComment[]
+  activityLogs               ActivityLog[]
+  attendances                Attendance[]
+  hourlyCheckIns             HourlyCheckIn[]
+  leaveRequests              LeaveRequest[]
+  permissionRequests         PermissionRequest[]
+  defaulterExcusals          DefaulterExcusal[]
+  monthlyLeaveBalances       MonthlyLeaveBalance[]
+  salaryAdvances             SalaryAdvance[]
+  salaryRecords              SalaryRecord[]
+  videos                     Video[]
+  topics                     Topic[]
+  comments                   Comment[]
+  clientAccounts             ClientAccount[]
+
+  @@index([status])
+  @@map("organizations")
 }
 
 // Task Status
@@ -119,6 +187,10 @@ model User {
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   teamMemberships           TeamMembership[]
   assignedTasks             Task[]
@@ -155,6 +227,7 @@ model User {
   approvedSalaryAdvances    SalaryAdvance[]                @relation("SalaryAdvanceApprover")
   salaryRecords             SalaryRecord[]
 
+  @@index([organizationId])
   @@map("users")
 }
 
@@ -170,6 +243,10 @@ model Team {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   members      TeamMembership[]
   clients      Client[]
@@ -178,6 +255,7 @@ model Team {
   dailyTodos   DailyTodo[]
   activityLogs ActivityLog[]
 
+  @@index([organizationId])
   @@map("teams")
 }
 
@@ -215,6 +293,10 @@ model Client {
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   teamId                       String?
   team                         Team?                         @relation(fields: [teamId], references: [id], onDelete: SetNull)
@@ -235,6 +317,7 @@ model Client {
 
   @@index([teamId])
   @@index([isActive, isClosed])
+  @@index([organizationId])
   @@map("clients")
 }
 
@@ -246,9 +329,14 @@ model ClientAccount {
   clientId String  @unique
   userId   String?
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
   user   User?  @relation(fields: [userId], references: [id])
 
+  @@index([organizationId])
   @@map("client_accounts")
 }
 
@@ -268,6 +356,10 @@ model Shoot {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   clientId    String
   client      Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
@@ -285,6 +377,7 @@ model Shoot {
 
   @@index([date, teamId])
   @@index([clientId, date])
+  @@index([organizationId])
   @@map("shoots")
 }
 
@@ -301,10 +394,15 @@ model Video {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   shootId String?
   shoot   Shoot?  @relation(fields: [shootId], references: [id])
 
+  @@index([organizationId])
   @@map("videos")
 }
 
@@ -320,6 +418,10 @@ model Project {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   clientId       String
   client         Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
@@ -329,6 +431,7 @@ model Project {
   assets         Asset[]
   calendarEvents CalendarEvent[]
 
+  @@index([organizationId])
   @@map("projects")
 }
 
@@ -342,6 +445,10 @@ model Task {
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   projectId      String
   project        Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -354,6 +461,7 @@ model Task {
   pipelineItemId String?
   pipelineItem   PipelineItem? @relation(fields: [pipelineItemId], references: [id])
 
+  @@index([organizationId])
   @@map("tasks")
 }
 
@@ -366,10 +474,15 @@ model Pipeline {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   client Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
   items  PipelineItem[]
 
+  @@index([organizationId])
   @@map("pipelines")
 }
 
@@ -406,6 +519,10 @@ model Asset {
   createdAt     DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   projectId    String?
   project      Project?     @relation(fields: [projectId], references: [id])
@@ -423,6 +540,7 @@ model Asset {
   @@index([clientId])
   @@index([shootId])
   @@index([uploadedById])
+  @@index([organizationId])
   @@map("assets")
 }
 
@@ -437,6 +555,10 @@ model Invoice {
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   clientId  String
   client    Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
@@ -444,6 +566,7 @@ model Invoice {
   creator   User          @relation("InvoiceCreator", fields: [creatorId], references: [id])
   items     InvoiceItem[]
 
+  @@index([organizationId])
   @@map("invoices")
 }
 
@@ -472,12 +595,17 @@ model SalaryAdvance {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   userId       String
   user         User   @relation("SalaryAdvanceEmployee", fields: [userId], references: [id], onDelete: Cascade)
   approvedById String?
   approvedBy   User?  @relation("SalaryAdvanceApprover", fields: [approvedById], references: [id])
 
   @@index([userId])
+  @@index([organizationId])
   @@map("salary_advances")
 }
 
@@ -495,11 +623,16 @@ model SalaryRecord {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, year, month])
   @@index([userId])
+  @@index([organizationId])
   @@map("salary_records")
 }
 
@@ -510,12 +643,17 @@ model Comment {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   taskId String
   task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
   userId String
   user   User   @relation(fields: [userId], references: [id])
 
+  @@index([organizationId])
   @@map("comments")
 }
 
@@ -528,10 +666,15 @@ model Notification {
   isRead    Boolean          @default(false)
   createdAt DateTime         @default(now())
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   userId String
   user   User   @relation(fields: [userId], references: [id])
 
+  @@index([organizationId])
   @@map("notifications")
 }
 
@@ -548,11 +691,16 @@ model CalendarEvent {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   projectId     String?
   project       Project? @relation(fields: [projectId], references: [id])
   assignedUsers User[]   @relation("EventAssignments")
 
+  @@index([organizationId])
   @@map("calendar_events")
 }
 
@@ -581,10 +729,15 @@ model FileUpload {
   uploadedBy   String
   createdAt    DateTime @default(now())
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   assetId String?
   asset   Asset?  @relation(fields: [assetId], references: [id])
 
+  @@index([organizationId])
   @@map("file_uploads")
 }
 
@@ -599,6 +752,10 @@ model Approval {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   assetId String?
   asset   Asset?  @relation(fields: [assetId], references: [id])
@@ -607,6 +764,7 @@ model Approval {
   userId  String
   user    User    @relation(fields: [userId], references: [id])
 
+  @@index([organizationId])
   @@map("approvals")
 }
 
@@ -621,6 +779,10 @@ model Deadline {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   shootId      String?
   shoot        Shoot?  @relation(fields: [shootId], references: [id], onDelete: Cascade)
@@ -633,6 +795,7 @@ model Deadline {
   createdById  String
   createdBy    User    @relation("DeadlineCreator", fields: [createdById], references: [id])
 
+  @@index([organizationId])
   @@map("deadlines")
 }
 
@@ -649,12 +812,17 @@ model ShootStage {
   notes        String?
   blockers     String[] // Array of blocker descriptions
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   // Relations for daily todos
   dailyTodos DailyTodo[]
 
+  @@index([organizationId])
   @@map("shoot_stages")
 }
 
@@ -676,9 +844,14 @@ model DailyTodo {
   shootStage   ShootStage? @relation(fields: [shootStageId], references: [id], onDelete: SetNull)
   deadlineType String? // Type of deadline (topics_planning, script_writing, etc.)
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@index([organizationId])
   @@map("daily_todos")
 }
 
@@ -690,12 +863,17 @@ model Topic {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   // Relations
   shoot Shoot  @relation(fields: [shootId], references: [id], onDelete: Cascade)
   reels Reel[] // Reels that use this topic
 
   @@unique([shootId, name]) // Unique topic per shoot
   @@index([shootId])
+  @@index([organizationId])
   @@map("topics")
 }
 
@@ -729,6 +907,11 @@ model Reel {
 
   contentComments ContentComment[]
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
   @@map("reels")
 }
 
@@ -846,9 +1029,14 @@ model ActivityLog {
   teamId String?
   team   Team?   @relation(fields: [teamId], references: [id], onDelete: SetNull)
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   @@index([teamId, createdAt])
   @@index([userId, createdAt])
   @@index([entityType, entityId])
+  @@index([organizationId])
   @@map("activity_logs")
 }
 
@@ -883,9 +1071,14 @@ model Attendance {
   leaveRequestId String?
   leaveRequest   LeaveRequest? @relation(fields: [leaveRequestId], references: [id], onDelete: SetNull)
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   @@unique([userId, date]) // One attendance record per user per day
   @@index([userId, date])
   @@index([date])
+  @@index([organizationId])
   @@map("attendances")
 }
 
@@ -901,8 +1094,13 @@ model HourlyCheckIn {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   @@unique([userId, date, slotHour], name: "userId_date_slotHour")
   @@index([userId, date])
+  @@index([organizationId])
   @@map("hourly_check_ins")
 }
 
@@ -925,9 +1123,14 @@ model LeaveRequest {
   approver    User?        @relation("LeaveApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
   attendances Attendance[]
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   @@index([userId])
   @@index([status])
   @@index([startDate, endDate])
+  @@index([organizationId])
   @@map("leave_requests")
 }
 
@@ -950,9 +1153,14 @@ model PermissionRequest {
   user     User  @relation(fields: [userId], references: [id], onDelete: Cascade)
   approver User? @relation("PermissionApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   @@index([userId])
   @@index([status])
   @@index([date])
+  @@index([organizationId])
   @@map("permission_requests")
 }
 
@@ -966,8 +1174,13 @@ model DefaulterExcusal {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   @@unique([userId, date])
   @@index([date])
+  @@index([organizationId])
   @@map("defaulter_excusals")
 }
 
@@ -984,8 +1197,13 @@ model MonthlyLeaveBalance {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   @@unique([userId, year, month])
   @@index([userId, year, month])
+  @@index([organizationId])
   @@map("monthly_leave_balances")
 }
 
@@ -1011,9 +1229,14 @@ model Script {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   @@index([createdById])
   @@index([clientId])
   @@index([shootId])
+  @@index([organizationId])
   @@map("scripts")
 }
 
@@ -1030,6 +1253,11 @@ model ContentComment {
   reel   Reel @relation(fields: [reelId], references: [id], onDelete: Cascade)
   author User @relation("ContentCommentAuthor", fields: [authorId], references: [id])
 
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   @@index([reelId])
+  @@index([organizationId])
   @@map("content_comments")
 }

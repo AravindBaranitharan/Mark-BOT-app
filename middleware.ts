@@ -26,6 +26,9 @@ export async function middleware(request: NextRequest) {
     if (token) {
       // User is logged in, redirect to their default route
       const userRole = token.role as UserRole;
+      if (userRole === UserRole.SUPER_ADMIN) {
+        return NextResponse.redirect(new URL("/super-admin", request.url));
+      }
       // Team managers and members should go to teams, others to dashboard
       if (userRole === UserRole.TEAM_MANAGER || userRole === UserRole.TEAM_MEMBER) {
         return NextResponse.redirect(new URL("/teams", request.url));
@@ -48,6 +51,9 @@ export async function middleware(request: NextRequest) {
   // redirect them to their default route to prevent going backwards
   if (isLoggedIn && publicRoutes.includes(pathname)) {
     const userRole = token?.role as UserRole;
+    if (userRole === UserRole.SUPER_ADMIN) {
+      return NextResponse.redirect(new URL("/super-admin", request.url));
+    }
     // Team managers and members should go to teams, others to dashboard
     if (userRole === UserRole.TEAM_MANAGER || userRole === UserRole.TEAM_MEMBER) {
       return NextResponse.redirect(new URL("/teams", request.url));
@@ -102,6 +108,23 @@ export async function middleware(request: NextRequest) {
   }
 
   const userRole = token.role as UserRole;
+
+  // SUPER_ADMIN: only allow /super-admin and shared utility routes.
+  // SUPER_ADMIN should never access tenant-scoped pages directly.
+  if (userRole === UserRole.SUPER_ADMIN) {
+    if (pathname.startsWith("/super-admin")) {
+      return NextResponse.next();
+    }
+    return NextResponse.redirect(new URL("/super-admin", request.url));
+  }
+
+  // Non-SUPER_ADMIN users are blocked from /super-admin routes
+  if (pathname.startsWith("/super-admin")) {
+    if (userRole === UserRole.TEAM_MANAGER || userRole === UserRole.TEAM_MEMBER) {
+      return NextResponse.redirect(new URL("/teams", request.url));
+    }
+    return NextResponse.redirect(new URL("/dashboard", request.url));
+  }
 
   // Check if user has access to the current route
   const hasAccess = canAccessRoute(userRole, pathname);

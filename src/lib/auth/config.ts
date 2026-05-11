@@ -3,6 +3,7 @@ import { devLog, logger } from "@/lib/logger";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { userService } from "@/lib/db/services";
+import { prismaUnscoped } from "@/lib/db";
 
 /** Connection/timeout error codes (Prisma) or message hints that are retryable for login */
 function isRetryableLoginError(error: unknown): boolean {
@@ -298,6 +299,36 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             return null;
           }
 
+          // Block login if the user's organization is suspended or cancelled.
+          // SUPER_ADMIN has no organizationId so this check is skipped for them.
+          const userOrgId = (user as { organizationId?: string | null }).organizationId;
+          if (userOrgId) {
+            try {
+              const org = await prismaUnscoped.organization.findUnique({
+                where: { id: userOrgId },
+                select: { status: true, name: true },
+              });
+              if (!org) {
+                logger.error(`[Auth] User ${email} belongs to missing org ${userOrgId}`);
+                return null;
+              }
+              if (org.status === "SUSPENDED") {
+                logger.error(`[Auth] Login blocked: org ${org.name} is suspended`);
+                throw new Error("WORKSPACE_SUSPENDED");
+              }
+              if (org.status === "CANCELLED") {
+                logger.error(`[Auth] Login blocked: org ${org.name} is cancelled`);
+                throw new Error("WORKSPACE_CANCELLED");
+              }
+            } catch (err) {
+              if (err instanceof Error && (err.message === "WORKSPACE_SUSPENDED" || err.message === "WORKSPACE_CANCELLED")) {
+                throw err;
+              }
+              logger.error("[Auth] Failed to check organization status", err);
+              return null;
+            }
+          }
+
           console.log(`[Auth] Successfully authenticated user: ${email}`);
 
           return {
@@ -306,6 +337,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             name: user.name,
             role: user.role,
             avatar: user.avatar,
+            organizationId: (user as any).organizationId ?? null,
+            isSuperAdmin: user.role === "SUPER_ADMIN",
             requirePasswordChange: (user as any).requirePasswordChange || false,
           };
         } catch (error) {
@@ -329,6 +362,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (user) {
         token.id = user.id;
         token.role = (user as any).role;
+        token.organizationId = (user as any).organizationId ?? null;
+        token.isSuperAdmin = (user as any).role === "SUPER_ADMIN";
         token.requirePasswordChange =
           (user as any).requirePasswordChange || false;
         token.email = user.email;
@@ -341,11 +376,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
       // Handle session update (e.g., after password change)
       if (trigger === "update" && updatedSession) {
-        // Refresh the requirePasswordChange flag from database
+        // Refresh the requirePasswordChange flag and tenant info from database
         try {
           const dbUser = await userService.findByEmail(token.email as string);
           if (dbUser) {
             token.requirePasswordChange = dbUser.requirePasswordChange || false;
+            token.organizationId = (dbUser as any).organizationId ?? null;
+            token.isSuperAdmin = dbUser.role === "SUPER_ADMIN";
+            token.role = dbUser.role;
           }
         } catch (error) {
           logger.error("Error refreshing session:", error);
@@ -355,11 +393,35 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return token;
     },
     async session({ session, token }) {
+      // Enforce organization status on every session read.
+      // If the user's org has been suspended or cancelled while they were logged in,
+      // their session becomes effectively empty and they get kicked out.
+      const orgId = token?.organizationId as string | null | undefined;
+      const isSuperAdmin = Boolean(token?.isSuperAdmin);
+      if (orgId && !isSuperAdmin) {
+        try {
+          const org = await prismaUnscoped.organization.findUnique({
+            where: { id: orgId },
+            select: { status: true },
+          });
+          if (!org || org.status === "SUSPENDED" || org.status === "CANCELLED") {
+            // Returning a session without a user effectively logs them out on next protected request.
+            return { ...session, user: undefined as unknown as typeof session.user };
+          }
+        } catch (err) {
+          logger.error("[Auth] session-callback org check failed", err);
+        }
+      }
+
       // Ensure session.user exists and has required properties
       if (session.user && token) {
         // Use token.id or fallback to token.sub (which should be set in JWT callback)
         session.user.id = (token.id as string) || (token.sub as string) || "";
         session.user.role = (token.role as any) || null;
+        (session.user as any).organizationId =
+          (token.organizationId as string | null) ?? null;
+        (session.user as any).isSuperAdmin =
+          Boolean(token.isSuperAdmin);
         // Type assertion for custom property
         (session.user as any).requirePasswordChange =
           (token.requirePasswordChange as boolean) || false;

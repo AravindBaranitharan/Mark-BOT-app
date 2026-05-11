@@ -9,6 +9,9 @@ declare module "next-auth" {
       name: string;
       role: UserRole;
       avatar?: string;
+      organizationId: string | null;
+      isSuperAdmin: boolean;
+      requirePasswordChange?: boolean;
     };
   }
 
@@ -18,6 +21,9 @@ declare module "next-auth" {
     name: string;
     role: UserRole;
     avatar?: string;
+    organizationId?: string | null;
+    isSuperAdmin?: boolean;
+    requirePasswordChange?: boolean;
   }
 }
 
@@ -25,5 +31,8 @@ declare module "next-auth/jwt" {
   interface JWT {
     id: string;
     role: UserRole;
+    organizationId: string | null;
+    isSuperAdmin: boolean;
+    requirePasswordChange?: boolean;
   }
 }

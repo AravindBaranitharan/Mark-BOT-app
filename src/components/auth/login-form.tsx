@@ -48,7 +48,14 @@ export function LoginForm() {
       });
 
       if (result?.error) {
-        toast.error("Invalid credentials. Please try again.");
+        const err = String(result.error);
+        if (err.includes("WORKSPACE_SUSPENDED")) {
+          toast.error("Your workspace is suspended. Contact support to reactivate.");
+        } else if (err.includes("WORKSPACE_CANCELLED")) {
+          toast.error("This workspace has been cancelled. Contact support.");
+        } else {
+          toast.error("Invalid credentials. Please try again.");
+        }
         setIsLoading(false);
       } else {
         const updatedSession = await update();
@@ -65,7 +72,9 @@ export function LoginForm() {
           router.refresh();
           await new Promise((resolve) => setTimeout(resolve, 100));
           const userRole = updatedSession?.user?.role as UserRole;
-          if (userRole === UserRole.TEAM_MANAGER || userRole === UserRole.TEAM_MEMBER) {
+          if (userRole === UserRole.SUPER_ADMIN) {
+            router.replace("/super-admin");
+          } else if (userRole === UserRole.TEAM_MANAGER || userRole === UserRole.TEAM_MEMBER) {
             router.replace("/teams");
           } else if (userRole === UserRole.CLIENT) {
             router.replace("/client-portal");
@@ -86,7 +95,9 @@ export function LoginForm() {
     toast.success("Password changed successfully!");
     await new Promise((resolve) => setTimeout(resolve, 100));
     const userRole = updatedSession?.user?.role as UserRole;
-    if (userRole === UserRole.TEAM_MANAGER || userRole === UserRole.TEAM_MEMBER) {
+    if (userRole === UserRole.SUPER_ADMIN) {
+      router.replace("/super-admin");
+    } else if (userRole === UserRole.TEAM_MANAGER || userRole === UserRole.TEAM_MEMBER) {
       router.replace("/teams");
     } else if (userRole === UserRole.CLIENT) {
       router.replace("/client-portal");

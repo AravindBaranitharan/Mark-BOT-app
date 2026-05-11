@@ -412,3 +412,54 @@ export async function sendAccountCreatedEmail(opts: {
     `),
   });
 }
+
+export async function sendBuyerWelcomeEmail(opts: {
+  to: string;
+  buyerName: string;
+  organizationName: string;
+  email: string;
+  tempPassword: string;
+  loginUrl?: string;
+  trialDays?: number;
+}) {
+  const url = opts.loginUrl || `${process.env.NEXTAUTH_URL || "https://app.markbot.in"}/auth/login`;
+  const trialNote = opts.trialDays
+    ? `<p style="margin:0 0 20px;font-size:13px;color:#454745;">Your ${opts.trialDays}-day trial is now active. Add your team and start managing content right away.</p>`
+    : "";
+  await sendEmail({
+    to: opts.to,
+    subject: `Welcome to Mark Bot — ${opts.organizationName} is live`,
+    html: wrap(`
+      <h2 style="margin:0 0 8px;color:#0E0F0C;font-size:22px;">Welcome to Mark Bot</h2>
+      <p style="margin:0 0 20px;color:#6A6C6A;font-size:14px;">Hi ${opts.buyerName},</p>
+      <p style="margin:0 0 24px;color:#454745;font-size:15px;line-height:1.6;">
+        Your workspace <strong>${opts.organizationName}</strong> has been provisioned on Mark Bot.
+        You are signed in as the Director — invite your team, add your clients, and run your agency from one dashboard.
+      </p>
+      ${trialNote}
+      <div style="background:#f8f8f8;border-radius:12px;padding:20px 24px;margin-bottom:24px;border:1px solid #e5e7eb;">
+        <table width="100%" cellpadding="0" cellspacing="0">
+          <tr>
+            <td style="padding:6px 0;font-size:13px;color:#9ca3af;width:120px;">Login URL</td>
+            <td style="padding:6px 0;font-size:14px;color:#0E0F0C;font-weight:500;"><a href="${url}" style="color:#163300;">${url}</a></td>
+          </tr>
+          <tr>
+            <td style="padding:6px 0;font-size:13px;color:#9ca3af;">Email</td>
+            <td style="padding:6px 0;font-size:14px;color:#0E0F0C;font-weight:500;">${opts.email}</td>
+          </tr>
+          <tr>
+            <td style="padding:6px 0;font-size:13px;color:#9ca3af;">Temp password</td>
+            <td style="padding:6px 0;font-size:14px;color:#0E0F0C;font-weight:600;font-family:monospace;">${opts.tempPassword}</td>
+          </tr>
+        </table>
+      </div>
+      <p style="margin:0 0 20px;font-size:13px;color:#dc2626;font-weight:500;">
+        For security, you will be asked to change this password on your first login.
+      </p>
+      <a href="${url}"
+         style="display:inline-block;background:#163300;color:#9FE870;padding:12px 24px;border-radius:10px;font-weight:600;font-size:14px;text-decoration:none;">
+        Open Mark Bot →
+      </a>
+    `),
+  });
+}
