@@ -12,21 +12,28 @@ if (url && typeof url === "string" && !url.includes("connect_timeout=")) {
   process.env.DATABASE_URL = `${url}${separator}connect_timeout=${CONNECT_TIMEOUT_SEC}`;
 }
 
-const globalForPrisma = globalThis as unknown as {
-  prismaBase: PrismaClient | undefined;
-  prisma: ReturnType<PrismaClient["$extends"]> | undefined;
-};
-
-// Base client (unscoped). Singleton across hot reloads + serverless invocations.
-const prismaBase: PrismaClient =
-  globalForPrisma.prismaBase ??
-  new PrismaClient({
+function createPrismaBase(): PrismaClient {
+  return new PrismaClient({
     log:
       process.env.NODE_ENV === "development"
         ? ["query", "error", "warn"]
         : ["error"],
   });
+}
 
+function createExtendedPrisma(base: PrismaClient) {
+  return base.$extends(tenantExtension);
+}
+
+type ExtendedPrismaClient = ReturnType<typeof createExtendedPrisma>;
+
+const globalForPrisma = globalThis as unknown as {
+  prismaBase: PrismaClient | undefined;
+  prisma: ExtendedPrismaClient | undefined;
+};
+
+// Base client (unscoped). Singleton across hot reloads + serverless invocations.
+const prismaBase: PrismaClient = globalForPrisma.prismaBase ?? createPrismaBase();
 if (!globalForPrisma.prismaBase) {
   globalForPrisma.prismaBase = prismaBase;
 }
@@ -34,10 +41,8 @@ if (!globalForPrisma.prismaBase) {
 // Prisma Client extended with the tenant-scope extension.
 // All queries to tenant-scoped models are auto-filtered by the current user's organizationId.
 // SUPER_ADMIN users and contexts without an active session bypass scoping.
-export const prisma =
-  (globalForPrisma.prisma as ReturnType<PrismaClient["$extends"]> | undefined) ??
-  prismaBase.$extends(tenantExtension);
-
+export const prisma: ExtendedPrismaClient =
+  globalForPrisma.prisma ?? createExtendedPrisma(prismaBase);
 if (!globalForPrisma.prisma) {
   globalForPrisma.prisma = prisma;
 }
