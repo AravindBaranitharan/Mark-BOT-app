@@ -132,7 +132,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       },
     });
 
-    const deadline = await prisma.deadline.update({
+    const deadline = (await prisma.deadline.update({
       where: { id },
       data: updateData as Parameters<typeof prisma.deadline.update>[0]["data"],
       include: {
@@ -159,7 +159,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           },
         },
       },
-    });
+    })) as any;
 
     // Log the activity
     if (existingDeadline) {
