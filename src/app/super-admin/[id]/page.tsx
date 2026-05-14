@@ -202,9 +202,40 @@ export default function OrgDetailPage() {
               <span className="text-[#0E0F0C]">{org.seatLimit}</span>
             </Row>
             <Row label="Trial ends">
-              <span className="text-[#0E0F0C]">
-                {org.trialEndsAt ? new Date(org.trialEndsAt).toLocaleDateString() : "—"}
-              </span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="date"
+                  value={
+                    org.trialEndsAt
+                      ? new Date(org.trialEndsAt).toISOString().slice(0, 10)
+                      : ""
+                  }
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    patch({
+                      trialEndsAt: v
+                        ? new Date(v + "T12:00:00Z").toISOString()
+                        : null,
+                    });
+                  }}
+                  disabled={busy}
+                  className="rounded-md border border-[rgba(14,15,12,0.12)] bg-white px-2 py-1 text-sm text-[#0E0F0C]"
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    const base = org.trialEndsAt
+                      ? new Date(org.trialEndsAt)
+                      : new Date();
+                    const extended = new Date(base.getTime() + 30 * 86_400_000);
+                    patch({ trialEndsAt: extended.toISOString() });
+                  }}
+                >
+                  +30 days
+                </Button>
+              </div>
             </Row>
             <Row label="Suspended at">
               <span className="text-[#0E0F0C]">
