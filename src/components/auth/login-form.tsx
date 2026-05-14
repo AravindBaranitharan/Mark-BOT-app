@@ -53,6 +53,10 @@ export function LoginForm() {
           toast.error("Your workspace is suspended. Contact support to reactivate.");
         } else if (err.includes("WORKSPACE_CANCELLED")) {
           toast.error("This workspace has been cancelled. Contact support.");
+        } else if (err.includes("TRIAL_EXPIRED")) {
+          toast.error("Your trial has expired. Contact your account manager to continue.");
+        } else if (err.includes("SUBSCRIPTION_EXPIRED")) {
+          toast.error("Your subscription has expired. Contact your account manager to renew.");
         } else {
           toast.error("Invalid credentials. Please try again.");
         }

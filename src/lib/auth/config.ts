@@ -299,14 +299,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             return null;
           }
 
-          // Block login if the user's organization is suspended or cancelled.
+          // Block login if the user's organization is suspended, cancelled, or its
+          // access window has expired (TRIAL past trialEndsAt, or ACTIVE past trialEndsAt
+          // when one is set — ACTIVE with no expiry means unlimited).
           // SUPER_ADMIN has no organizationId so this check is skipped for them.
           const userOrgId = (user as { organizationId?: string | null }).organizationId;
           if (userOrgId) {
             try {
               const org = await prismaUnscoped.organization.findUnique({
                 where: { id: userOrgId },
-                select: { status: true, name: true },
+                select: { status: true, name: true, trialEndsAt: true },
               });
               if (!org) {
                 logger.error(`[Auth] User ${email} belongs to missing org ${userOrgId}`);
@@ -320,8 +322,24 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                 logger.error(`[Auth] Login blocked: org ${org.name} is cancelled`);
                 throw new Error("WORKSPACE_CANCELLED");
               }
+              const expired =
+                org.trialEndsAt !== null && new Date(org.trialEndsAt).getTime() < Date.now();
+              if (expired && org.status === "TRIAL") {
+                logger.error(`[Auth] Login blocked: trial expired for org ${org.name}`);
+                throw new Error("TRIAL_EXPIRED");
+              }
+              if (expired && org.status === "ACTIVE") {
+                logger.error(`[Auth] Login blocked: subscription expired for org ${org.name}`);
+                throw new Error("SUBSCRIPTION_EXPIRED");
+              }
             } catch (err) {
-              if (err instanceof Error && (err.message === "WORKSPACE_SUSPENDED" || err.message === "WORKSPACE_CANCELLED")) {
+              if (
+                err instanceof Error &&
+                (err.message === "WORKSPACE_SUSPENDED" ||
+                  err.message === "WORKSPACE_CANCELLED" ||
+                  err.message === "TRIAL_EXPIRED" ||
+                  err.message === "SUBSCRIPTION_EXPIRED")
+              ) {
                 throw err;
               }
               logger.error("[Auth] Failed to check organization status", err);
@@ -402,9 +420,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         try {
           const org = await prismaUnscoped.organization.findUnique({
             where: { id: orgId },
-            select: { status: true },
+            select: { status: true, trialEndsAt: true },
           });
-          if (!org || org.status === "SUSPENDED" || org.status === "CANCELLED") {
+          const expired =
+            !!org?.trialEndsAt &&
+            new Date(org.trialEndsAt).getTime() < Date.now() &&
+            (org.status === "TRIAL" || org.status === "ACTIVE");
+          if (
+            !org ||
+            org.status === "SUSPENDED" ||
+            org.status === "CANCELLED" ||
+            expired
+          ) {
             // Returning a session without a user effectively logs them out on next protected request.
             return { ...session, user: undefined as unknown as typeof session.user };
           }

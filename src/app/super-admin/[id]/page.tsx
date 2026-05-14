@@ -201,8 +201,8 @@ export default function OrgDetailPage() {
             <Row label="Seat limit">
               <span className="text-[#0E0F0C]">{org.seatLimit}</span>
             </Row>
-            <Row label="Trial ends">
-              <div className="flex items-center gap-2">
+            <Row label="Access expires">
+              <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="date"
                   value={
@@ -234,6 +234,20 @@ export default function OrgDetailPage() {
                   }}
                 >
                   +30 days
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    const base = org.trialEndsAt
+                      ? new Date(org.trialEndsAt)
+                      : new Date();
+                    const extended = new Date(base.getTime() + 365 * 86_400_000);
+                    patch({ trialEndsAt: extended.toISOString() });
+                  }}
+                >
+                  +1 year
                 </Button>
               </div>
             </Row>
