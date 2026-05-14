@@ -107,6 +107,7 @@ export default function OrgDetailPage() {
     return <p className="text-sm text-[#6A6C6A]">Loading…</p>;
   }
 
+  const isTrial = org.status === "TRIAL";
   const isSuspended = org.status === "SUSPENDED";
   const isCancelled = org.status === "CANCELLED";
 
@@ -128,6 +129,15 @@ export default function OrgDetailPage() {
           <p className="mt-1 text-sm text-[#6A6C6A]">{org.slug} · created {new Date(org.createdAt).toLocaleDateString()}</p>
         </div>
         <div className="flex gap-2">
+          {isTrial && (
+            <Button
+              onClick={() => patch({ status: "ACTIVE" })}
+              disabled={busy}
+              className="bg-[#163300] text-[#9FE870] hover:bg-[#1f4500]"
+            >
+              <Play className="mr-1 h-4 w-4" /> Activate
+            </Button>
+          )}
           {(isSuspended || isCancelled) && (
             <Button
               onClick={() => patch({ status: "ACTIVE" })}
