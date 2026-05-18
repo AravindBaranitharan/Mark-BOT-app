@@ -74,7 +74,9 @@ const FormItemContext = React.createContext<FormItemContextValue>(
 )
 
 function FormItem({ className, ...props }: React.ComponentProps<"div">) {
-  const id = React.useId()
+  const fieldContext = React.useContext(FormFieldContext)
+  const generatedId = React.useId()
+  const id = fieldContext?.name || generatedId
 
   return (
     <FormItemContext.Provider value={{ id }}>

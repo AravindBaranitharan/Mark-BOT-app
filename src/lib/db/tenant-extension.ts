@@ -46,6 +46,8 @@ const TENANT_SCOPED_MODELS = new Set<string>([
   "PermissionRequest",
   "DefaulterExcusal",
   "MonthlyLeaveBalance",
+  "ClientVoiceProfile",
+  "ClientVoiceSample",
 ]);
 
 const READ_OPS = new Set([

@@ -84,6 +84,8 @@ model Organization {
   topics                     Topic[]
   comments                   Comment[]
   clientAccounts             ClientAccount[]
+  clientVoiceProfiles        ClientVoiceProfile[]
+  clientVoiceSamples         ClientVoiceSample[]
 
   @@index([status])
   @@map("organizations")
@@ -314,11 +316,55 @@ model Client {
   postingMonthCounters         ClientPostingMonthCounter[]
   assets                       Asset[]
   scripts                      Script[]
+  voiceProfile                 ClientVoiceProfile?
 
   @@index([teamId])
   @@index([isActive, isClosed])
   @@index([organizationId])
   @@map("clients")
+}
+
+// AI voice profile per client. One profile per client; created lazily when the
+// user uploads the first sample. styleGuide is generated from samples and
+// injected into the script generation prompt so output matches the creator's
+// voice.
+model ClientVoiceProfile {
+  id            String    @id @default(cuid())
+  clientId      String    @unique
+  client        Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  styleGuide    String?   @db.Text
+  lastTrainedAt DateTime?
+  sampleCount   Int       @default(0)
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  samples ClientVoiceSample[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([organizationId])
+  @@map("client_voice_profiles")
+}
+
+model ClientVoiceSample {
+  id        String  @id @default(cuid())
+  profileId String
+  profile   ClientVoiceProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  title   String?
+  content String  @db.Text
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([profileId])
+  @@index([organizationId])
+  @@map("client_voice_samples")
 }
 
 // Client Account (for client portal access)

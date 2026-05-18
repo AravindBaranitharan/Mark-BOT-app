@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth/config";
+import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 
 const languageSchema = z.enum(["English", "Tamil", "Hindi", "Telugu"]);
@@ -47,6 +48,7 @@ const generateScriptSchema = z.object({
     ])
     .default("fresh"),
   enhancementInstruction: z.string().max(1600).optional(),
+  clientId: z.string().min(1).max(40).optional(),
   previousOutputs: z
     .array(
       z.object({
@@ -353,6 +355,34 @@ export async function POST(request: NextRequest) {
 
     const model = process.env.OPENAI_SCRIPT_MODEL || "gpt-4o-mini";
 
+    // Look up the client's voice style guide if a clientId was provided.
+    // Falls back silently when the client has no trained profile.
+    let styleGuide: string | null = null;
+    if (parsed.data.clientId) {
+      try {
+        const voiceModel = (prisma as unknown as {
+          clientVoiceProfile: {
+            findUnique: (args: unknown) => Promise<{ styleGuide: string | null } | null>;
+          };
+        }).clientVoiceProfile;
+        const profile = await voiceModel.findUnique({
+          where: { clientId: parsed.data.clientId },
+          select: { styleGuide: true },
+        });
+        if (profile?.styleGuide && profile.styleGuide.trim().length > 0) {
+          styleGuide = profile.styleGuide.trim();
+        }
+      } catch (err) {
+        logger.error("voice profile lookup failed (continuing without style)", err);
+      }
+    }
+
+    const systemBase =
+      "You are a senior ad copywriter for short-form and long-form video campaigns. Produce high-converting scripts that are direct, brand-safe, and easy for creators to record.";
+    const systemContent = styleGuide
+      ? `${systemBase}\n\nIMPORTANT — voice match: this script must sound like the creator's own voice. Follow this style guide strictly:\n\n${styleGuide}`
+      : systemBase;
+
     const openAiResponse = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: {
@@ -366,8 +396,7 @@ export async function POST(request: NextRequest) {
         input: [
           {
             role: "system",
-            content:
-              "You are a senior ad copywriter for short-form and long-form video campaigns. Produce high-converting scripts that are direct, brand-safe, and easy for creators to record.",
+            content: systemContent,
           },
           {
             role: "user",
@@ -427,6 +456,7 @@ export async function POST(request: NextRequest) {
         script: finalScript,
         model,
         generatedAt: new Date().toISOString(),
+        voiceApplied: Boolean(styleGuide),
       },
     });
   } catch (error) {

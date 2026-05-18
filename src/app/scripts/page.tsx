@@ -508,6 +508,7 @@ export default function ScriptsPage() {
           callToAction: form.callToAction,
           language: form.language,
           additionalNotes: form.additionalNotes || undefined,
+          clientId: form.clientId || undefined,
           shootContext: selectedShoot
             ? {
                 title: selectedShoot.title,
@@ -538,6 +539,7 @@ export default function ScriptsPage() {
         typeof result.data.generatedAt === "string"
           ? result.data.generatedAt
           : new Date().toISOString();
+      const voiceApplied = Boolean(result.data.voiceApplied);
       const savedTitle = getNumberedScriptTitle(
         form.title,
         getNextTitleNumber(form.title, form.clientName),
@@ -571,16 +573,23 @@ export default function ScriptsPage() {
           }),
         });
         const saveData = await saveRes.json();
+        const successMsg = voiceApplied
+          ? `Script generated in ${form.clientName}'s voice`
+          : "Script generated and saved";
         if (saveData.success) {
           setScripts((prev) => [saveData.data, ...prev]);
           setGeneratedScriptId(saveData.data.id);
           setGeneratedVersion(saveData.data.version);
-          toast.success("Script generated and saved");
+          toast.success(successMsg);
         } else {
-          toast.success("Script generated");
+          toast.success(successMsg);
         }
       } catch {
-        toast.success("Script generated");
+        toast.success(
+          voiceApplied
+            ? `Script generated in ${form.clientName}'s voice`
+            : "Script generated",
+        );
       }
     } catch {
       toast.error("Something went wrong while generating the script");
@@ -666,6 +675,7 @@ export default function ScriptsPage() {
           enhancementKind,
           enhancementInstruction: enhancementInstruction || undefined,
           previousOutputs,
+          clientId: form.clientId || undefined,
         }),
       });
 

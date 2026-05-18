@@ -2,6 +2,7 @@
 
 import { useSession } from "next-auth/react";
 import { logger } from "@/lib/logger";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { useAblyChannels } from "@/contexts/ably-provider";
@@ -46,6 +47,7 @@ import {
   ChevronRight,
   Archive,
   Send,
+  Sparkles,
   XCircle,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
@@ -655,6 +657,12 @@ export default function ClientDetailsPage({
             </div>
 
             <div className="flex items-center space-x-2 flex-shrink-0">
+              <Link href={`/clients/${client.id}/voice-profile`}>
+                <Button variant="outline" className="text-xs sm:text-sm">
+                  <Sparkles className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
+                  Voice Profile
+                </Button>
+              </Link>
               {canEditClient && (
                 <Button variant="outline" onClick={handleEditClient} className="text-xs sm:text-sm">
                   <Edit className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
