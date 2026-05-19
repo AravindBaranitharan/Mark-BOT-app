@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
@@ -41,6 +41,9 @@ import {
   Loader2,
   Trash2,
   CheckCircle,
+  Send,
+  UserRound,
+  Bot,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { ScriptsSkeleton } from "@/components/layout/skeletons";
@@ -116,6 +119,34 @@ const ENHANCEMENT_KIND_OPTIONS = [
 ] as const;
 
 type EnhancementKind = (typeof ENHANCEMENT_KIND_OPTIONS)[number]["value"];
+
+type ChatMessage =
+  | {
+      id: string;
+      role: "user";
+      kind: "initial" | "enhancement";
+      enhancementKind?: EnhancementKind;
+      content: string;
+      timestamp: string;
+    }
+  | {
+      id: string;
+      role: "assistant";
+      scriptId: string | null;
+      title: string;
+      clientName: string;
+      version: string;
+      status: ScriptItem["status"];
+      content: string;
+      timestamp: string;
+    };
+
+function createMessageId(prefix: string): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 interface ScriptGeneratorForm {
   title: string;
@@ -226,16 +257,26 @@ export default function ScriptsPage() {
   const [shootsLoading, setShootsLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  const [generatedScript, setGeneratedScript] = useState("");
-  const [generatedAt, setGeneratedAt] = useState<string | null>(null);
-  const [generatedTitle, setGeneratedTitle] = useState("");
-  const [generatedClientName, setGeneratedClientName] = useState("");
-  const [generatedVersion, setGeneratedVersion] = useState("");
-  const [generatedScriptId, setGeneratedScriptId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [enhancementKind, setEnhancementKind] = useState<EnhancementKind>("custom");
   const [enhancementInstruction, setEnhancementInstruction] = useState("");
   const [enhancing, setEnhancing] = useState(false);
   const [form, setForm] = useState<ScriptGeneratorForm>(initialFormState);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const latestAssistant = (() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const message = messages[i];
+      if (message.role === "assistant") return message;
+    }
+    return undefined;
+  })();
+
+  useEffect(() => {
+    if (chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+  }, [messages, generating, enhancing]);
 
   // Edit dialog state
   const [editScript, setEditScript] = useState<ScriptItem | null>(null);
@@ -347,7 +388,7 @@ export default function ScriptsPage() {
   };
 
   const getRelatedScriptContext = useCallback(
-    (title: string, clientName: string, currentContent: string) => {
+    (title: string, clientName: string, currentContent: string, currentVersion?: string) => {
       const normalizedTitle = getBaseScriptTitle(title).toLowerCase();
       const normalizedClient = clientName.trim().toLowerCase();
       const related = scripts
@@ -373,7 +414,7 @@ export default function ScriptsPage() {
       ) {
         related.push({
           title,
-          version: generatedVersion || "Current",
+          version: currentVersion || "Current",
           status: "Draft",
           content: currentContent,
         });
@@ -381,7 +422,36 @@ export default function ScriptsPage() {
 
       return related.slice(-8);
     },
-    [generatedVersion, scripts],
+    [scripts],
+  );
+
+  const buildThreadFromScript = useCallback(
+    (script: ScriptItem): ChatMessage[] => {
+      const normalizedTitle = getBaseScriptTitle(script.title).toLowerCase();
+      const normalizedClient = script.clientName.trim().toLowerCase();
+      return scripts
+        .filter(
+          (item) =>
+            getBaseScriptTitle(item.title).toLowerCase() === normalizedTitle &&
+            item.clientName.trim().toLowerCase() === normalizedClient,
+        )
+        .sort(
+          (a, b) =>
+            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+        )
+        .map<ChatMessage>((item) => ({
+          id: createMessageId(`assistant-${item.id}`),
+          role: "assistant",
+          scriptId: item.id,
+          title: item.title,
+          clientName: item.clientName,
+          version: item.version,
+          status: item.status,
+          content: item.content,
+          timestamp: item.createdAt,
+        }));
+    },
+    [scripts],
   );
 
   const getNextVersion = useCallback(
@@ -421,12 +491,8 @@ export default function ScriptsPage() {
   );
 
   const loadScriptAsContext = (script: ScriptItem) => {
-    setGeneratedScript(script.content);
-    setGeneratedAt(script.updatedAt);
-    setGeneratedTitle(script.title);
-    setGeneratedClientName(script.clientName);
-    setGeneratedVersion(script.version);
-    setGeneratedScriptId(script.id);
+    const thread = buildThreadFromScript(script);
+    setMessages(thread);
     setForm((prev) => ({
       ...prev,
       title: getBaseScriptTitle(script.title),
@@ -441,6 +507,7 @@ export default function ScriptsPage() {
     if (script.clientId) {
       fetchShootsForClient(script.clientId);
     }
+    setEnhancementInstruction("");
     setViewScript(null);
     toast.success("Script loaded as enhancement context");
   };
@@ -489,6 +556,28 @@ export default function ScriptsPage() {
       toast.error("Add at least one key point");
       return;
     }
+
+    const userSummary = [
+      `Generate script: ${form.title}`,
+      `Client: ${form.clientName}`,
+      `Platform: ${form.platform} - ${form.tone} - ${formatDuration(form.durationSeconds)} - ${form.language}`,
+      `Objective: ${form.objective}`,
+      `Audience: ${form.targetAudience}`,
+      `CTA: ${form.callToAction}`,
+      keyPoints.length ? `Key Points:\n${keyPoints.map((p) => `- ${p}`).join("\n")}` : "",
+      form.additionalNotes ? `Notes: ${form.additionalNotes}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const userMessage: ChatMessage = {
+      id: createMessageId("user"),
+      role: "user",
+      kind: "initial",
+      content: userSummary,
+      timestamp: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, userMessage]);
 
     setGenerating(true);
 
@@ -545,12 +634,19 @@ export default function ScriptsPage() {
         getNextTitleNumber(form.title, form.clientName),
       );
 
-      setGeneratedScript(scriptText);
-      setGeneratedAt(scriptGeneratedAt);
-      setGeneratedTitle(savedTitle);
-      setGeneratedClientName(form.clientName);
-      setGeneratedVersion("v1.0");
-      setGeneratedScriptId(null);
+      const assistantMessageId = createMessageId("assistant");
+      let assistantMessage: Extract<ChatMessage, { role: "assistant" }> = {
+        id: assistantMessageId,
+        role: "assistant",
+        scriptId: null,
+        title: savedTitle,
+        clientName: form.clientName,
+        version: "v1.0",
+        status: "Draft",
+        content: scriptText,
+        timestamp: scriptGeneratedAt,
+      };
+      setMessages((prev) => [...prev, assistantMessage]);
 
       // Save to DB
       try {
@@ -578,8 +674,17 @@ export default function ScriptsPage() {
           : "Script generated and saved";
         if (saveData.success) {
           setScripts((prev) => [saveData.data, ...prev]);
-          setGeneratedScriptId(saveData.data.id);
-          setGeneratedVersion(saveData.data.version);
+          assistantMessage = {
+            ...assistantMessage,
+            scriptId: saveData.data.id,
+            title: saveData.data.title,
+            version: saveData.data.version,
+            status: saveData.data.status,
+            timestamp: saveData.data.createdAt || assistantMessage.timestamp,
+          };
+          setMessages((prev) =>
+            prev.map((m) => (m.id === assistantMessageId ? assistantMessage : m)),
+          );
           toast.success(successMsg);
         } else {
           toast.success(successMsg);
@@ -599,13 +704,13 @@ export default function ScriptsPage() {
   };
 
   const handleEnhanceScript = async () => {
-    if (!generatedScript.trim()) {
+    if (!latestAssistant || !latestAssistant.content.trim()) {
       toast.error("Select or generate a script before enhancing");
       return;
     }
 
-    const title = generatedTitle || form.title;
-    const clientName = generatedClientName || form.clientName;
+    const title = latestAssistant.title || form.title;
+    const clientName = latestAssistant.clientName || form.clientName;
     if (!title.trim() || !clientName.trim()) {
       toast.error("Script title and client are required for enhancements");
       return;
@@ -632,8 +737,27 @@ export default function ScriptsPage() {
     const previousOutputs = getRelatedScriptContext(
       title,
       clientName,
-      generatedScript,
+      latestAssistant.content,
+      latestAssistant.version,
     );
+
+    const enhancementKindLabel =
+      ENHANCEMENT_KIND_OPTIONS.find((option) => option.value === enhancementKind)?.label ||
+      enhancementKind;
+
+    const userMessageContent =
+      enhancementInstruction.trim() ||
+      `Apply: ${enhancementKindLabel}`;
+
+    const userMessage: ChatMessage = {
+      id: createMessageId("user"),
+      role: "user",
+      kind: "enhancement",
+      enhancementKind,
+      content: userMessageContent,
+      timestamp: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, userMessage]);
 
     setEnhancing(true);
     try {
@@ -714,22 +838,35 @@ export default function ScriptsPage() {
       const saveData = await saveRes.json().catch(() => null);
       if (!saveRes.ok || !saveData?.success) {
         toast.error(saveData?.error || "Enhanced script generated but not saved");
-        setGeneratedScript(scriptText);
-        setGeneratedAt(result.data.generatedAt || new Date().toISOString());
-        setGeneratedTitle(nextTitle);
-        setGeneratedClientName(clientName);
-        setGeneratedVersion(nextVersion);
-        setGeneratedScriptId(null);
+        const unsavedAssistant: ChatMessage = {
+          id: createMessageId("assistant"),
+          role: "assistant",
+          scriptId: null,
+          title: nextTitle,
+          clientName,
+          version: nextVersion,
+          status: enhancementKind === "shoot-ready" ? "Final Draft" : "Draft",
+          content: scriptText,
+          timestamp: result.data.generatedAt || new Date().toISOString(),
+        };
+        setMessages((prev) => [...prev, unsavedAssistant]);
+        setEnhancementInstruction("");
         return;
       }
 
       setScripts((prev) => [saveData.data, ...prev]);
-      setGeneratedScript(scriptText);
-      setGeneratedAt(saveData.data.createdAt);
-      setGeneratedTitle(saveData.data.title);
-      setGeneratedClientName(saveData.data.clientName);
-      setGeneratedVersion(saveData.data.version);
-      setGeneratedScriptId(saveData.data.id);
+      const savedAssistant: ChatMessage = {
+        id: createMessageId("assistant"),
+        role: "assistant",
+        scriptId: saveData.data.id,
+        title: saveData.data.title,
+        clientName: saveData.data.clientName,
+        version: saveData.data.version,
+        status: saveData.data.status,
+        content: scriptText,
+        timestamp: saveData.data.createdAt || new Date().toISOString(),
+      };
+      setMessages((prev) => [...prev, savedAssistant]);
       setEnhancementInstruction("");
       toast.success(`Enhanced script saved as ${saveData.data.version}`);
     } catch {
@@ -740,7 +877,7 @@ export default function ScriptsPage() {
   };
 
   const handleFinalizeForShoot = async (script?: ScriptItem) => {
-    const targetId = script?.id || generatedScriptId;
+    const targetId = script?.id || latestAssistant?.scriptId || null;
     if (!targetId) {
       toast.error("Save or select a script before finalizing");
       return;
@@ -761,9 +898,13 @@ export default function ScriptsPage() {
       setScripts((prev) =>
         prev.map((item) => (item.id === targetId ? data.data : item)),
       );
-      if (generatedScriptId === targetId) {
-        setGeneratedAt(data.data.updatedAt);
-      }
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.role === "assistant" && m.scriptId === targetId
+            ? { ...m, status: data.data.status, timestamp: data.data.updatedAt || m.timestamp }
+            : m,
+        ),
+      );
       toast.success("Script finalized for shoot");
     } catch {
       toast.error("Failed to finalize script");
@@ -1075,124 +1216,186 @@ export default function ScriptsPage() {
             </CardContent>
           </Card>
 
-          <Card className="xl:col-span-2">
+          <Card className="xl:col-span-2 flex flex-col">
             <CardHeader>
-              <CardTitle>Generated Output</CardTitle>
-              <CardDescription>Review, copy, or download your latest AI-generated script.</CardDescription>
+              <CardTitle className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5" /> Script Conversation
+              </CardTitle>
+              <CardDescription>
+                {messages.length === 0
+                  ? "Generate a script to start the conversation."
+                  : `${messages.filter((m) => m.role === "assistant").length} version(s) in this thread.`}
+              </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              {generating && (
-                <div className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
-                  <Loader2 className="h-5 w-5 mx-auto mb-2 animate-spin" />
-                  Building your script draft...
-                </div>
-              )}
-
-              {!generating && generatedScript && (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/20 px-3 py-2">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium truncate">
-                        {generatedTitle || form.title || "Untitled Script"}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {generatedClientName || form.clientName || "No client"} - {generatedVersion || "Unsaved"}
-                      </p>
-                    </div>
-                    {generatedScriptId && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleFinalizeForShoot()}
-                      >
-                        <CheckCircle className="h-4 w-4 mr-1" /> Finalize
-                      </Button>
-                    )}
-                  </div>
-                  <div className="rounded-md border p-4 max-h-[460px] overflow-y-auto bg-muted/20">
-                    <pre className="whitespace-pre-wrap text-sm leading-6 font-sans">{generatedScript}</pre>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-xs text-muted-foreground">
-                      Generated {generatedAt ? new Date(generatedAt).toLocaleString() : "just now"}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <Button variant="outline" size="sm" onClick={() => handleCopyScript(generatedScript)}>
-                        <Copy className="h-4 w-4 mr-1" /> Copy
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => downloadScript(generatedScript, form.title || "script")}
-                      >
-                        <Download className="h-4 w-4 mr-1" /> Download
-                      </Button>
-                    </div>
-                  </div>
-                  <div className="space-y-3 rounded-md border p-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1.5">
-                        <Label>Enhancement Kind</Label>
-                        <Select
-                          value={enhancementKind}
-                          onValueChange={(value) => setEnhancementKind(value as EnhancementKind)}
-                        >
-                          <SelectTrigger><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            {ENHANCEMENT_KIND_OPTIONS.map((option) => (
-                              <SelectItem key={option.value} value={option.value}>
-                                {option.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label>Context</Label>
-                        <div className="rounded-md border px-3 py-2 text-xs text-muted-foreground h-10 flex items-center">
-                          {getRelatedScriptContext(
-                            generatedTitle || form.title,
-                            generatedClientName || form.clientName,
-                            generatedScript,
-                          ).length} saved output(s)
-                        </div>
-                      </div>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="enhancement-instruction">Custom Change</Label>
-                      <Textarea
-                        id="enhancement-instruction"
-                        rows={3}
-                        placeholder="Example: Make the hook stronger, add more founder emotion, and keep the CTA softer."
-                        value={enhancementInstruction}
-                        onChange={(event) => setEnhancementInstruction(event.target.value)}
-                      />
-                    </div>
-                    <Button
-                      variant="outline"
-                      onClick={handleEnhanceScript}
-                      disabled={enhancing || generating}
-                      className="w-full"
-                    >
-                      {enhancing ? (
-                        <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Enhancing...</>
-                      ) : (
-                        <><Sparkles className="h-4 w-4 mr-2" />Generate Next Version</>
-                      )}
-                    </Button>
-                  </div>
-                </>
-              )}
-
-              {!generating && !generatedScript && (
+            <CardContent className="flex flex-col gap-4">
+              {messages.length === 0 && !generating ? (
                 <div className="rounded-md border border-dashed p-6 text-center">
                   <Sparkles className="h-8 w-8 mx-auto mb-3 text-muted-foreground" />
-                  <h3 className="text-sm font-medium">No generated script yet</h3>
+                  <h3 className="text-sm font-medium">No conversation yet</h3>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Fill inputs and click Generate Script to create your first draft.
+                    Fill inputs on the left and click Generate Script to start the chat.
                   </p>
                 </div>
+              ) : (
+                <div
+                  ref={chatScrollRef}
+                  className="space-y-4 rounded-md border p-4 bg-muted/10 max-h-[640px] overflow-y-auto"
+                >
+                  {messages.map((message) =>
+                    message.role === "user" ? (
+                      <div key={message.id} className="flex justify-end gap-2">
+                        <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary text-primary-foreground px-4 py-2.5 text-sm shadow-sm">
+                          {message.kind === "enhancement" && message.enhancementKind && (
+                            <p className="text-[10px] font-semibold uppercase tracking-wide opacity-80 mb-1">
+                              {ENHANCEMENT_KIND_OPTIONS.find(
+                                (option) => option.value === message.enhancementKind,
+                              )?.label || message.enhancementKind}
+                            </p>
+                          )}
+                          <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">
+                            {message.content}
+                          </pre>
+                          <p className="text-[10px] opacity-70 mt-1 text-right">
+                            {new Date(message.timestamp).toLocaleString()}
+                          </p>
+                        </div>
+                        <div className="h-7 w-7 rounded-full bg-primary/20 flex items-center justify-center shrink-0">
+                          <UserRound className="h-4 w-4 text-primary" />
+                        </div>
+                      </div>
+                    ) : (
+                      <div key={message.id} className="flex justify-start gap-2">
+                        <div className="h-7 w-7 rounded-full bg-muted flex items-center justify-center shrink-0">
+                          <Bot className="h-4 w-4 text-foreground" />
+                        </div>
+                        <div className="max-w-[95%] flex-1 rounded-2xl rounded-bl-sm border bg-background p-3 space-y-2 shadow-sm">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium truncate">{message.title}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {message.clientName} - {message.version}
+                                {message.status ? ` - ${message.status}` : ""}
+                              </p>
+                            </div>
+                            {message.scriptId && message.status !== "Approved" && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  const target = scripts.find((s) => s.id === message.scriptId);
+                                  if (target) handleFinalizeForShoot(target);
+                                }}
+                              >
+                                <CheckCircle className="h-4 w-4 mr-1" /> Finalize
+                              </Button>
+                            )}
+                          </div>
+                          <div className="rounded-md border bg-muted/20 p-3 max-h-[360px] overflow-y-auto">
+                            <pre className="whitespace-pre-wrap text-sm leading-6 font-sans">
+                              {message.content}
+                            </pre>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs text-muted-foreground">
+                              {new Date(message.timestamp).toLocaleString()}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleCopyScript(message.content)}
+                              >
+                                <Copy className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => downloadScript(message.content, message.title)}
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ),
+                  )}
+                  {(generating || enhancing) && (
+                    <div className="flex justify-start gap-2">
+                      <div className="h-7 w-7 rounded-full bg-muted flex items-center justify-center shrink-0">
+                        <Bot className="h-4 w-4 text-foreground" />
+                      </div>
+                      <div className="rounded-2xl rounded-bl-sm border bg-background px-4 py-3 text-sm text-muted-foreground inline-flex items-center gap-2 shadow-sm">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        {generating ? "Generating script..." : "Crafting next version..."}
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
+
+              <div className="space-y-2 border rounded-md p-3 bg-background">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Label className="text-xs text-muted-foreground">Change</Label>
+                  <Select
+                    value={enhancementKind}
+                    onValueChange={(value) => setEnhancementKind(value as EnhancementKind)}
+                  >
+                    <SelectTrigger className="h-8 w-44">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ENHANCEMENT_KIND_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <span className="text-xs text-muted-foreground ml-auto truncate">
+                    {latestAssistant
+                      ? `Enhancing ${latestAssistant.version}`
+                      : "Generate first to enable enhancements"}
+                  </span>
+                </div>
+                <Textarea
+                  id="enhancement-instruction"
+                  rows={2}
+                  placeholder={
+                    latestAssistant
+                      ? "Describe the change you want (Ctrl+Enter to send)..."
+                      : "Generate the first script from the inputs to start the conversation."
+                  }
+                  value={enhancementInstruction}
+                  onChange={(event) => setEnhancementInstruction(event.target.value)}
+                  disabled={!latestAssistant || enhancing || generating}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key === "Enter" &&
+                      (event.ctrlKey || event.metaKey) &&
+                      latestAssistant &&
+                      !enhancing &&
+                      !generating
+                    ) {
+                      event.preventDefault();
+                      handleEnhanceScript();
+                    }
+                  }}
+                />
+                <div className="flex justify-end">
+                  <Button
+                    size="sm"
+                    onClick={handleEnhanceScript}
+                    disabled={enhancing || generating || !latestAssistant}
+                  >
+                    {enhancing ? (
+                      <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Enhancing...</>
+                    ) : (
+                      <><Send className="h-4 w-4 mr-2" />Send</>
+                    )}
+                  </Button>
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>
