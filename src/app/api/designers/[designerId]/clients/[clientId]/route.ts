@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { createActivityLog } from "@/lib/utils/activity-logger";
+import { hasPermission } from "@/lib/rbac/guard";
 import { invalidateDesignerClientsCache } from "@/lib/cache/manager-designer-clients";
 
 type RouteContext = {
@@ -51,8 +52,9 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     }
 
     // Only the assigned designer or Directors/PMs can remove the assignment
-    const isDirectorOrPM = ["DIRECTOR", "PROJECT_MANAGER"].includes(
-      session.user.role as string,
+    const isDirectorOrPM = hasPermission(
+      session.user.role,
+      "ASSIGN_CLIENT_TO_DESIGNER",
     );
     if (!isDirectorOrPM && session.user.id !== designerId) {
       return NextResponse.json(

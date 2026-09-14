@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidateClientCache } from "@/lib/cache/clients";
+import { hasPermission } from "@/lib/rbac/guard";
 
 type RouteContext = {
   params: Promise<{
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
 
     const userRole = session.user.role;
-    if (!["DIRECTOR", "PROJECT_MANAGER", "TEAM_MANAGER"].includes(userRole)) {
+    if (!hasPermission(userRole, "ASSIGN_CLIENT_TO_TEAM")) {
       return NextResponse.json(
         { success: false, error: "Insufficient permissions" },
         { status: 403 }

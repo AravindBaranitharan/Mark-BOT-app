@@ -5,6 +5,7 @@ import { deleteS3Object, getPresignedDownloadUrl } from "@/lib/s3";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidateNotificationsCache } from "@/lib/cache/notifications";
+import { hasPermission } from "@/lib/rbac/guard";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -46,7 +47,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     const role = session.user.role;
-    if (!["DIRECTOR", "PROJECT_MANAGER", "TEAM_MANAGER"].includes(role)) {
+    if (!hasPermission(role, "UPDATE_ASSET")) {
       return NextResponse.json({ success: false, error: "Insufficient permissions" }, { status: 403 });
     }
 
@@ -143,7 +144,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     }
 
     const role = session.user.role;
-    if (!["DIRECTOR", "PROJECT_MANAGER", "TEAM_MANAGER"].includes(role)) {
+    if (!hasPermission(role, "DELETE_ASSET")) {
       return NextResponse.json({ success: false, error: "Insufficient permissions" }, { status: 403 });
     }
 

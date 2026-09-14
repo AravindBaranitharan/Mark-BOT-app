@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
+import { requirePermission } from "@/lib/rbac/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,9 @@ export async function PATCH(
     if (!session?.user?.id) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
+
+    const permError = requirePermission(session.user.role, "MANAGE_SCRIPTS");
+    if (permError) return permError;
 
     const { id } = await context.params;
     const body = await request.json();
@@ -85,6 +89,9 @@ export async function DELETE(
     if (!session?.user?.id) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
+
+    const permError = requirePermission(session.user.role, "MANAGE_SCRIPTS");
+    if (permError) return permError;
 
     const { id } = await context.params;
     const existing = await scriptModel.findUnique({ where: { id } });

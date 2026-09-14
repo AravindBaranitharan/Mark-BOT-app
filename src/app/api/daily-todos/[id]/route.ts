@@ -6,6 +6,7 @@ import { UserRole } from "@prisma/client";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { format } from "date-fns";
 import { publish } from "@/lib/pubsub";
+import { hasPermission, requirePermissionOrOwner } from "@/lib/rbac/guard";
 
 type RouteContext = {
   params: Promise<{
@@ -53,16 +54,22 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       );
     }
 
-    // TEAM_MEMBER can only edit their own todos
-    if (userRole === UserRole.TEAM_MEMBER) {
-      // Check if todo is assigned to this user
-      if (existingTodo.assignedToId !== userId) {
-        return NextResponse.json(
-          { success: false, error: "You can only edit your own todos" },
-          { status: 403 },
-        );
-      }
+    // RBAC base gate: DIRECTOR/PROJECT_MANAGER/TEAM_MANAGER can edit any
+    // todo; everyone else may only edit their own (see canEditOwnResource's
+    // UPDATE_TODO carve-out in src/lib/rbac/config.ts). Previously only
+    // TEAM_MEMBER was checked here at all, so e.g. ACCOUNTANT/CLIENT could
+    // edit any todo's fields — closed as part of this fix.
+    const basePermError = requirePermissionOrOwner(
+      userRole,
+      "UPDATE_TODO",
+      existingTodo.assignedToId,
+      userId,
+    );
+    if (basePermError) return basePermError;
 
+    // TEAM_MEMBER (editing their own todo) cannot change assignment or date —
+    // those remain manager-only actions, enforced separately below.
+    if (userRole === UserRole.TEAM_MEMBER) {
       // TEAM_MEMBER cannot change assignment
       if (
         assignedToId !== undefined &&
@@ -115,12 +122,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       assignedToId !== undefined &&
       assignedToId !== existingTodo.assignedToId
     ) {
-      const allowedRoles: UserRole[] = [
-        UserRole.TEAM_MANAGER,
-        UserRole.DIRECTOR,
-        UserRole.PROJECT_MANAGER,
-      ];
-      if (!allowedRoles.includes(userRole)) {
+      if (!hasPermission(userRole, "ASSIGN_TODO")) {
         return NextResponse.json(
           {
             success: false,
@@ -362,12 +364,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     const userRole = session.user.role as UserRole;
 
     // Only TEAM_MANAGER, DIRECTOR, and PROJECT_MANAGER can delete todos
-    const allowedRoles: UserRole[] = [
-      UserRole.TEAM_MANAGER,
-      UserRole.DIRECTOR,
-      UserRole.PROJECT_MANAGER,
-    ];
-    if (!allowedRoles.includes(userRole)) {
+    if (!hasPermission(userRole, "DELETE_TODO")) {
       return NextResponse.json(
         { success: false, error: "You do not have permission to delete todos" },
         { status: 403 },

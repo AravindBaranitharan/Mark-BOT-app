@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
+import { requirePermission } from "@/lib/rbac/guard";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import {
@@ -90,6 +91,9 @@ export async function POST(request: NextRequest) {
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const permError = requirePermission(session.user.role, "CREATE_REEL");
+    if (permError) return permError;
 
     const body = await request.json();
     const { reels, shootId, teamId: requestTeamId } = body;
@@ -250,6 +254,9 @@ export async function PUT(request: NextRequest) {
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const permError = requirePermission(session.user.role, "UPDATE_REEL");
+    if (permError) return permError;
 
     const body = await request.json();
     const { reels, teamId: requestTeamId } = body;
@@ -515,6 +522,9 @@ export async function DELETE(request: NextRequest) {
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const permError = requirePermission(session.user.role, "DELETE_REEL");
+    if (permError) return permError;
 
     const body = await request.json();
     const { reelIds } = body;

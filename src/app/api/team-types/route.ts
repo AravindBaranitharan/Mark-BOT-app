@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
+import { hasPermission } from "@/lib/rbac/guard";
 
 export async function GET(request: NextRequest) {
   try {
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest) {
     const userRole = session.user.role;
 
     // Only Directors can create team types
-    if (userRole !== "DIRECTOR") {
+    if (!hasPermission(userRole, "MANAGE_TEAM_TYPES")) {
       return NextResponse.json(
         { success: false, error: "Only directors can create team types" },
         { status: 403 }

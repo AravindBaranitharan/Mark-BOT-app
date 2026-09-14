@@ -300,8 +300,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           }
 
           // Block login if the user's organization is suspended, cancelled, or its
-          // access window has expired (TRIAL past trialEndsAt, or ACTIVE past trialEndsAt
-          // when one is set — ACTIVE with no expiry means unlimited).
+          // access window has expired (TRIAL or ACTIVE past trialEndsAt — every org
+          // always has one, there is no "unlimited access" state; see
+          // prisma/schema.prisma).
           // SUPER_ADMIN has no organizationId so this check is skipped for them.
           const userOrgId = (user as { organizationId?: string | null }).organizationId;
           if (userOrgId) {
@@ -322,8 +323,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                 logger.error(`[Auth] Login blocked: org ${org.name} is cancelled`);
                 throw new Error("WORKSPACE_CANCELLED");
               }
-              const expired =
-                org.trialEndsAt !== null && new Date(org.trialEndsAt).getTime() < Date.now();
+              const expired = new Date(org.trialEndsAt).getTime() < Date.now();
               if (expired && org.status === "TRIAL") {
                 logger.error(`[Auth] Login blocked: trial expired for org ${org.name}`);
                 throw new Error("TRIAL_EXPIRED");
@@ -423,7 +423,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             select: { status: true, trialEndsAt: true },
           });
           const expired =
-            !!org?.trialEndsAt &&
+            !!org &&
             new Date(org.trialEndsAt).getTime() < Date.now() &&
             (org.status === "TRIAL" || org.status === "ACTIVE");
           if (

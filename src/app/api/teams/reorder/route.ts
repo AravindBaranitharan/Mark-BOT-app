@@ -5,6 +5,7 @@ import { teamService } from "@/lib/db/services";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { z } from "zod";
+import { hasPermission } from "@/lib/rbac/guard";
 
 const reorderTeamsSchema = z.object({
   teamIds: z.array(z.string()).min(1, "At least one team ID is required"),
@@ -24,7 +25,7 @@ export async function PATCH(request: NextRequest) {
     const userRole = session.user.role;
 
     // Only Directors and Project Managers can reorder teams
-    if (!["DIRECTOR", "PROJECT_MANAGER"].includes(userRole)) {
+    if (!hasPermission(userRole, "UPDATE_TEAM")) {
       return NextResponse.json(
         { success: false, error: "Insufficient permissions" },
         { status: 403 }

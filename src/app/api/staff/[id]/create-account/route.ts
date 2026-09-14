@@ -7,6 +7,7 @@ import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidateStaffCache } from "@/lib/cache/staff";
 import { sendAccountCreatedEmail } from "@/lib/email/service";
+import { hasPermission } from "@/lib/rbac/guard";
 
 // Generate a random temporary password
 function generateTempPassword(): string {
@@ -39,7 +40,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const userRole = session.user.role;
 
     // Only Directors can create accounts
-    if (userRole !== "DIRECTOR") {
+    if (!hasPermission(userRole, "MANAGE_STAFF_ACCOUNTS")) {
       return NextResponse.json(
         { success: false, error: "Only directors can create user accounts" },
         { status: 403 }

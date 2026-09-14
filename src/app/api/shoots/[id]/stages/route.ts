@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
+import { hasPermission } from "@/lib/rbac/guard";
 import { publish } from "@/lib/pubsub";
 import { invalidateShootCache } from "@/lib/cache/shoots";
 
@@ -81,7 +82,7 @@ export async function POST(
     }
 
     const userRole = session.user.role;
-    if (!["DIRECTOR", "PROJECT_MANAGER", "TEAM_MANAGER"].includes(userRole)) {
+    if (!hasPermission(userRole, "CREATE_SHOOT")) {
       return NextResponse.json(
         { success: false, error: "Insufficient permissions" },
         { status: 403 }

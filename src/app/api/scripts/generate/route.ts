@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { requirePermission } from "@/lib/rbac/guard";
 
 const languageSchema = z.enum(["English", "Tamil", "Hindi", "Telugu"]);
 const indicUnicodeRegex = /[\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F]/;
@@ -331,6 +332,9 @@ export async function POST(request: NextRequest) {
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const permError = requirePermission(session.user.role, "MANAGE_SCRIPTS");
+    if (permError) return permError;
 
     const body = await request.json();
     const parsed = generateScriptSchema.safeParse(body);

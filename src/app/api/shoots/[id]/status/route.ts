@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
+import { hasPermission } from "@/lib/rbac/guard";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidateShootCache } from "@/lib/cache/shoots";
@@ -58,7 +59,7 @@ export async function PATCH(
     }
 
     const canUpdateStatus =
-      ["DIRECTOR", "PROJECT_MANAGER"].includes(userRole) ||
+      hasPermission(userRole, "UPDATE_SHOOT") ||
       (userRole === "TEAM_MANAGER" &&
         shoot.teamId !== null &&
         managerTeamIds.includes(shoot.teamId));

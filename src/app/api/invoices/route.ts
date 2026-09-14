@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { InvoiceStatus } from "@prisma/client";
+import { hasPermission } from "@/lib/rbac/guard";
 
 export async function GET(req: NextRequest) {
   try {
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const role = (session.user as any).role;
-    if (!["DIRECTOR", "ACCOUNTANT"].includes(role)) {
+    if (!hasPermission(role, "CREATE_INVOICE")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

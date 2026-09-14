@@ -8,6 +8,7 @@ import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidatePipelineCache } from "@/lib/cache/pipeline";
 import { invalidateTasksListCache } from "@/lib/cache/tasks-list";
+import { requirePermission, requirePermissionOrOwner } from "@/lib/rbac/guard";
 
 type RouteContext = {
   params: Promise<{
@@ -71,6 +72,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         { status: 404 },
       );
     }
+
+    // RBAC: the assignee may always update their own task (e.g. marking it
+    // done); everyone else needs UPDATE_TASK (see src/lib/rbac/config.ts).
+    // No check existed here before this fix — any authenticated user could
+    // edit any task.
+    const permError = requirePermissionOrOwner(
+      session.user.role,
+      "UPDATE_TASK",
+      existingTask.assigneeId,
+      session.user.id,
+    );
+    if (permError) return permError;
 
     const isStatusOnly =
       body.status &&
@@ -305,6 +318,11 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
         { status: 404 },
       );
     }
+
+    // RBAC: no check existed here before this fix — any authenticated user
+    // could delete any task.
+    const permError = requirePermission(session.user.role, "DELETE_TASK");
+    if (permError) return permError;
 
     // Create notification if task was assigned to someone (different from deleter)
     if (

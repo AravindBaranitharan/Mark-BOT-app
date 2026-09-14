@@ -6,6 +6,7 @@ import { UserRole, LeaveRequestStatus, LeaveType } from "@prisma/client";
 import { publish } from "@/lib/pubsub";
 import { invalidateLeaveRequestsCache } from "@/lib/cache/leave-requests";
 import { sendLeaveApprovedEmail, sendLeaveRejectedEmail } from "@/lib/email/service";
+import { hasPermission } from "@/lib/rbac/guard";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -28,10 +29,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const { id } = await context.params;
 
     // Only Directors and Project Managers can approve/reject
-    if (
-      userRole !== UserRole.DIRECTOR &&
-      userRole !== UserRole.PROJECT_MANAGER
-    ) {
+    if (!hasPermission(userRole, "APPROVE_LEAVE_REQUEST")) {
       return NextResponse.json(
         {
           success: false,

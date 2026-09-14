@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { UserRole, AttendanceStatus } from "@prisma/client";
+import { hasPermission } from "@/lib/rbac/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const role = (session.user as any).role as UserRole;
-    if (role !== UserRole.DIRECTOR && role !== UserRole.PROJECT_MANAGER) {
+    if (!hasPermission(role, "MANAGE_ATTENDANCE")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

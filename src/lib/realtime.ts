@@ -12,7 +12,12 @@ const ABLY_EVENT_NAME = "update";
 
 let ablyRest: Ably.Rest | null = null;
 
-function getAblyRest(): Ably.Rest | null {
+/**
+ * Shared server-side Ably REST client (holds the real ABLY_API_KEY).
+ * Used both to publish events (below) and to mint per-user token requests
+ * for the browser (see /api/ably/token) — the key itself never leaves the server.
+ */
+export function getAblyRest(): Ably.Rest | null {
   const key = process.env.ABLY_API_KEY;
   if (!key) return null;
   if (!ablyRest) {

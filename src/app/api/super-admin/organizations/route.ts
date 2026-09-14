@@ -111,7 +111,13 @@ export async function POST(req: NextRequest) {
 
   const tempPassword = randomPassword();
   const hashed = await bcrypt.hash(tempPassword, 12);
-  const trialEndsAt = trialDays > 0 ? new Date(Date.now() + trialDays * 86_400_000) : null;
+  // trialEndsAt is required for every org, TRIAL or ACTIVE — there is no
+  // "unlimited access" state (see prisma/schema.prisma). trialDays=0 means
+  // "skip the trial, go straight to ACTIVE" — it does NOT mean unlimited, so
+  // it still gets a concrete access-expiry date (default: 1 year), editable
+  // immediately from the super-admin org page.
+  const effectiveDays = trialDays > 0 ? trialDays : 365;
+  const trialEndsAt = new Date(Date.now() + effectiveDays * 86_400_000);
 
   const org = await prisma.$transaction(async (tx) => {
     const created = await tx.organization.create({

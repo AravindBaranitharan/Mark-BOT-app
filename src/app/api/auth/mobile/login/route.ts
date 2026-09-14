@@ -75,11 +75,18 @@ export async function POST(request: NextRequest) {
     expiresAt.setDate(expiresAt.getDate() + 30); // 30 days expiration
 
     // Generate JWT token using jose library (same library NextAuth uses)
+    // organizationId/isSuperAdmin are embedded so the Prisma tenant-scoping
+    // extension (resolveScope() in tenant-extension.ts) can enforce org
+    // isolation for mobile requests, which never establish a NextAuth cookie
+    // session. Keep these claims in sync with the web session's jwt() callback
+    // in auth/config.ts.
     const token = await new SignJWT({
       id: user.id,
       email: user.email,
       name: user.name,
       role: user.role,
+      organizationId: (user as any).organizationId ?? null,
+      isSuperAdmin: user.role === "SUPER_ADMIN",
       sub: user.id,
     })
       .setProtectedHeader({ alg: "HS256" })

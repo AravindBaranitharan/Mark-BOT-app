@@ -25,7 +25,7 @@ type OrgDetail = {
   status: Status;
   plan: Plan;
   seatLimit: number;
-  trialEndsAt: string | null;
+  trialEndsAt: string;
   suspendedAt: string | null;
   notes: string | null;
   createdAt: string;
@@ -212,10 +212,15 @@ export default function OrgDetailPage() {
                   }
                   onChange={(e) => {
                     const v = e.target.value;
+                    // Every org must always have an access-expiry date —
+                    // there is no "unlimited" state — so clearing the field
+                    // is rejected rather than sent as null.
+                    if (!v) {
+                      toast.error("An access-expiry date is required");
+                      return;
+                    }
                     patch({
-                      trialEndsAt: v
-                        ? new Date(v + "T12:00:00Z").toISOString()
-                        : null,
+                      trialEndsAt: new Date(v + "T12:00:00Z").toISOString(),
                     });
                   }}
                   disabled={busy}

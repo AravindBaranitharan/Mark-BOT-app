@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { teamService } from "@/lib/db/services";
 import { createActivityLog } from "@/lib/utils/activity-logger";
+import { hasPermission } from "@/lib/rbac/guard";
 
 type RouteContext = {
   params: Promise<{
@@ -27,7 +28,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const userRole = session.user.role;
 
     // Only Directors and Project Managers can reassign members
-    if (!["DIRECTOR", "PROJECT_MANAGER"].includes(userRole)) {
+    if (!hasPermission(userRole, "MANAGE_TEAM_MEMBERS")) {
       return NextResponse.json(
         { success: false, error: "Insufficient permissions" },
         { status: 403 }

@@ -5,6 +5,7 @@ import { apiError } from "@/lib/api-error";
 import { clientService } from "@/lib/db/services";
 import { createClientSchema } from "@/lib/validations";
 import { createActivityLog } from "@/lib/utils/activity-logger";
+import { hasPermission } from "@/lib/rbac/guard";
 import { publish } from "@/lib/pubsub";
 import {
   getCachedClients,
@@ -99,7 +100,7 @@ export async function POST(request: NextRequest) {
     const userRole = session.user.role;
 
     // Only Directors and Project Managers can create clients
-    if (!["DIRECTOR", "PROJECT_MANAGER"].includes(userRole)) {
+    if (!hasPermission(userRole, "CREATE_CLIENT")) {
       return NextResponse.json(
         { success: false, error: "Only directors and PMs can create clients" },
         { status: 403 },

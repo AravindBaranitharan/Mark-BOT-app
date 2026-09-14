@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import bcrypt from "bcryptjs";
+import { requirePermission } from "@/lib/rbac/guard";
 
 type RouteContext = {
   params: Promise<{
@@ -66,6 +67,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       );
     }
 
+    const permError = requirePermission(session.user.role, "MANAGE_CLIENT_ACCOUNT");
+    if (permError) return permError;
+
     const body = await request.json();
     const { action, password } = body;
 
@@ -125,6 +129,9 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
         { status: 401 }
       );
     }
+
+    const permError = requirePermission(session.user.role, "MANAGE_CLIENT_ACCOUNT");
+    if (permError) return permError;
 
     const clientAccount = await prisma.clientAccount.findUnique({
       where: { id },

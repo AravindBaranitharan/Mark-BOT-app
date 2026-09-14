@@ -12,6 +12,7 @@ import {
   setCachedTasksList,
   invalidateTasksListCache,
 } from "@/lib/cache/tasks-list";
+import { requirePermission } from "@/lib/rbac/guard";
 
 export async function GET(request: NextRequest) {
   try {
@@ -73,6 +74,11 @@ export async function POST(request: NextRequest) {
         { status: 401 },
       );
     }
+
+    // RBAC: no check existed here before this fix — any authenticated user
+    // could create a task (see docs/security/ARCHITECTURE-SECURITY-FINDINGS.md #4).
+    const permError = requirePermission(session.user.role, "CREATE_TASK");
+    if (permError) return permError;
 
     const body = await request.json();
     const validatedData = createTaskSchema.parse(body);

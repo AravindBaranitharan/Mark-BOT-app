@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { UserRole } from "@prisma/client";
+import { hasPermission } from "@/lib/rbac/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export async function PATCH(
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const role = (session.user as any).role as UserRole;
-    if (role !== UserRole.DIRECTOR && role !== UserRole.ACCOUNTANT) {
+    if (!hasPermission(role, "UPDATE_INVOICE")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -51,7 +52,7 @@ export async function DELETE(
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const role = (session.user as any).role as UserRole;
-    if (role !== UserRole.DIRECTOR && role !== UserRole.ACCOUNTANT) {
+    if (!hasPermission(role, "UPDATE_INVOICE")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

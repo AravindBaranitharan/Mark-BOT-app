@@ -16,6 +16,7 @@ import {
   cacheAttendanceList,
   invalidateAttendanceCache,
 } from "@/lib/cache/attendance";
+import { hasPermission } from "@/lib/rbac/guard";
 
 // GET /api/attendance - Get attendance records
 export async function GET(request: NextRequest) {
@@ -489,10 +490,7 @@ export async function POST(request: NextRequest) {
 
     // Determine which user's attendance to create/update
     let targetUserIdForAttendance = userId;
-    if (
-      targetUserId &&
-      (userRole === UserRole.DIRECTOR || userRole === UserRole.PROJECT_MANAGER)
-    ) {
+    if (targetUserId && hasPermission(userRole, "MANAGE_ATTENDANCE")) {
       // Admins can mark attendance for other users
       targetUserIdForAttendance = targetUserId;
     } else if (targetUserId && targetUserId !== userId) {

@@ -8,6 +8,7 @@ import {
   invalidateCalendarEventsCache,
 } from "@/lib/cache/calendar-events";
 import { publish } from "@/lib/pubsub";
+import { requirePermission } from "@/lib/rbac/guard";
 
 export async function GET(request: NextRequest) {
   try {
@@ -76,6 +77,9 @@ export async function POST(request: NextRequest) {
         { status: 401 }
       );
     }
+
+    const permError = requirePermission(session.user.role, "CREATE_CALENDAR_EVENT");
+    if (permError) return permError;
 
     const body = await request.json();
 

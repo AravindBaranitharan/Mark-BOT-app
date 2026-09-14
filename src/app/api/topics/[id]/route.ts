@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
+import { requirePermission } from "@/lib/rbac/guard";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidateTopicsCache } from "@/lib/cache/topics";
@@ -21,6 +22,9 @@ export async function PUT(
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const permError = requirePermission(session.user.role, "UPDATE_TOPIC");
+    if (permError) return permError;
 
     const { id: topicId } = await context.params;
     const body = await request.json();
@@ -146,6 +150,9 @@ export async function DELETE(
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const permError = requirePermission(session.user.role, "DELETE_TOPIC");
+    if (permError) return permError;
 
     const { id: topicId } = await context.params;
 

@@ -11,6 +11,7 @@ import {
   invalidateTeamCache,
 } from "@/lib/cache/teams";
 import { publish } from "@/lib/pubsub";
+import { hasPermission } from "@/lib/rbac/guard";
 
 export async function GET(request: NextRequest) {
   try {
@@ -77,7 +78,7 @@ export async function POST(request: NextRequest) {
     const userRole = session.user.role;
 
     // Only Directors can create teams
-    if (userRole !== "DIRECTOR") {
+    if (!hasPermission(userRole, "CREATE_TEAM")) {
       return NextResponse.json(
         { success: false, error: "Only directors can create teams" },
         { status: 403 }

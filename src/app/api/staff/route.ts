@@ -10,6 +10,7 @@ import {
   setCachedStaffList,
   invalidateStaffCache,
 } from "@/lib/cache/staff";
+import { hasPermission } from "@/lib/rbac/guard";
 
 export async function GET(request: NextRequest) {
   try {
@@ -65,7 +66,7 @@ export async function POST(request: NextRequest) {
     const userRole = session.user.role;
 
     // Only Directors and Team Managers can add staff
-    if (!["DIRECTOR", "TEAM_MANAGER"].includes(userRole)) {
+    if (!hasPermission(userRole, "CREATE_STAFF")) {
       return NextResponse.json(
         { success: false, error: "Insufficient permissions" },
         { status: 403 }

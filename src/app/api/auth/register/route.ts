@@ -5,6 +5,7 @@ import { registerSchema } from "@/lib/validations";
 import { userService } from "@/lib/db/services";
 import { auth } from "@/lib/auth/config";
 import { UserRole } from "@prisma/client";
+import { hasPermission } from "@/lib/rbac/guard";
 
 export async function POST(request: NextRequest) {
   try {
@@ -16,7 +17,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (session.user.role !== UserRole.DIRECTOR) {
+    if (!hasPermission(session.user.role, "CREATE_USER")) {
       return NextResponse.json(
         { success: false, error: "Forbidden" },
         { status: 403 }

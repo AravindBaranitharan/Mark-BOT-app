@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidateStaffCache } from "@/lib/cache/staff";
+import { hasPermission } from "@/lib/rbac/guard";
 
 // Generate a random temporary password
 function generateTempPassword(): string {
@@ -38,7 +39,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const userRole = session.user.role;
 
     // Only Directors can reset passwords
-    if (userRole !== "DIRECTOR") {
+    if (!hasPermission(userRole, "MANAGE_STAFF_ACCOUNTS")) {
       return NextResponse.json(
         { success: false, error: "Only directors can reset user passwords" },
         { status: 403 }

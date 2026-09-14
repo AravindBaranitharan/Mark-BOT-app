@@ -1022,6 +1022,49 @@ async function main() {
     console.log("✅ Content comments created");
   }
 
+  // ── 16. MULTI-TENANCY BACKFILL ──────────────────────────────────────────────
+  // trialEndsAt is required for every org, TRIAL or ACTIVE — there is no
+  // "unlimited access" state (see prisma/schema.prisma). This is the
+  // platform's own internal workspace, so it gets a far-future date rather
+  // than a real subscription term; someone should still notice and renew it
+  // well before then.
+  const TEN_YEARS_FROM_NOW = new Date(Date.now() + 10 * 365 * 86_400_000);
+  await prisma.organization.upsert({
+    where: { id: "org_markbot_internal" },
+    update: {},
+    create: {
+      id: "org_markbot_internal",
+      name: "Markbot Internal",
+      slug: "markbot-internal",
+      status: "ACTIVE",
+      plan: "ENTERPRISE",
+      seatLimit: 100,
+      trialEndsAt: TEN_YEARS_FROM_NOW,
+    },
+  });
+
+  await prisma.$executeRawUnsafe(
+    `UPDATE "users" SET "organizationId" = 'org_markbot_internal' WHERE "organizationId" IS NULL AND "role"::text != 'SUPER_ADMIN'`
+  );
+
+  const tenantTables = [
+    "teams", "clients", "client_accounts", "shoots", "videos",
+    "projects", "tasks", "pipelines", "assets", "invoices",
+    "salary_advances", "salary_records", "comments", "notifications",
+    "calendar_events", "file_uploads", "approvals", "deadlines",
+    "shoot_stages", "daily_todos", "topics", "reels", "activity_logs",
+    "attendances", "hourly_check_ins", "leave_requests",
+    "permission_requests", "defaulter_excusals", "monthly_leave_balances",
+    "scripts", "content_comments",
+  ];
+
+  for (const table of tenantTables) {
+    await prisma.$executeRawUnsafe(
+      `UPDATE "${table}" SET "organizationId" = 'org_markbot_internal' WHERE "organizationId" IS NULL`
+    );
+  }
+  console.log("✅ All seeded records linked to default organization 'org_markbot_internal'");
+
   // ─────────────────────────────────────────────────────────────────────────────
 
   console.log("\n🎉 Comprehensive seeding complete!\n");

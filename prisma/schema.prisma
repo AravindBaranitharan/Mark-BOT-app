@@ -45,7 +45,11 @@ model Organization {
   status        OrganizationStatus  @default(TRIAL)
   plan          OrganizationPlan    @default(STARTER)
   seatLimit     Int                 @default(10)
-  trialEndsAt   DateTime?
+  // Access-expiry date. Required for every org regardless of status (TRIAL or
+  // ACTIVE) — there is no "unlimited access" state. See
+  // docs/security/ARCHITECTURE-SECURITY-FINDINGS.md and auth/config.ts, which
+  // enforce this on every login/session read.
+  trialEndsAt   DateTime
   suspendedAt   DateTime?
   notes         String?
   createdAt     DateTime            @default(now())

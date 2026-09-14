@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { createActivityLog } from "@/lib/utils/activity-logger";
+import { hasPermission } from "@/lib/rbac/guard";
 import {
   getCachedDesignerClients,
   cacheDesignerClients,
@@ -42,9 +43,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     // Check if current user has permission to assign clients
     // Directors and Project Managers can assign clients to any designer
-    const canAssignToAnyone = ["DIRECTOR", "PROJECT_MANAGER"].includes(
-      userRole,
-    );
+    const canAssignToAnyone = hasPermission(userRole, "ASSIGN_CLIENT_TO_DESIGNER");
 
     // If not a Director/PM, verify if current user is a designer
     // Designers can only assign clients to themselves

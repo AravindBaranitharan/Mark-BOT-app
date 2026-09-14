@@ -10,6 +10,8 @@ export interface AuthenticatedUser {
   name: string;
   role: string;
   avatar?: string | null;
+  organizationId?: string | null;
+  isSuperAdmin?: boolean;
 }
 
 /**
@@ -74,6 +76,7 @@ export async function verifyMobileToken(
         role: true,
         avatar: true,
         isActive: true,
+        organizationId: true,
       },
     });
 
@@ -88,6 +91,10 @@ export async function verifyMobileToken(
       name: user.name,
       role: user.role,
       avatar: user.avatar,
+      // Read fresh from the DB rather than trusting the (up to 30-day-old)
+      // JWT claim, so an org reassignment takes effect without a re-login.
+      organizationId: user.organizationId,
+      isSuperAdmin: user.role === "SUPER_ADMIN",
     };
   } catch (error) {
     logger.error("[Mobile Auth] Token verification failed:", error);

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidateStaffCache } from "@/lib/cache/staff";
+import { hasPermission } from "@/lib/rbac/guard";
 
 type RouteContext = {
   params: Promise<{
@@ -27,7 +28,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const userRole = session.user.role;
 
     // Only Directors can deactivate accounts
-    if (userRole !== "DIRECTOR") {
+    if (!hasPermission(userRole, "MANAGE_STAFF_ACCOUNTS")) {
       return NextResponse.json(
         {
           success: false,

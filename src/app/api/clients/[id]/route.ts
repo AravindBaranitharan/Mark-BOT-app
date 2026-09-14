@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth/config";
 import { apiError } from "@/lib/api-error";
 import { prisma } from "@/lib/db";
 import { createActivityLog } from "@/lib/utils/activity-logger";
+import { hasPermission } from "@/lib/rbac/guard";
 import { updateClientSchema } from "@/lib/validations";
 import { z } from "zod";
 import { publish } from "@/lib/pubsub";
@@ -148,7 +149,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     const userRole = session.user.role;
 
     // Only Directors can permanently delete clients
-    if (userRole !== "DIRECTOR") {
+    if (!hasPermission(userRole, "DELETE_CLIENT")) {
       return NextResponse.json(
         { success: false, error: "Only directors can delete clients" },
         { status: 403 },
@@ -250,7 +251,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     const userRole = session.user.role;
 
     // Only Directors and Project Managers can update clients
-    if (!["DIRECTOR", "PROJECT_MANAGER"].includes(userRole)) {
+    if (!hasPermission(userRole, "UPDATE_CLIENT")) {
       return NextResponse.json(
         { success: false, error: "Insufficient permissions" },
         { status: 403 },

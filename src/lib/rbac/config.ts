@@ -85,7 +85,12 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
  */
 export const ACTION_PERMISSIONS = {
   // Team Management
-  CREATE_TEAM: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+  // NOTE: this matrix previously said DIRECTOR+PROJECT_MANAGER could create a
+  // team, but teams/route.ts POST has only ever allowed DIRECTOR. Corrected
+  // to match the route's actual (live) behavior rather than silently grant
+  // PROJECT_MANAGER a new capability — revisit if PM should be able to create
+  // teams.
+  CREATE_TEAM: [UserRole.DIRECTOR],
   UPDATE_TEAM: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
   DELETE_TEAM: [UserRole.DIRECTOR],
   VIEW_TEAMS: [
@@ -95,9 +100,19 @@ export const ACTION_PERMISSIONS = {
     UserRole.TEAM_MEMBER,
   ],
   MANAGE_TEAM_MEMBERS: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+  // Assigning/unassigning a client to a team (teams/[id]/clients) — a
+  // TEAM_MANAGER is allowed here even though they can't edit the team itself.
+  ASSIGN_CLIENT_TO_TEAM: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
+  ],
+  MANAGE_TEAM_TYPES: [UserRole.DIRECTOR],
 
   // Client Management
   CREATE_CLIENT: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+  // Covers clients/[id] PUT, assign-team, close, reopen, posting-schedule —
+  // all already required exactly DIRECTOR+PROJECT_MANAGER.
   UPDATE_CLIENT: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
   DELETE_CLIENT: [UserRole.DIRECTOR],
   VIEW_CLIENTS: [
@@ -106,13 +121,27 @@ export const ACTION_PERMISSIONS = {
     UserRole.TEAM_MANAGER,
     UserRole.TEAM_MEMBER,
   ],
+  // Client portal login accounts (create/reset-password/deactivate). Some of
+  // these call sites already enforced this; client-accounts/route.ts and
+  // client-accounts/[id]/route.ts had NO check at all before this fix.
+  MANAGE_CLIENT_ACCOUNT: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+  MANAGE_CLIENT_VOICE_PROFILE: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
 
   // Staff Management
-  CREATE_STAFF: [UserRole.DIRECTOR],
-  UPDATE_STAFF: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+  // NOTE: matrix previously said only DIRECTOR could create/update staff, but
+  // staff/route.ts POST and staff/[id]/route.ts PUT have only ever allowed
+  // DIRECTOR + TEAM_MANAGER (never PROJECT_MANAGER). Corrected to match the
+  // routes' actual (live) behavior.
+  CREATE_STAFF: [UserRole.DIRECTOR, UserRole.TEAM_MANAGER],
+  UPDATE_STAFF: [UserRole.DIRECTOR, UserRole.TEAM_MANAGER],
   DELETE_STAFF: [UserRole.DIRECTOR],
   VIEW_STAFF: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+  // Deactivate/reactivate/reset-password/create-login-account — DIRECTOR only.
   MANAGE_STAFF_ACCOUNTS: [UserRole.DIRECTOR],
+  // Marking a staff member as terminated/resigned (staff/[id]/close) — a
+  // softer action than DELETE_STAFF, allowed for PROJECT_MANAGER too.
+  CLOSE_STAFF: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+  CREATE_USER: [UserRole.DIRECTOR],
 
   // Shoots Management
   CREATE_SHOOT: [
@@ -138,6 +167,51 @@ export const ACTION_PERMISSIONS = {
     UserRole.TEAM_MANAGER,
   ],
 
+  // Topics (shoot content planning) — no check existed anywhere before this
+  // fix; aligned with the CREATE/UPDATE_SHOOT role tier since topics belong
+  // to a shoot and are managed by the same roles.
+  CREATE_TOPIC: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
+  ],
+  UPDATE_TOPIC: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
+  ],
+  DELETE_TOPIC: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
+  ],
+
+  // Reels (shoot deliverables) — no check existed anywhere before this fix;
+  // same production-role tier as shoots/topics.
+  CREATE_REEL: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
+  ],
+  UPDATE_REEL: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
+  ],
+  DELETE_REEL: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
+  ],
+
+  // Assigning a client to a designer/social-media manager. DIRECTOR/PM can
+  // assign anyone; the route separately allows a designer/manager to assign
+  // themselves (self-assignment isn't a flat role grant, so it's layered on
+  // top of this permission at the call site — see designers/* and
+  // social-media/managers/* routes).
+  ASSIGN_CLIENT_TO_DESIGNER: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+  ASSIGN_CLIENT_TO_SM_MANAGER: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+
   // Deadlines Management
   CREATE_DEADLINE: [
     UserRole.DIRECTOR,
@@ -149,7 +223,14 @@ export const ACTION_PERMISSIONS = {
     UserRole.PROJECT_MANAGER,
     UserRole.TEAM_MANAGER,
   ],
-  DELETE_DEADLINE: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+  // NOTE: matrix previously said only DIRECTOR+PROJECT_MANAGER could delete a
+  // deadline, but deadlines/[id]/route.ts DELETE has only ever also allowed
+  // TEAM_MANAGER. Corrected to match the route's actual (live) behavior.
+  DELETE_DEADLINE: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
+  ],
   MARK_DEADLINE: [
     UserRole.TEAM_MANAGER,
     UserRole.DIRECTOR,
@@ -185,6 +266,64 @@ export const ACTION_PERMISSIONS = {
     UserRole.PROJECT_MANAGER,
   ],
 
+  // Tasks (Kanban pipeline) — no check existed anywhere before this fix
+  // (web or mobile). Creation/deletion aligned with the CREATE/DELETE_TODO
+  // role tier (same production-management shape as daily todos). Updating a
+  // task's own status is additionally allowed for the assignee themselves —
+  // see canEditOwnResource() below, mirroring the existing UPDATE_TODO
+  // own-resource carve-out.
+  CREATE_TASK: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
+  ],
+  UPDATE_TASK: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
+    // Assignees can update their own task — see canEditOwnResource().
+  ],
+  DELETE_TASK: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
+  ],
+
+  // Attendance admin actions (bulk import, excusing defaulters, and marking
+  // someone else's attendance/leave-approval) — DIRECTOR+PROJECT_MANAGER only.
+  // Marking your OWN attendance/hourly-check-in needs no role gate at all
+  // (any authenticated user may always do that) so it isn't wired through
+  // this guard.
+  MANAGE_ATTENDANCE: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+  APPROVE_LEAVE_REQUEST: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+
+  // Calendar events — no check existed before this fix; aligned with the
+  // ROUTE_PERMISSIONS page access for "/calendar" (DIRECTOR, PROJECT_MANAGER,
+  // TEAM_MANAGER — TEAM_MEMBER/ACCOUNTANT/CLIENT don't have the page at all).
+  CREATE_CALENDAR_EVENT: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
+  ],
+
+  // Salary (finance) — mirrors the existing invoicing role tier.
+  MANAGE_SALARY: [UserRole.DIRECTOR, UserRole.ACCOUNTANT],
+  DELETE_SALARY_ADVANCE: [UserRole.DIRECTOR],
+
+  // AI video scripts — no check existed before this fix; aligned with the
+  // ROUTE_PERMISSIONS page access for "/scripts" (DIRECTOR, PROJECT_MANAGER
+  // only). Also closes the gap in finding #6 (scripts/generate/route.ts had
+  // no role check despite being restricted to this same tier in the UI).
+  MANAGE_SCRIPTS: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+
+  // Posting records (social media scheduling) — the per-record status update
+  // additionally allows any member of the social-media-marketing team (see
+  // posting-records/[id]/status/route.ts), layered on top of this baseline.
+  UPDATE_POSTING_RECORD_STATUS: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+  // Bulk-generating a month of posting-record placeholders had no check at
+  // all before this fix; treated as an admin/setup action.
+  GENERATE_POSTING_RECORDS: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+
   // Logs
   VIEW_LOGS: [
     UserRole.DIRECTOR,
@@ -214,6 +353,20 @@ export const ACTION_PERMISSIONS = {
     UserRole.DIRECTOR,
     UserRole.PROJECT_MANAGER,
     UserRole.ACCOUNTANT,
+  ],
+
+  // Assets — creation/upload is intentionally open to any authenticated user
+  // (matches existing design: anyone can submit a deliverable for review).
+  // Editing/deleting an existing asset already required exactly this tier.
+  UPDATE_ASSET: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
+  ],
+  DELETE_ASSET: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
   ],
 } as const;
 
@@ -257,6 +410,11 @@ export function canEditOwnResource(
   if (resourceUserId === currentUserId) {
     // Team members can edit their own todos
     if (action === "UPDATE_TODO" && role === UserRole.TEAM_MEMBER) {
+      return true;
+    }
+    // Any role can update a task they're the assignee of (e.g. marking their
+    // own task done) — same shape as the UPDATE_TODO carve-out above.
+    if (action === "UPDATE_TASK") {
       return true;
     }
   }

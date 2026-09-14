@@ -6,6 +6,7 @@ import { updateMemberSchema } from "@/lib/validations";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidateStaffCache } from "@/lib/cache/staff";
+import { hasPermission } from "@/lib/rbac/guard";
 
 export async function GET(
   request: NextRequest,
@@ -61,7 +62,7 @@ export async function PUT(
     const userRole = session.user.role;
 
     // Only Directors and Team Managers can update staff
-    if (!["DIRECTOR", "TEAM_MANAGER"].includes(userRole)) {
+    if (!hasPermission(userRole, "UPDATE_STAFF")) {
       return NextResponse.json(
         { success: false, error: "Insufficient permissions" },
         { status: 403 }
@@ -180,7 +181,7 @@ export async function DELETE(
     const userRole = session.user.role;
 
     // Only Directors can delete staff
-    if (userRole !== "DIRECTOR") {
+    if (!hasPermission(userRole, "DELETE_STAFF")) {
       return NextResponse.json(
         { success: false, error: "Only directors can delete staff members" },
         { status: 403 }

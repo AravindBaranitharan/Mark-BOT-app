@@ -5,6 +5,7 @@ import { teamService, userService } from "@/lib/db/services";
 import { addMemberSchema } from "@/lib/validations";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
+import { hasPermission } from "@/lib/rbac/guard";
 
 type RouteContext = {
   params: Promise<{
@@ -61,7 +62,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const userRole = session.user.role;
 
     // Only Directors and Project Managers can add members
-    if (!["DIRECTOR", "PROJECT_MANAGER"].includes(userRole)) {
+    if (!hasPermission(userRole, "MANAGE_TEAM_MEMBERS")) {
       return NextResponse.json(
         { success: false, error: "Insufficient permissions" },
         { status: 403 },

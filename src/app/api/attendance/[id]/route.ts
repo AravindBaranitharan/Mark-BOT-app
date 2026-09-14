@@ -6,6 +6,7 @@ import { UserRole, AttendanceStatus } from "@prisma/client";
 import { startOfDay, parseISO, format } from "date-fns";
 import { invalidateAttendanceCache } from "@/lib/cache/attendance";
 import { publish } from "@/lib/pubsub";
+import { hasPermission } from "@/lib/rbac/guard";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -111,8 +112,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     // Check permissions: user can update their own, Directors/PMs can update any
     if (
       attendance.userId !== userId &&
-      userRole !== UserRole.DIRECTOR &&
-      userRole !== UserRole.PROJECT_MANAGER
+      !hasPermission(userRole, "MANAGE_ATTENDANCE")
     ) {
       return NextResponse.json(
         { success: false, error: "You can only update your own attendance" },

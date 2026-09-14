@@ -1,5 +1,8 @@
 import { Prisma } from "@prisma/client";
+import { headers } from "next/headers";
+import { jwtVerify } from "jose";
 import { auth } from "@/lib/auth/config";
+import { getAuthSecretBytes } from "@/lib/auth/jwt-secret";
 import { logger } from "@/lib/logger";
 
 /**
@@ -70,12 +73,54 @@ const WRITE_OPS_WITH_WHERE = new Set([
 ]);
 
 /**
+ * Decode the mobile app's Bearer JWT (issued by mobile/login/route.ts) to
+ * recover tenant scope when there is no NextAuth cookie session. The mobile
+ * app authenticates entirely via this header and never establishes a
+ * NextAuth session, so this is the only way its requests get org-scoped.
+ *
+ * Fails closed: any missing/invalid/pre-fix token (one issued before the
+ * organizationId claim existed) resolves to the same "no tenant" sentinel
+ * used below, rather than skipping scoping.
+ */
+async function resolveMobileScope(): Promise<
+  null | { skip: true } | { organizationId: string }
+> {
+  let authHeader: string | null;
+  try {
+    const headerList = await headers();
+    authHeader = headerList.get("authorization");
+  } catch {
+    // Called outside a request scope (background jobs, seeds) — nothing to read.
+    return null;
+  }
+
+  if (!authHeader?.startsWith("Bearer ")) return null;
+  const token = authHeader.slice(7);
+  if (!token) return null;
+
+  try {
+    const { payload } = await jwtVerify(token, getAuthSecretBytes());
+    if (payload.isSuperAdmin === true) return { skip: true };
+    const organizationId = payload.organizationId;
+    if (typeof organizationId !== "string" || !organizationId) {
+      return { organizationId: "__no_tenant__" };
+    }
+    return { organizationId };
+  } catch (err) {
+    // Invalid/expired/tampered token, or a token issued before this claim
+    // existed. Fail closed rather than fall through unscoped.
+    logger.error("[tenant-extension] mobile JWT verification failed", err);
+    return { organizationId: "__no_tenant__" };
+  }
+}
+
+/**
  * Resolve the active tenant scope for the current request.
  *
  * Returns:
- *  - `null` when there is no auth context (background jobs, seeds, the login
- *    flow itself before authentication completes). The extension falls through
- *    without scoping in this case.
+ *  - `null` when there is no auth context at all (background jobs, seeds, the
+ *    login flow itself before authentication completes). The extension falls
+ *    through without scoping in this case.
  *  - `{ skip: true }` when the caller is a SUPER_ADMIN. They legitimately see
  *    every tenant's data.
  *  - `{ organizationId }` otherwise.
@@ -88,19 +133,25 @@ async function resolveScope(): Promise<
 > {
   try {
     const session = await auth();
-    if (!session?.user) return null;
-    if (session.user.isSuperAdmin) return { skip: true };
-    if (!session.user.organizationId) {
-      // User exists in DB but has no tenant — refuse to leak any data.
-      // Return a sentinel that filters everything out.
-      return { organizationId: "__no_tenant__" };
+    if (session?.user) {
+      if (session.user.isSuperAdmin) return { skip: true };
+      if (!session.user.organizationId) {
+        // User exists in DB but has no tenant — refuse to leak any data.
+        // Return a sentinel that filters everything out.
+        return { organizationId: "__no_tenant__" };
+      }
+      return { organizationId: session.user.organizationId };
     }
-    return { organizationId: session.user.organizationId };
   } catch (err) {
-    // `auth()` can throw when called outside a request scope. Treat as no-auth.
-    logger.error("[tenant-extension] resolveScope failed", err);
-    return null;
+    // `auth()` can throw when called outside a request scope. Treat as no
+    // cookie session and fall through to the mobile JWT check below.
+    logger.error("[tenant-extension] resolveScope (cookie) failed", err);
   }
+
+  // No NextAuth cookie session — this is either the mobile app (Bearer JWT)
+  // or a background/seed context with no auth at all. resolveMobileScope()
+  // distinguishes the two.
+  return resolveMobileScope();
 }
 
 function mergeWhere<T extends object>(where: T | undefined, organizationId: string): T {

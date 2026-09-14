@@ -7,6 +7,7 @@ import { publish } from "@/lib/pubsub";
 import { format } from "date-fns";
 import { invalidatePostingCounterCache } from "@/lib/cache/posting";
 import { invalidatePostingRecordsListCache } from "@/lib/cache/posting-records-list";
+import { hasPermission } from "@/lib/rbac/guard";
 import {
   parseDateLocal,
   parseDateTimeLocal,
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     // Check if user has permission to perform posting actions
     // Only social media managers (members of social-media-marketing team) or Directors/PMs can perform actions
     const userRole = session.user.role;
-    const isDirectorOrPM = ["DIRECTOR", "PROJECT_MANAGER"].includes(userRole);
+    const isDirectorOrPM = hasPermission(userRole, "UPDATE_POSTING_RECORD_STATUS");
 
     if (!isDirectorOrPM) {
       // Check if user is a member of social-media-marketing team

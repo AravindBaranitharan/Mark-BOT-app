@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { createActivityLog } from "@/lib/utils/activity-logger";
+import { hasPermission } from "@/lib/rbac/guard";
 import { publish } from "@/lib/pubsub";
 import { invalidateClientCache } from "@/lib/cache/clients";
 import { invalidateDashboardStats } from "@/lib/cache/dashboard-stats";
@@ -24,7 +25,7 @@ export async function POST(
     const userRole = session.user.role;
 
     // Only Directors and Project Managers can close clients
-    if (!["DIRECTOR", "PROJECT_MANAGER"].includes(userRole)) {
+    if (!hasPermission(userRole, "UPDATE_CLIENT")) {
       return NextResponse.json(
         { success: false, error: "Insufficient permissions" },
         { status: 403 },

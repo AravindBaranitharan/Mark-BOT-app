@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { UserRole } from "@prisma/client";
 import { startOfDay, parseISO } from "date-fns";
+import { hasPermission } from "@/lib/rbac/guard";
 
 /**
  * POST /api/attendance/defaulters/excuse
@@ -22,10 +23,7 @@ export async function POST(request: NextRequest) {
     }
 
     const userRole = session.user.role as UserRole;
-    if (
-      userRole !== UserRole.DIRECTOR &&
-      userRole !== UserRole.PROJECT_MANAGER
-    ) {
+    if (!hasPermission(userRole, "MANAGE_ATTENDANCE")) {
       return NextResponse.json(
         { success: false, error: "Forbidden" },
         { status: 403 },
@@ -91,10 +89,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     const userRole = session.user.role as UserRole;
-    if (
-      userRole !== UserRole.DIRECTOR &&
-      userRole !== UserRole.PROJECT_MANAGER
-    ) {
+    if (!hasPermission(userRole, "MANAGE_ATTENDANCE")) {
       return NextResponse.json(
         { success: false, error: "Forbidden" },
         { status: 403 },

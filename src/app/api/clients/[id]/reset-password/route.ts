@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
+import { hasPermission } from "@/lib/rbac/guard";
 import bcrypt from "bcryptjs";
 
 function generateTempPassword(): string {
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const userRole = session.user.role;
 
     // Only Directors and Project Managers can reset client passwords
-    if (!["DIRECTOR", "PROJECT_MANAGER"].includes(userRole)) {
+    if (!hasPermission(userRole, "MANAGE_CLIENT_ACCOUNT")) {
       return NextResponse.json(
         {
           success: false,

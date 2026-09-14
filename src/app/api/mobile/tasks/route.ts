@@ -15,6 +15,7 @@ import {
   createSuccessResponse,
 } from "@/lib/utils/request-tracking";
 import { TaskStatus } from "@prisma/client";
+import { hasPermission } from "@/lib/rbac/guard";
 
 // Mobile-specific tasks endpoint
 // Uses JWT token authentication from mobile app
@@ -141,6 +142,20 @@ export async function POST(request: NextRequest) {
     }
 
     logRequest(request, metadata, user.id);
+
+    // RBAC: no check existed here before this fix — any authenticated mobile
+    // user could create a task.
+    if (!hasPermission(user.role, "CREATE_TASK")) {
+      return NextResponse.json(
+        createErrorResponse(
+          "Insufficient permissions",
+          403,
+          "FORBIDDEN",
+          requestId,
+        ),
+        { status: 403 },
+      );
+    }
 
     const body = await request.json();
     const validatedData = createTaskSchema.parse(body);

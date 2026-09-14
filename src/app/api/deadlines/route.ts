@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { UserRole } from "@prisma/client";
+import { hasPermission } from "@/lib/rbac/guard";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import {
@@ -165,12 +166,7 @@ export async function POST(request: NextRequest) {
     const userRole = session.user.role as UserRole;
 
     // TEAM_MANAGER, DIRECTOR, PROJECT_MANAGER can create; or any member of the deadline's team; or SMM team members (can create designer deadlines for other teams)
-    const allowedRoles: UserRole[] = [
-      UserRole.TEAM_MANAGER,
-      UserRole.DIRECTOR,
-      UserRole.PROJECT_MANAGER,
-    ];
-    const isAllowedRole = allowedRoles.includes(userRole);
+    const isAllowedRole = hasPermission(userRole, "CREATE_DEADLINE");
     let isTeamMember = false;
     let isSmmMember = false;
     if (!isAllowedRole && teamId) {

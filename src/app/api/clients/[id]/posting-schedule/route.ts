@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { addDays, startOfMonth, endOfMonth, format } from "date-fns";
+import { requirePermission } from "@/lib/rbac/guard";
 import { invalidatePostingCounterCache } from "@/lib/cache/posting";
 import { invalidatePostingRecordsListCache } from "@/lib/cache/posting-records-list";
 import { parseDateLocal, startOfDayLocal } from "@/lib/utils";
@@ -68,6 +69,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
         { status: 401 },
       );
     }
+
+    const userRole = session.user.role;
+    const permError = requirePermission(userRole, "UPDATE_CLIENT");
+    if (permError) return permError;
 
     const body = await request.json();
     const { initialPostingDate, frequency, postingTime, billingDate } = body;

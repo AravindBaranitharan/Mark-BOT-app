@@ -11,6 +11,7 @@ import {
   cacheTeam,
 } from "@/lib/cache/teams";
 import { publish } from "@/lib/pubsub";
+import { hasPermission } from "@/lib/rbac/guard";
 
 type RouteContext = {
   params: Promise<{
@@ -115,7 +116,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
     // Only Directors and Project Managers can update teams
     // TEAM_MANAGER can only view teams, not edit them
-    if (!["DIRECTOR", "PROJECT_MANAGER"].includes(userRole)) {
+    if (!hasPermission(userRole, "UPDATE_TEAM")) {
       return NextResponse.json(
         { success: false, error: "Insufficient permissions" },
         { status: 403 },
@@ -191,7 +192,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     const userRole = session.user.role;
 
     // Only Directors can delete teams
-    if (userRole !== "DIRECTOR") {
+    if (!hasPermission(userRole, "DELETE_TEAM")) {
       return NextResponse.json(
         { success: false, error: "Only directors can delete teams" },
         { status: 403 },

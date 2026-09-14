@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { UserRole } from "@prisma/client";
+import { hasPermission } from "@/lib/rbac/guard";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidateDeadlineCache } from "@/lib/cache/deadlines";
@@ -51,12 +52,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     // If it's status-only and user is the assignee, allow (designing team members mark their own deadlines)
     // Otherwise, TEAM_MANAGER, DIRECTOR, PROJECT_MANAGER, or SMM team members can update deadlines
     if (!isAssignmentOnly && !(isStatusOnlyUpdate && isAssignee)) {
-      const allowedRoles: UserRole[] = [
-        UserRole.TEAM_MANAGER,
-        UserRole.DIRECTOR,
-        UserRole.PROJECT_MANAGER,
-      ];
-      const isAllowedRole = allowedRoles.includes(userRole);
+      const isAllowedRole = hasPermission(userRole, "UPDATE_DEADLINE");
       let isSmmMember = false;
       if (!isAllowedRole && SOCIAL_MEDIA_TEAM_ID) {
         const smmMembership = await prisma.teamMembership.findFirst({
@@ -444,12 +440,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     const userRole = session.user.role as UserRole;
 
     // TEAM_MANAGER, DIRECTOR, PROJECT_MANAGER, or SMM team members can delete deadlines
-    const allowedRoles: UserRole[] = [
-      UserRole.TEAM_MANAGER,
-      UserRole.DIRECTOR,
-      UserRole.PROJECT_MANAGER,
-    ];
-    const isAllowedRole = allowedRoles.includes(userRole);
+    const isAllowedRole = hasPermission(userRole, "DELETE_DEADLINE");
     let isSmmMember = false;
     if (!isAllowedRole && SOCIAL_MEDIA_TEAM_ID) {
       const smmMembership = await prisma.teamMembership.findFirst({

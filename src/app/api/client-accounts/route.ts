@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import bcrypt from "bcryptjs";
 import { createActivityLog } from "@/lib/utils/activity-logger";
+import { requirePermission } from "@/lib/rbac/guard";
 import {
   getCachedClientAccounts,
   setCachedClientAccounts,
@@ -62,6 +63,9 @@ export async function POST(request: NextRequest) {
         { status: 401 }
       );
     }
+
+    const permError = requirePermission(session.user.role, "MANAGE_CLIENT_ACCOUNT");
+    if (permError) return permError;
 
     const body = await request.json();
     const { clientId, email, password } = body;

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireTenantUser } from "@/lib/auth/tenant";
+import { requirePermission } from "@/lib/rbac/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,9 @@ export async function POST(
 ) {
   const ctx = await requireTenantUser();
   if (ctx instanceof NextResponse) return ctx;
+
+  const permError = requirePermission(ctx.role, "MANAGE_CLIENT_VOICE_PROFILE");
+  if (permError) return permError;
 
   const { id: clientId } = await params;
 

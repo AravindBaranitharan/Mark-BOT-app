@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { createActivityLog } from "@/lib/utils/activity-logger";
+import { hasPermission } from "@/lib/rbac/guard";
 
 type RouteContext = {
   params: Promise<{
@@ -24,7 +25,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     }
 
     const userRole = session.user.role;
-    if (!["DIRECTOR", "PROJECT_MANAGER", "TEAM_MANAGER"].includes(userRole)) {
+    if (!hasPermission(userRole, "ASSIGN_CLIENT_TO_TEAM")) {
       return NextResponse.json(
         { success: false, error: "Insufficient permissions" },
         { status: 403 }

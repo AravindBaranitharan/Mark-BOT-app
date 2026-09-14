@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { InvoiceStatus } from "@prisma/client";
 import { sendInvoiceSentEmail } from "@/lib/email/service";
 import { generateInvoicePDF } from "@/lib/pdf/invoice";
+import { hasPermission } from "@/lib/rbac/guard";
 
 export async function GET(
   _req: NextRequest,
@@ -38,7 +39,7 @@ export async function PATCH(
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const role = (session.user as any).role;
-    if (!["DIRECTOR", "ACCOUNTANT"].includes(role)) {
+    if (!hasPermission(role, "UPDATE_INVOICE")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -114,7 +115,7 @@ export async function DELETE(
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const role = (session.user as any).role;
-    if (role !== "DIRECTOR") {
+    if (!hasPermission(role, "DELETE_INVOICE")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

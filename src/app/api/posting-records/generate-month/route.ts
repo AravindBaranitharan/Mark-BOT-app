@@ -6,6 +6,7 @@ import { publish } from "@/lib/pubsub";
 import { addDays, startOfMonth, endOfMonth, parse, format } from "date-fns";
 import { invalidatePostingCounterCache } from "@/lib/cache/posting";
 import { invalidatePostingRecordsListCache } from "@/lib/cache/posting-records-list";
+import { requirePermission } from "@/lib/rbac/guard";
 
 // Helper function to calculate posting dates for a month
 function calculatePostingDates(
@@ -59,6 +60,9 @@ export async function POST(request: NextRequest) {
         { status: 401 },
       );
     }
+
+    const permError = requirePermission(session.user.role, "GENERATE_POSTING_RECORDS");
+    if (permError) return permError;
 
     const body = await request.json();
     const { clientId, month } = body; // month format: YYYY-MM

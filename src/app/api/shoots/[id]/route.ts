@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
+import { hasPermission } from "@/lib/rbac/guard";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import {
@@ -95,7 +96,7 @@ export async function PATCH(
     const userRole = session.user.role;
 
     // Only Directors, Project Managers, and Team Managers can update shoots
-    if (!["DIRECTOR", "PROJECT_MANAGER", "TEAM_MANAGER"].includes(userRole)) {
+    if (!hasPermission(userRole, "UPDATE_SHOOT")) {
       return NextResponse.json(
         { success: false, error: "Insufficient permissions" },
         { status: 403 }
@@ -275,7 +276,7 @@ export async function DELETE(
     const userRole = session.user.role;
 
     // Only Directors and Project Managers can delete shoots
-    if (!["DIRECTOR", "PROJECT_MANAGER"].includes(userRole)) {
+    if (!hasPermission(userRole, "DELETE_SHOOT")) {
       return NextResponse.json(
         { success: false, error: "Only directors and PMs can delete shoots" },
         { status: 403 }

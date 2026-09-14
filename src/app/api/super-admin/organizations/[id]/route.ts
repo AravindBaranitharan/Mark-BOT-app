@@ -10,7 +10,10 @@ const PatchSchema = z
     status: z.enum(["TRIAL", "ACTIVE", "SUSPENDED", "CANCELLED"]).optional(),
     plan: z.enum(["STARTER", "PROFESSIONAL", "ENTERPRISE"]).optional(),
     seatLimit: z.number().int().min(1).max(1000).optional(),
-    trialEndsAt: z.string().datetime().nullable().optional(),
+    // Every org must always have an access-expiry date — no "unlimited"
+    // state (see prisma/schema.prisma). Omit the field to leave it
+    // unchanged; explicit null is rejected rather than silently clearing it.
+    trialEndsAt: z.string().datetime().optional(),
     notes: z.string().max(500).nullable().optional(),
   })
   .refine((d) => Object.keys(d).length > 0, { message: "No fields provided" });
@@ -90,7 +93,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       status?: OrganizationStatus;
       plan?: OrganizationPlan;
       seatLimit?: number;
-      trialEndsAt?: Date | null;
+      trialEndsAt?: Date;
       suspendedAt?: Date | null;
       notes?: string | null;
     },

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidateStaffCache } from "@/lib/cache/staff";
+import { hasPermission } from "@/lib/rbac/guard";
 
 export async function PATCH(
   request: NextRequest,
@@ -23,7 +24,7 @@ export async function PATCH(
     const userRole = session.user.role;
 
     // Only Directors and Project Managers can close staff
-    if (userRole !== "DIRECTOR" && userRole !== "PROJECT_MANAGER") {
+    if (!hasPermission(userRole, "CLOSE_STAFF")) {
       return NextResponse.json(
         { success: false, error: "Only directors and project managers can close staff members" },
         { status: 403 }

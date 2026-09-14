@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { UserRole } from "@prisma/client";
+import { hasPermission } from "@/lib/rbac/guard";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { sendShootScheduledEmail } from "@/lib/email/service";
@@ -190,7 +191,7 @@ export async function POST(request: NextRequest) {
     const userRole = session.user.role;
 
     // Only Directors and Project Managers can create shoots
-    if (!["DIRECTOR", "PROJECT_MANAGER", "TEAM_MANAGER"].includes(userRole)) {
+    if (!hasPermission(userRole, "CREATE_SHOOT")) {
       return NextResponse.json(
         { success: false, error: "Insufficient permissions" },
         { status: 403 },

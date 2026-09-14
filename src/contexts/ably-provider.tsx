@@ -1,14 +1,11 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useState } from "react";
+import { useSession } from "next-auth/react";
 import type { Message, Realtime } from "ably";
 
 /** Event name used for all server-published messages (must match src/lib/realtime.ts) */
 const ABLY_UPDATE_EVENT = "update";
-
-const ABLY_CLIENT_KEY =
-  process.env.NEXT_PUBLIC_ABLY_CLIENT_KEY ||
-  process.env.NEXT_PUBLIC_ABLY_API_KEY;
 
 type AblyClient = Realtime | null;
 
@@ -17,23 +14,31 @@ const AblyContext = createContext<AblyClient>(null);
 let clientInstance: AblyClient = null;
 
 async function getAblyClient(): Promise<AblyClient> {
-  if (!ABLY_CLIENT_KEY) return null;
   if (!clientInstance) {
     const Ably = (await import("ably")).default;
     clientInstance = new Ably.Realtime({
-      key: ABLY_CLIENT_KEY,
-      // Do not pass clientId unless it's string | null - Ably rejects undefined
+      // Token auth: the browser never sees the raw ABLY_API_KEY. The client
+      // fetches (and auto-renews) a short-lived, per-user, channel-scoped
+      // token from our own server instead — see /api/ably/token/route.ts.
+      authUrl: "/api/ably/token",
+      authMethod: "GET",
+    });
+    clientInstance.connection.on("failed", (stateChange) => {
+      console.error("[Ably] Connection failed:", stateChange.reason);
     });
   }
   return clientInstance;
 }
 
 export function AblyProvider({ children }: { children: React.ReactNode }) {
+  const { status } = useSession();
   const [client, setClient] = useState<AblyClient>(clientInstance);
 
   React.useEffect(() => {
     let isMounted = true;
-    if (!ABLY_CLIENT_KEY || client) return () => {};
+    // /api/ably/token requires a session, and there's nothing to subscribe
+    // to before sign-in, so don't even attempt a connection until then.
+    if (status !== "authenticated" || client) return () => {};
 
     getAblyClient()
       .then((loadedClient) => {
@@ -46,7 +51,7 @@ export function AblyProvider({ children }: { children: React.ReactNode }) {
     return () => {
       isMounted = false;
     };
-  }, [client]);
+  }, [status, client]);
 
   return (
     <AblyContext.Provider value={client}>

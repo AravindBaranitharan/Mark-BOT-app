@@ -36,7 +36,7 @@ type OrgRow = {
   status: Status;
   plan: Plan;
   seatLimit: number;
-  trialEndsAt: string | null;
+  trialEndsAt: string;
   suspendedAt: string | null;
   createdAt: string;
   _count: { users: number; clients: number; shoots: number };

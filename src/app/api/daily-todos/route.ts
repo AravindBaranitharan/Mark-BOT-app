@@ -7,6 +7,7 @@ import { UserRole } from "@prisma/client";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { format } from "date-fns";
 import { publish } from "@/lib/pubsub";
+import { hasPermission } from "@/lib/rbac/guard";
 
 // GET /api/daily-todos - Fetch daily todos for a team
 export async function GET(request: NextRequest) {
@@ -122,12 +123,7 @@ export async function POST(request: NextRequest) {
     const userRole = session.user.role as UserRole;
 
     // Only TEAM_MANAGER, DIRECTOR, and PROJECT_MANAGER can create todos
-    const allowedRoles: UserRole[] = [
-      UserRole.TEAM_MANAGER,
-      UserRole.DIRECTOR,
-      UserRole.PROJECT_MANAGER,
-    ];
-    if (!allowedRoles.includes(userRole)) {
+    if (!hasPermission(userRole, "CREATE_TODO")) {
       return NextResponse.json(
         { success: false, error: "You do not have permission to create todos" },
         { status: 403 },

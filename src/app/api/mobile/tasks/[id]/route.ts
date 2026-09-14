@@ -3,7 +3,9 @@ import { logger } from "@/lib/logger";
 import { getAuthenticatedUser } from "@/lib/auth/mobile-auth";
 import { prisma } from "@/lib/db";
 import { taskService } from "@/lib/db/services";
-import { TaskStatus } from "@prisma/client";
+import { TaskStatus, UserRole } from "@prisma/client";
+import { hasPermission } from "@/lib/rbac/guard";
+import { canEditOwnResource } from "@/lib/rbac/config";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidatePipelineCache } from "@/lib/cache/pipeline";
@@ -91,6 +93,28 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json(
         createErrorResponse("Task not found", 404, "NOT_FOUND", requestId),
         { status: 404 },
+      );
+    }
+
+    // RBAC: the assignee may always update their own task (e.g. marking it
+    // done); everyone else needs UPDATE_TASK. No check existed here before
+    // this fix — any authenticated mobile user could edit any task.
+    if (
+      !canEditOwnResource(
+        user.role as UserRole,
+        "UPDATE_TASK",
+        existingTask.assigneeId ?? "",
+        user.id,
+      )
+    ) {
+      return NextResponse.json(
+        createErrorResponse(
+          "Insufficient permissions",
+          403,
+          "FORBIDDEN",
+          requestId,
+        ),
+        { status: 403 },
       );
     }
 
@@ -328,6 +352,20 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       return NextResponse.json(
         createErrorResponse("Task not found", 404, "NOT_FOUND", requestId),
         { status: 404 },
+      );
+    }
+
+    // RBAC: no check existed here before this fix — any authenticated mobile
+    // user could delete any task.
+    if (!hasPermission(user.role, "DELETE_TASK")) {
+      return NextResponse.json(
+        createErrorResponse(
+          "Insufficient permissions",
+          403,
+          "FORBIDDEN",
+          requestId,
+        ),
+        { status: 403 },
       );
     }
 
