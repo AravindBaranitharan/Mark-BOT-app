@@ -35,7 +35,6 @@ import {
 import { Plus, Loader2 } from "lucide-react";
 import { createTeamSchema } from "@/lib/validations";
 import { toast } from "sonner";
-import { Switch } from "@/components/ui/switch";
 import { TEAM_TYPES_LIST } from "@/lib/constants/team-types";
 import { getTeamTypeIconComponent } from "@/lib/icons/team-type-icon";
 
@@ -226,27 +225,6 @@ export function CreateTeamDialog({
                     </SelectContent>
                   </Select>
                   <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="showInSidebar"
-              render={({ field }) => (
-                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-sm">
-                  <div className="space-y-0.5">
-                    <FormLabel>Show in sidebar</FormLabel>
-                    <FormDescription>
-                      Enable this to pin the team in the sidebar navigation.
-                    </FormDescription>
-                  </div>
-                  <FormControl>
-                    <Switch
-                      checked={field.value}
-                      onCheckedChange={field.onChange}
-                    />
-                  </FormControl>
                 </FormItem>
               )}
             />

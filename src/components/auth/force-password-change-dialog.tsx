@@ -144,6 +144,15 @@ export function ForcePasswordChangeDialog({
                 type={showConfirmPassword ? "text" : "password"}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
+                onPaste={(e) => {
+                  e.preventDefault();
+                  toast.error("Pasting is not allowed in the confirm password field. Please re-type your password.");
+                }}
+                onCopy={(e) => {
+                  e.preventDefault();
+                  toast.error("Copying from the confirm password field is not allowed");
+                }}
+                onCut={(e) => e.preventDefault()}
                 placeholder="Confirm your new password"
                 required
                 minLength={8}

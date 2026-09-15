@@ -217,6 +217,13 @@ export default function SettingsPage() {
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
+                  onCopy={(e) => {
+                    e.preventDefault();
+                    toast.error("Copying from the password field is not allowed");
+                  }}
+                  onCut={(e) => e.preventDefault()}
+                  onDrop={(e) => e.preventDefault()}
+                  autoComplete="new-password"
                   className="rounded-xl border-[rgba(14,15,12,0.15)] h-10"
                 />
               </div>
@@ -227,6 +234,17 @@ export default function SettingsPage() {
                   type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
+                  onPaste={(e) => {
+                    e.preventDefault();
+                    toast.error("Pasting is not allowed in the confirm password field. Please re-type your password.");
+                  }}
+                  onCopy={(e) => {
+                    e.preventDefault();
+                    toast.error("Copying from the confirm password field is not allowed");
+                  }}
+                  onCut={(e) => e.preventDefault()}
+                  onDrop={(e) => e.preventDefault()}
+                  autoComplete="new-password"
                   className="rounded-xl border-[rgba(14,15,12,0.15)] h-10"
                 />
               </div>

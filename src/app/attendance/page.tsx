@@ -101,7 +101,7 @@ import {
 } from "date-fns";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { formatDateLocal, isSameDayLocal } from "@/lib/utils";
+import { formatDateLocal, isSameDayLocal, parseDateLocal } from "@/lib/utils";
 
 import { MarkAttendanceDialog } from "@/components/attendance/mark-attendance-dialog";
 import { UserAttendanceDrawer } from "@/components/attendance/user-attendance-drawer";
@@ -219,6 +219,7 @@ export default function AttendancePage() {
             endDate: end.toISOString(),
           });
           if (isAdmin) {
+            params.append("allUsers", "true");
             const response = await fetch(
               `/api/attendance?${params.toString()}`,
             );
@@ -272,7 +273,7 @@ export default function AttendancePage() {
 
       if (status === "authenticated") {
         fetchTodayAttendance();
-        // Also refresh month attendance if admin
+        // Also refresh month and selected date attendance if admin
         if (isAdmin) {
           const monthStart = startOfMonth(selectedMonth);
           const monthEnd = endOfMonth(selectedMonth);
@@ -280,6 +281,11 @@ export default function AttendancePage() {
             startDate: monthStart.toISOString(),
             endDate: monthEnd.toISOString(),
           });
+          if (selectedUserId && selectedUserId !== "all") {
+            params.append("userId", selectedUserId);
+          } else {
+            params.append("allUsers", "true");
+          }
           fetch(`/api/attendance?${params.toString()}`)
             .then(async (res) =>
               safeParseJson<{ success?: boolean; data?: unknown }>(res),
@@ -292,6 +298,27 @@ export default function AttendancePage() {
             .catch((error) => {
               logger.error("Failed to refresh month attendance:", error);
             });
+
+          if (selectedDate) {
+            const dateStr = formatDateLocal(selectedDate);
+            const dateParams = new URLSearchParams({
+              startDate: dateStr,
+              endDate: dateStr,
+              allUsers: "true",
+            });
+            fetch(`/api/attendance?${dateParams.toString()}`)
+              .then(async (res) =>
+                safeParseJson<{ success?: boolean; data?: unknown[] }>(res),
+              )
+              .then((json) => {
+                if (json?.success && Array.isArray(json.data)) {
+                  setSelectedDateAttendances(json.data);
+                }
+              })
+              .catch((error) => {
+                logger.error("Failed to refresh date attendance:", error);
+              });
+          }
         }
       }
     }
@@ -305,6 +332,8 @@ export default function AttendancePage() {
     isAdmin,
     userId,
     selectedMonth,
+    selectedDate,
+    selectedUserId,
   ]);
   const isTeamManager = userRole === UserRole.TEAM_MANAGER;
   const isTeamMember = userRole === UserRole.TEAM_MEMBER;
@@ -391,7 +420,47 @@ export default function AttendancePage() {
   // Real-time today's attendance via Ably (admin only; no SSE)
   const todayDateStr = format(currentDay, "yyyy-MM-dd");
   const handleAttendanceRealtime = useCallback(
-    (data: { attendance?: any }) => {
+    (data: { attendance?: any; bulk?: boolean; date?: string }) => {
+      if (data.bulk) {
+        // Bulk attendance event: refresh selected date & month
+        if (selectedDate && (!data.date || formatDateLocal(selectedDate) === data.date)) {
+          const dateStr = formatDateLocal(selectedDate);
+          fetch(`/api/attendance?startDate=${dateStr}&endDate=${dateStr}&allUsers=true`)
+            .then(async (r) => safeParseJson<{ success?: boolean; data?: unknown[] }>(r))
+            .then((j) => {
+              if (j?.success && Array.isArray(j.data)) setSelectedDateAttendances(j.data);
+            })
+            .catch(() => {});
+        }
+        // Refresh today's if bulk date is today
+        if (!data.date || data.date === todayDateStr) {
+          const today = new Date();
+          const start = startOfDay(today);
+          const end = endOfDay(today);
+          fetch(`/api/attendance?startDate=${start.toISOString()}&endDate=${end.toISOString()}&allUsers=true`)
+            .then(async (r) => safeParseJson<{ success?: boolean; data?: unknown[] }>(r))
+            .then((j) => {
+              if (j?.success && Array.isArray(j.data)) {
+                const filtered = j.data.filter((a: any) => {
+                  const d = format(new Date(a.date), "yyyy-MM-dd");
+                  return d === todayDateStr;
+                });
+                setTodayAttendances(filtered);
+              }
+            })
+            .catch(() => {});
+        }
+        // Refresh month
+        const monthStart = startOfMonth(selectedMonth);
+        const monthEnd = endOfMonth(selectedMonth);
+        fetch(`/api/attendance?startDate=${monthStart.toISOString()}&endDate=${monthEnd.toISOString()}&allUsers=true`)
+          .then(async (r) => safeParseJson<{ success?: boolean; data?: unknown[] }>(r))
+          .then((j) => {
+            if (j?.success && Array.isArray(j.data)) setMonthAttendances(j.data);
+          })
+          .catch(() => {});
+        return;
+      }
       const attendance = data.attendance;
       if (!attendance?.id) return;
       const attDateStr = format(new Date(attendance.date), "yyyy-MM-dd");
@@ -404,7 +473,7 @@ export default function AttendancePage() {
         return [...prev, attendance];
       });
     },
-    [todayDateStr],
+    [todayDateStr, selectedDate, selectedMonth],
   );
 
   useAblyChannels(
@@ -422,6 +491,7 @@ export default function AttendancePage() {
     const params = new URLSearchParams({
       startDate: start.toISOString(),
       endDate: end.toISOString(),
+      allUsers: "true",
     });
     let cancelled = false;
     setLoading(true);
@@ -542,6 +612,11 @@ export default function AttendancePage() {
           startDate: monthStart.toISOString(),
           endDate: monthEnd.toISOString(),
         });
+        if (selectedUserId && selectedUserId !== "all") {
+          params.append("userId", selectedUserId);
+        } else {
+          params.append("allUsers", "true");
+        }
 
         const result = await fetchJson<{ success?: boolean; data?: unknown[] }>(
           `/api/attendance?${params.toString()}`,
@@ -557,7 +632,7 @@ export default function AttendancePage() {
     if (status === "authenticated" && isAdmin) {
       fetchMonthAttendance();
     }
-  }, [selectedMonth, isAdmin, status]);
+  }, [selectedMonth, selectedUserId, isAdmin, status]);
 
   // Fetch month-wise leave requests
   useEffect(() => {
@@ -1200,19 +1275,90 @@ export default function AttendancePage() {
       });
       const json = await res.json();
       if (res.ok && json.success) {
-        toast.success(`Marked ${json.updated} of ${json.total} staff as ${bulkMarkStatus.replace("_", " ")}`);
+        toast.success(
+          `Marked ${json.updated} of ${json.total} staff as ${bulkMarkStatus.replace("_", " ")}`,
+        );
         setBulkMarkOpen(false);
-        // Refresh today's and records data
+
+        // Parse marked date
+        const markedDate = parseDateLocal(bulkMarkDate);
+
+        // Update selectedDate to the marked date so the view reflects the change
+        setSelectedDate(markedDate);
+
+        // 1. Refresh selected date attendance (all users for the bulk-marked date)
+        const dateParams = new URLSearchParams({
+          startDate: bulkMarkDate,
+          endDate: bulkMarkDate,
+          allUsers: "true",
+        });
+        const dateRes = await fetch(`/api/attendance?${dateParams.toString()}`);
+        const dateJson = await safeParseJson<{ success?: boolean; data?: unknown[] }>(dateRes);
+        if (dateJson?.success && Array.isArray(dateJson.data)) {
+          setSelectedDateAttendances(dateJson.data);
+        }
+
+        // 2. Refresh month attendance (for calendar view dots & monthly stats)
+        const monthStart = startOfMonth(selectedMonth);
+        const monthEnd = endOfMonth(selectedMonth);
+        const monthParams = new URLSearchParams({
+          startDate: monthStart.toISOString(),
+          endDate: monthEnd.toISOString(),
+        });
+        if (selectedUserId && selectedUserId !== "all") {
+          monthParams.append("userId", selectedUserId);
+        } else {
+          monthParams.append("allUsers", "true");
+        }
+        const monthRes = await fetch(`/api/attendance?${monthParams.toString()}`);
+        const monthJson = await safeParseJson<{ success?: boolean; data?: unknown[] }>(monthRes);
+        if (monthJson?.success && Array.isArray(monthJson.data)) {
+          setMonthAttendances(monthJson.data);
+        }
+
+        // 3. Refresh today's attendance (for today's stat calculations)
         const today = new Date();
-        const params = new URLSearchParams({
+        const todayStr = format(today, "yyyy-MM-dd");
+        const todayParams = new URLSearchParams({
           startDate: startOfDay(today).toISOString(),
           endDate: endOfDay(today).toISOString(),
+          allUsers: "true",
         });
-        fetch(`/api/attendance?${params.toString()}`)
-          .then((r) => r.json())
-          .then((j) => {
-            if (j.success) setTodayAttendances(j.data || []);
+        const todayRes = await fetch(`/api/attendance?${todayParams.toString()}`);
+        const todayJson = await safeParseJson<{ success?: boolean; data?: unknown[] }>(todayRes);
+        if (todayJson?.success && Array.isArray(todayJson.data)) {
+          const filtered = todayJson.data.filter((a: any) => {
+            const d = new Date(a.date);
+            const attendanceDate = isValid(d) ? format(d, "yyyy-MM-dd") : "";
+            return attendanceDate === todayStr;
           });
+          setTodayAttendances(filtered);
+        }
+
+        // 4. Refresh records list for the active date range if configured
+        if (dateRange.from && dateRange.to) {
+          const rangeParams = new URLSearchParams({
+            startDate: dateRange.from.toISOString(),
+            endDate: dateRange.to.toISOString(),
+          });
+          if (isAdmin && selectedUserId && selectedUserId !== "all") {
+            rangeParams.append("userId", selectedUserId);
+          } else if (isAdmin) {
+            rangeParams.append("allUsers", "true");
+          }
+          const rangeRes = await fetch(`/api/attendance?${rangeParams.toString()}`);
+          const rangeJson = await safeParseJson<{ success?: boolean; data?: unknown[] }>(rangeRes);
+          if (rangeJson?.success && Array.isArray(rangeJson.data)) {
+            let filtered = rangeJson.data;
+            if (statusFilter !== "all") {
+              filtered = filtered.filter((a: any) => a.status === statusFilter);
+            }
+            setAttendances(filtered);
+          }
+        }
+
+        // 5. Refresh defaulters list
+        fetchDefaulters();
       } else {
         toast.error(json.error || "Bulk mark failed");
       }
@@ -1702,7 +1848,18 @@ export default function AttendancePage() {
                   <Download className="h-4 w-4" />
                   Export CSV
                 </Button>
-                <Button size="sm" onClick={() => setBulkMarkOpen(true)} className="gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    if (selectedDate) {
+                      setBulkMarkDate(formatDateLocal(selectedDate));
+                    } else {
+                      setBulkMarkDate(formatDateLocal(new Date()));
+                    }
+                    setBulkMarkOpen(true);
+                  }}
+                  className="gap-2"
+                >
                   <UserCheck className="h-4 w-4" />
                   Bulk Mark
                 </Button>

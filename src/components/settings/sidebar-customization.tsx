@@ -73,6 +73,13 @@ const SIDEBAR_ITEMS = {
     section: "Production",
     optional: false,
   },
+  peoples: {
+    name: "Peoples",
+    href: "/staff",
+    icon: Users,
+    section: "Management",
+    optional: false,
+  },
   clients: {
     name: "Clients",
     href: "/clients",
@@ -115,19 +122,11 @@ const SIDEBAR_ITEMS = {
     section: "Management",
     optional: false,
   },
-  teams: {
-    name: "Teams",
-    href: "/teams",
-    icon: Users,
-    section: "Teams",
-    optional: false,
-  },
 };
 
 const DEFAULT_ORDER = {
   Production: ["dashboard", "assets", "scripts", "calendar"],
-  Management: ["clients", "staff", "attendance", "billing", "reports", "logs"],
-  Teams: ["teams"],
+  Management: ["peoples", "attendance", "billing", "reports", "logs"],
 };
 
 interface SidebarCustomizationProps {
@@ -220,9 +219,31 @@ export function SidebarCustomization({ userId }: SidebarCustomizationProps) {
         const data = await response.json();
 
         if (data.success && data.data) {
-          setItemOrder(data.data.itemOrder || DEFAULT_ORDER);
+          const rawMgmt = data.data.itemOrder?.Management || DEFAULT_ORDER.Management;
+          const normalizedMgmt: string[] = [];
+          let addedPeoples = false;
+          for (const id of rawMgmt) {
+            if (id === "clients" || id === "staff" || id === "peoples") {
+              if (!addedPeoples) {
+                normalizedMgmt.push("peoples");
+                addedPeoples = true;
+              }
+            } else {
+              normalizedMgmt.push(id);
+            }
+          }
+          if (!addedPeoples) {
+            normalizedMgmt.unshift("peoples");
+          }
+
+          const normalizedOrder = {
+            ...(data.data.itemOrder || DEFAULT_ORDER),
+            Management: normalizedMgmt,
+          };
+
+          setItemOrder(normalizedOrder);
           setHiddenItems(data.data.hiddenItems || []);
-          setOriginalOrder(data.data.itemOrder || DEFAULT_ORDER);
+          setOriginalOrder(normalizedOrder);
           setOriginalHidden(data.data.hiddenItems || []);
         }
       } catch (error) {
@@ -367,7 +388,7 @@ export function SidebarCustomization({ userId }: SidebarCustomizationProps) {
     return <div>Loading...</div>;
   }
 
-  const sections = ["Production", "Management", "Teams"] as const;
+  const sections = ["Production", "Management"] as const;
 
   return (
     <div className="space-y-6">

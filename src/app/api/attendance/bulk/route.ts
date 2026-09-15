@@ -3,6 +3,10 @@ import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { UserRole, AttendanceStatus } from "@prisma/client";
 import { hasPermission } from "@/lib/rbac/guard";
+import { startOfDay, format } from "date-fns";
+import { parseDateTimeLocal } from "@/lib/utils";
+import { invalidateAttendanceCache } from "@/lib/cache/attendance";
+import { publish } from "@/lib/pubsub";
 
 export const dynamic = "force-dynamic";
 
@@ -32,9 +36,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid status" }, { status: 400 });
     }
 
-    // Normalise date to midnight UTC
-    const targetDate = new Date(date);
-    targetDate.setUTCHours(0, 0, 0, 0);
+    // Normalise date to start of day in local timezone (consistent with attendance route)
+    const targetDate = startOfDay(parseDateTimeLocal(date));
 
     // Resolve target users
     let targetUserIds: string[] = userIds && userIds.length > 0 ? userIds : [];
@@ -67,7 +70,27 @@ export async function POST(req: NextRequest) {
     const updated = results.filter((r) => r.status === "fulfilled").length;
     const failed = results.filter((r) => r.status === "rejected").length;
 
-    return NextResponse.json({ success: true, updated, failed, total: targetUserIds.length });
+    // Invalidate attendance cache so subsequent queries return fresh data
+    await invalidateAttendanceCache();
+
+    // Publish real-time events via Ably
+    const dateStr = format(targetDate, "yyyy-MM-dd");
+    const monthKey = format(targetDate, "yyyy-MM");
+    try {
+      await publish(`attendance:${monthKey}`, { bulk: true, date: dateStr, status, count: updated });
+      await publish(`attendance:date:${dateStr}`, { bulk: true, date: dateStr, status, count: updated });
+      await publish("attendance:all", { bulk: true, date: dateStr, status, count: updated });
+    } catch (pubErr) {
+      console.error("Failed to publish bulk attendance event:", pubErr);
+    }
+
+    return NextResponse.json({
+      success: true,
+      updated,
+      failed,
+      total: targetUserIds.length,
+      date: dateStr,
+    });
   } catch (error) {
     console.error("[attendance bulk POST]", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

@@ -17,8 +17,7 @@ const sidebarPreferencesSchema = z.object({
 
 const DEFAULT_ORDER = {
   Production: ["dashboard", "assets", "scripts", "calendar"],
-  Management: ["clients", "staff", "billing", "reports", "logs"],
-  Teams: ["teams"],
+  Management: ["peoples", "billing", "reports", "logs"],
 };
 
 export async function GET(request: NextRequest) {

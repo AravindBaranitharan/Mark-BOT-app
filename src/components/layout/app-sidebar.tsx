@@ -25,8 +25,8 @@ import {
   Package,
   Banknote,
   GitBranch,
+  ChevronDown,
 } from "lucide-react";
-import { getTeamTypeIconComponent } from "@/lib/icons/team-type-icon";
 import {
   Sidebar,
   SidebarContent,
@@ -34,14 +34,27 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { useTeams } from "@/contexts/team-context";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import { canAccessRoute } from "@/lib/rbac/config";
 import { UserRole } from "@prisma/client";
-import { getTeamRoute } from "@/lib/utils/team-slug";
 
 interface NavigationSection {
   title: string;
   items: NavigationItem[];
+}
+
+interface NavigationSubItem {
+  name: string;
+  href: string;
+  icon?: React.ComponentType<{ className?: string }>;
+  itemId?: string;
 }
 
 interface NavigationItem {
@@ -49,12 +62,12 @@ interface NavigationItem {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   itemId?: string;
+  children?: NavigationSubItem[];
 }
 
 const DEFAULT_ORDER = {
   Production: ["dashboard", "shoots", "assets", "scripts", "content-pipeline", "calendar", "client-overview", "client-content", "client-assets"],
-  Management: ["clients", "staff", "attendance", "check-in", "billing", "salary", "reports", "logs"],
-  Teams: ["teams"],
+  Management: ["peoples", "attendance", "check-in", "billing", "salary", "reports", "logs"],
 };
 
 const ITEM_ID_MAP: Record<string, NavigationItem> = {
@@ -63,6 +76,16 @@ const ITEM_ID_MAP: Record<string, NavigationItem> = {
   assets: { name: "Assets", href: "/assets", icon: Play },
   scripts: { name: "Scripts", href: "/scripts", icon: ScrollText },
   calendar: { name: "Calendar", href: "/calendar", icon: Calendar },
+  peoples: {
+    name: "Peoples",
+    href: "/staff",
+    icon: Users,
+    children: [
+      { name: "Staff", href: "/staff", icon: User, itemId: "staff" },
+      { name: "Clients", href: "/clients", icon: Users, itemId: "clients" },
+      { name: "Teams", href: "/teams", icon: Users, itemId: "teams" },
+    ],
+  },
   clients: { name: "Clients", href: "/clients", icon: Users },
   staff: { name: "Staff", href: "/staff", icon: User },
   attendance: { name: "Attendance", href: "/attendance", icon: UserCheck },
@@ -82,9 +105,24 @@ export function AppSidebar() {
   const pathname = usePathname();
   const { state } = useSidebar();
   const { data: session } = useSession();
-  const { contentCreationTeams, isLoading: teamsLoading } = useTeams();
   const navRef = useRef<HTMLElement>(null);
   const sidebarContentRef = useRef<HTMLDivElement>(null);
+
+  const isPeoplesActive =
+    pathname === "/staff" ||
+    pathname.startsWith("/staff/") ||
+    pathname === "/clients" ||
+    pathname.startsWith("/clients/") ||
+    pathname === "/teams" ||
+    pathname.startsWith("/teams/");
+
+  const [peoplesOpen, setPeoplesOpen] = useState(isPeoplesActive);
+
+  useEffect(() => {
+    if (isPeoplesActive) {
+      setPeoplesOpen(true);
+    }
+  }, [isPeoplesActive]);
 
   const [sidebarPreferences, setSidebarPreferences] = useState<{
     itemOrder: Record<string, string[]>;
@@ -226,7 +264,11 @@ export function AppSidebar() {
     const itemOrder: Record<string, string[]> = {
       Production: mergeSection(savedItemOrder.Production, DEFAULT_ORDER.Production),
       Management: mergeSection(savedItemOrder.Management, DEFAULT_ORDER.Management),
-      Teams: mergeSection(savedItemOrder.Teams, DEFAULT_ORDER.Teams),
+    };
+
+    // Helper function to check if user can access a route
+    const canAccess = (href: string) => {
+      return canAccessRoute(userRole, href);
     };
 
     // Ensure "attendance" is in Management section if user has access and it's not hidden
@@ -235,9 +277,11 @@ export function AppSidebar() {
       canAccessRoute(userRole, "/attendance") &&
       !itemOrder.Management.includes("attendance")
     ) {
+      const peoplesIndex = itemOrder.Management.indexOf("peoples");
       const staffIndex = itemOrder.Management.indexOf("staff");
-      if (staffIndex >= 0) {
-        itemOrder.Management.splice(staffIndex + 1, 0, "attendance");
+      const targetIndex = peoplesIndex >= 0 ? peoplesIndex : staffIndex;
+      if (targetIndex >= 0) {
+        itemOrder.Management.splice(targetIndex + 1, 0, "attendance");
       } else {
         itemOrder.Management.push("attendance");
       }
@@ -248,9 +292,11 @@ export function AppSidebar() {
       canAccessRoute(userRole, "/check-in") &&
       !itemOrder.Management.includes("check-in")
     ) {
+      const peoplesIndex = itemOrder.Management.indexOf("peoples");
       const staffIndex = itemOrder.Management.indexOf("staff");
-      if (staffIndex >= 0) {
-        itemOrder.Management.splice(staffIndex + 1, 0, "check-in");
+      const targetIndex = peoplesIndex >= 0 ? peoplesIndex : staffIndex;
+      if (targetIndex >= 0) {
+        itemOrder.Management.splice(targetIndex + 1, 0, "check-in");
       } else {
         itemOrder.Management.push("check-in");
       }
@@ -266,10 +312,24 @@ export function AppSidebar() {
       mgmt.splice(mgmt.indexOf("attendance") + 1, 0, "check-in");
     }
 
-    // Helper function to check if user can access a route
-    const canAccess = (href: string) => {
-      return canAccessRoute(userRole, href);
-    };
+    // Normalize "clients" and "staff" into "peoples" dropdown
+    const rawMgmt = itemOrder.Management || DEFAULT_ORDER.Management;
+    const normalizedMgmt: string[] = [];
+    let addedPeoples = false;
+    for (const id of rawMgmt) {
+      if (id === "clients" || id === "staff" || id === "peoples") {
+        if (!addedPeoples) {
+          normalizedMgmt.push("peoples");
+          addedPeoples = true;
+        }
+      } else {
+        normalizedMgmt.push(id);
+      }
+    }
+    if (!addedPeoples) {
+      normalizedMgmt.unshift("peoples");
+    }
+    itemOrder.Management = normalizedMgmt;
 
     // Build sections based on preferences
     const sections: NavigationSection[] = [];
@@ -299,6 +359,16 @@ export function AppSidebar() {
       .map((itemId) => {
         const item = ITEM_ID_MAP[itemId];
         if (!item || hiddenItems.includes(itemId)) return null;
+
+        // If item has children (e.g. Peoples dropdown)
+        if (item.children && item.children.length > 0) {
+          const accessibleChildren = item.children.filter(
+            (child) => canAccess(child.href) && !hiddenItems.includes(child.itemId || ""),
+          );
+          if (accessibleChildren.length === 0) return null;
+          return { ...item, itemId, children: accessibleChildren };
+        }
+
         // Filter by RBAC permissions
         if (!canAccess(item.href)) return null;
         return { ...item, itemId };
@@ -314,70 +384,8 @@ export function AppSidebar() {
       });
     }
 
-    // Teams section
-    const teamsItems = (itemOrder.Teams || DEFAULT_ORDER.Teams)
-      .map((itemId) => {
-        const item = ITEM_ID_MAP[itemId];
-        if (!item || hiddenItems.includes(itemId)) return null;
-        // Filter by RBAC permissions
-        if (!canAccess(item.href)) return null;
-        return { ...item, itemId };
-      })
-      .filter(
-        (item): item is NavigationItem & { itemId: string } => item !== null,
-      );
-
-    // Add dynamic team items (ordered by displayOrder from Teams page)
-    // Filter teams based on user role:
-    // - TEAM_MANAGER and TEAM_MEMBER: only show teams where user is a member (manager or member)
-    // - Others: show all teams (already filtered by API)
-    let filteredTeams = contentCreationTeams;
-
-    if (
-      (userRole === UserRole.TEAM_MANAGER ||
-        userRole === UserRole.TEAM_MEMBER) &&
-      session?.user?.id
-    ) {
-      // For team managers and team members, only show teams where they are a member
-      filteredTeams = filteredTeams.filter((team) => {
-        // Check if team has members array and if current user is a member (manager or member role)
-        if (team.members && Array.isArray(team.members) && session?.user?.id) {
-          return team.members.some((member) => member.id === session.user.id);
-        }
-        return false;
-      });
-    } else {
-      // For other roles, only show teams with showInSidebar flag
-      filteredTeams = filteredTeams.filter((team) => team?.showInSidebar);
-    }
-
-    const dynamicTeamItems = filteredTeams
-      .filter((team) => team?.name && team?.id)
-      .map((team) => {
-        // Use the centralized getTeamRoute utility for consistent routing
-        const href = getTeamRoute({
-          id: team.id,
-          name: team.name,
-          showInSidebar: team.showInSidebar,
-        });
-
-        return {
-          name: team.name.trim() || "Untitled Team",
-          href,
-          icon: getTeamTypeIconComponent(team.teamType?.icon),
-        };
-      });
-
-    if (teamsItems.length > 0 || dynamicTeamItems.length > 0) {
-      sections.push({
-        title: "Teams",
-        items: [...teamsItems, ...dynamicTeamItems],
-      });
-    }
-
     return sections;
   }, [
-    contentCreationTeams,
     sidebarPreferences,
     session?.user?.role,
     session?.user?.id,
@@ -469,9 +477,132 @@ export function AppSidebar() {
               {/* Navigation Links */}
               <div className="flex flex-col gap-1">
                 {section.items.map((item) => {
-                  const active = isActive(item.href);
                   const uniqueKey =
-                    item.href || `${section.title}-${item.name}`;
+                    item.itemId || item.href || `${section.title}-${item.name}`;
+
+                  // If item has children (e.g. Peoples dropdown)
+                  if (item.children && item.children.length > 0) {
+                    const hasActiveChild = item.children.some((c) => isActive(c.href));
+
+                    if (state === "collapsed") {
+                      return (
+                        <DropdownMenu key={uniqueKey}>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              className={cn(
+                                "relative flex items-center justify-center rounded-md h-9 w-full",
+                                "text-sidebar-foreground hover:bg-sidebar-accent",
+                                "focus-visible:outline-none focus-visible:ring-0",
+                                "px-3 mx-0 cursor-pointer transition-colors",
+                                hasActiveChild &&
+                                  "bg-[rgba(22,51,0,0.08)] text-[#163300] font-semibold hover:bg-[rgba(22,51,0,0.12)]",
+                              )}
+                              title={item.name}
+                            >
+                              <span className="flex items-center justify-center flex-shrink-0 w-5 h-5">
+                                <item.icon className="h-5 w-5 flex-shrink-0 text-inherit" />
+                              </span>
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            side="right"
+                            align="start"
+                            className="min-w-[150px] z-50 bg-popover shadow-md rounded-md border"
+                          >
+                            <DropdownMenuLabel className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-2 py-1.5">
+                              {item.name}
+                            </DropdownMenuLabel>
+                            <DropdownMenuSeparator />
+                            {item.children.map((child) => {
+                              const childActive = isActive(child.href);
+                              const ChildIcon = child.icon || User;
+                              return (
+                                <DropdownMenuItem key={child.href} asChild>
+                                  <Link
+                                    href={child.href}
+                                    onClick={handleLinkClick}
+                                    className={cn(
+                                      "flex items-center gap-2 cursor-pointer w-full text-xs sm:text-sm px-2 py-1.5 rounded-md",
+                                      childActive &&
+                                        "bg-[rgba(22,51,0,0.08)] text-[#163300] font-semibold",
+                                    )}
+                                  >
+                                    <ChildIcon className="h-4 w-4 flex-shrink-0" />
+                                    <span>{child.name}</span>
+                                  </Link>
+                                </DropdownMenuItem>
+                              );
+                            })}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      );
+                    }
+
+                    // Expanded sidebar: render collapsible accordion
+                    return (
+                      <div key={uniqueKey} className="flex flex-col">
+                        <button
+                          type="button"
+                          onClick={() => setPeoplesOpen((prev) => !prev)}
+                          className={cn(
+                            "relative flex items-center justify-between rounded-md h-9 w-full",
+                            "text-sidebar-foreground hover:bg-sidebar-accent",
+                            "focus-visible:outline-none focus-visible:ring-0",
+                            "px-3 mx-0 cursor-pointer transition-colors select-none",
+                            hasActiveChild &&
+                              !peoplesOpen &&
+                              "bg-[rgba(22,51,0,0.08)] text-[#163300] font-semibold hover:bg-[rgba(22,51,0,0.12)]",
+                          )}
+                          aria-expanded={peoplesOpen}
+                        >
+                          <div className="flex items-center">
+                            <span className="absolute flex items-center justify-center flex-shrink-0 z-10 w-5 h-5">
+                              <item.icon className="h-5 w-5 flex-shrink-0 text-inherit" />
+                            </span>
+                            <span className="text-xs sm:text-sm font-normal whitespace-nowrap ml-8">
+                              {item.name}
+                            </span>
+                          </div>
+                          <ChevronDown
+                            className={cn(
+                              "h-4 w-4 text-sidebar-foreground/60 transition-transform duration-200",
+                              peoplesOpen && "rotate-180 text-sidebar-foreground",
+                            )}
+                          />
+                        </button>
+
+                        {peoplesOpen && (
+                          <div className="flex flex-col gap-0.5 ml-5 pl-3 border-l border-sidebar-border/60 my-1">
+                            {item.children.map((child) => {
+                              const childActive = isActive(child.href);
+                              const ChildIcon = child.icon || User;
+                              return (
+                                <Link
+                                  key={child.href}
+                                  href={child.href}
+                                  onClick={handleLinkClick}
+                                  className={cn(
+                                    "flex items-center gap-2.5 rounded-md h-8 px-2 text-xs sm:text-sm",
+                                    "text-sidebar-foreground/80 hover:text-sidebar-foreground hover:bg-sidebar-accent",
+                                    "transition-colors",
+                                    childActive &&
+                                      "bg-[rgba(22,51,0,0.08)] text-[#163300] font-semibold hover:bg-[rgba(22,51,0,0.12)]",
+                                  )}
+                                  aria-current={childActive ? "page" : undefined}
+                                >
+                                  <ChildIcon className="h-4 w-4 flex-shrink-0" />
+                                  <span className="truncate">{child.name}</span>
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  const active = isActive(item.href);
                   return (
                     <Link
                       key={uniqueKey}
