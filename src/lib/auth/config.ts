@@ -4,6 +4,7 @@ import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { userService } from "@/lib/db/services";
 import { prismaUnscoped } from "@/lib/db";
+import { checkLoginRateLimit, getClientIp } from "@/lib/rate-limit/login-rate-limit";
 
 /** Connection/timeout error codes (Prisma) or message hints that are retryable for login */
 function isRetryableLoginError(error: unknown): boolean {
@@ -156,7 +157,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         try {
           const email =
             typeof credentials?.email === "string"
@@ -170,6 +171,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           if (!email || !password) {
             logger.error("[Auth] Missing email or password");
             return null;
+          }
+
+          const ip = getClientIp(request.headers);
+          const rateLimit = await checkLoginRateLimit(ip, email);
+          if (!rateLimit.success) {
+            logger.error(`[Auth] Login blocked: rate limit exceeded for ${email} (${ip})`);
+            throw new Error("RATE_LIMITED");
           }
 
           // Try database first, fallback to mock users only in development
@@ -360,6 +368,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             requirePasswordChange: (user as any).requirePasswordChange || false,
           };
         } catch (error) {
+          if (error instanceof Error && error.message === "RATE_LIMITED") {
+            throw error;
+          }
           logger.error("[Auth] Unexpected error in authorize:", error);
           logger.error("[Auth] Error details:", {
             message: error instanceof Error ? error.message : "Unknown error",

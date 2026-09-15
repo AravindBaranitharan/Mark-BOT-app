@@ -57,6 +57,8 @@ export function LoginForm() {
           toast.error("Your trial has expired. Contact your account manager to continue.");
         } else if (err.includes("SUBSCRIPTION_EXPIRED")) {
           toast.error("Your subscription has expired. Contact your account manager to renew.");
+        } else if (err.includes("RATE_LIMITED")) {
+          toast.error("Too many login attempts. Please wait a minute and try again.");
         } else {
           toast.error("Invalid credentials. Please try again.");
         }

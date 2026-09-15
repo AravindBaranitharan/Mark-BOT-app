@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/db";
 import { SignJWT } from "jose";
 import bcrypt from "bcryptjs";
+import { checkLoginRateLimit, getClientIp } from "@/lib/rate-limit/login-rate-limit";
 
 // Mobile-specific login endpoint that returns JWT token
 export async function POST(request: NextRequest) {
@@ -14,6 +15,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: "Email and password are required" },
         { status: 400 }
+      );
+    }
+
+    const ip = getClientIp(request.headers);
+    const rateLimit = await checkLoginRateLimit(ip, email);
+    if (!rateLimit.success) {
+      return NextResponse.json(
+        { success: false, error: "Too many login attempts. Please try again later." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rateLimit.retryAfterSeconds) },
+        }
       );
     }
 
