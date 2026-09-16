@@ -74,7 +74,11 @@ export function TeamMembersList({
 
   // Only Directors and Project Managers can manage members
   const canManageMembers = ["DIRECTOR", "PROJECT_MANAGER"].includes(userRole);
-  const canRemoveMembers = userRole === "DIRECTOR";
+  // Matches MANAGE_TEAM_MEMBERS in src/lib/rbac/config.ts — the API route
+  // already permits PROJECT_MANAGER to remove members (FRONT-02: this was
+  // previously Director-only here, hiding a button for an action a PM could
+  // already perform via a direct API call).
+  const canRemoveMembers = canManageMembers;
 
   const filteredMembers = members.filter(
     (member) =>

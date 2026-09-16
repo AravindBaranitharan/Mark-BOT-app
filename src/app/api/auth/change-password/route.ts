@@ -50,34 +50,45 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if password change is required (forced change)
-    // If requirePasswordChange is true, old password is not required
-    const isForcedChange = user.requirePasswordChange === true;
-
-    // If not a forced change, old password is required
-    if (!isForcedChange) {
-      if (!providedOldPassword) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Old password is required",
-          },
-          { status: 400 }
-        );
-      }
-
-      // Validate old password
-      const isOldPasswordValid = await bcrypt.compare(
-        providedOldPassword,
-        user.password
+    // The current/temp password must always be verified, including on a
+    // forced change (requirePasswordChange === true). Skipping this check
+    // during a forced change left the exact window a hijacked session is
+    // most valuable — right after a reset, before the real user logs back
+    // in — with no "prove you know the current secret" check (ARCH-09).
+    if (!providedOldPassword) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Current password is required",
+        },
+        { status: 400 }
       );
+    }
 
-      if (!isOldPasswordValid) {
-        return NextResponse.json(
-          { success: false, error: "Old password is incorrect" },
-          { status: 400 }
-        );
-      }
+    const isOldPasswordValid = await bcrypt.compare(
+      providedOldPassword,
+      user.password
+    );
+
+    if (!isOldPasswordValid) {
+      return NextResponse.json(
+        { success: false, error: "Current password is incorrect" },
+        { status: 400 }
+      );
+    }
+
+    // Reject "changing" the password to the same value it already is —
+    // otherwise a forced change (e.g. after a suspected compromise) isn't
+    // guaranteed to actually rotate the secret (UX-03).
+    const isSameAsCurrent = await bcrypt.compare(newPassword, user.password);
+    if (isSameAsCurrent) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "New password must be different from the current password",
+        },
+        { status: 400 }
+      );
     }
 
     // Hash the new password

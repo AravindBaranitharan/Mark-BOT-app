@@ -1548,7 +1548,6 @@ export function PastShootsDrawer({
                       <div>
                         <p className="text-gray-500">Type</p>
                         <p className="font-medium">
-                          🎬{" "}
                           {shoot.shootType === "outdoor" ? "Outdoor" : "Indoor"}
                         </p>
                       </div>

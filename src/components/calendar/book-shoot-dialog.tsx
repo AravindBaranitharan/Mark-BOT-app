@@ -33,7 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Loader2, Search } from "lucide-react";
+import { Loader2, Search, Building2, Trees } from "lucide-react";
 import { getTeamDisplayColor } from "@/lib/utils/team-colors";
 import { toLocalISOString, formatDateLocal } from "@/lib/utils";
 
@@ -812,18 +812,18 @@ export function BookShootDialog({
                     <RadioGroupItem value="indoor" id="indoor" />
                     <Label
                       htmlFor="indoor"
-                      className="font-normal cursor-pointer"
+                      className="font-normal cursor-pointer flex items-center gap-1.5"
                     >
-                      🏢 Indoor
+                      <Building2 className="h-4 w-4" /> Indoor
                     </Label>
                   </div>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="outdoor" id="outdoor" />
                     <Label
                       htmlFor="outdoor"
-                      className="font-normal cursor-pointer"
+                      className="font-normal cursor-pointer flex items-center gap-1.5"
                     >
-                      🏞️ Outdoor
+                      <Trees className="h-4 w-4" /> Outdoor
                     </Label>
                   </div>
                 </RadioGroup>

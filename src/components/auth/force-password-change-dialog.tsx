@@ -24,14 +24,21 @@ export function ForcePasswordChangeDialog({
   open,
   onPasswordChanged,
 }: ForcePasswordChangeDialogProps) {
+  const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!currentPassword) {
+      toast.error("Enter the temporary password you were given");
+      return;
+    }
 
     // Validation - check password length first
     if (!newPassword || newPassword.length < 8) {
@@ -52,13 +59,14 @@ export function ForcePasswordChangeDialog({
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ newPassword }),
+        body: JSON.stringify({ currentPassword, newPassword }),
       });
 
       const result = await response.json();
 
       if (result.success) {
         // Reset form
+        setCurrentPassword("");
         setNewPassword("");
         setConfirmPassword("");
         // Call the callback to close dialog, refresh session, and redirect
@@ -106,6 +114,32 @@ export function ForcePasswordChangeDialog({
               Your password must be at least 8 characters long and contain a mix
               of letters, numbers, and special characters.
             </p>
+          </div>
+
+          {/* Current / Temporary Password */}
+          <div className="space-y-2">
+            <Label htmlFor="currentPassword">Temporary Password *</Label>
+            <div className="relative">
+              <Input
+                id="currentPassword"
+                type={showCurrentPassword ? "text" : "password"}
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Enter the temporary password you were given"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+              >
+                {showCurrentPassword ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
+            </div>
           </div>
 
           {/* New Password */}

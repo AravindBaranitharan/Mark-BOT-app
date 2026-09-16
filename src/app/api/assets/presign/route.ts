@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/config";
 import { getPresignedUploadUrl, getS3Key } from "@/lib/s3";
+import { isAllowedMimeType } from "@/lib/uploads/validate-upload";
 
 export async function POST(request: NextRequest) {
   try {
@@ -14,6 +15,13 @@ export async function POST(request: NextRequest) {
     if (!filename || !mimeType) {
       return NextResponse.json(
         { success: false, error: "filename and mimeType are required" },
+        { status: 400 },
+      );
+    }
+
+    if (!isAllowedMimeType(mimeType)) {
+      return NextResponse.json(
+        { success: false, error: `Unsupported file type: ${mimeType}` },
         { status: 400 },
       );
     }

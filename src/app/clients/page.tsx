@@ -6,8 +6,8 @@ import { fetchJson } from "@/lib/fetch-json";
 import { safeParseJson } from "@/lib/safe-parse-json";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { useAblyChannels } from "@/contexts/ably-provider";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useAblyChannel } from "@/contexts/ably-provider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +25,8 @@ import {
   ArchiveRestore,
   Pencil,
   KeyRound,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { AddClientDialog } from "@/components/clients/add-client-dialog";
 import { ClientDetailsDialog } from "@/components/clients/client-details-dialog";
@@ -86,9 +88,19 @@ export default function ClientsPage() {
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState<
     "all" | "active" | "inactive"
   >("all");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pagination, setPagination] = useState({
+    total: 0,
+    activeCount: 0,
+    scheduledShootsTotal: 0,
+    limit: 50,
+    offset: 0,
+    hasMore: false,
+  });
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [showDetailsDialog, setShowDetailsDialog] = useState(false);
   const [showAssignTeamDialog, setShowAssignTeamDialog] = useState(false);
@@ -108,22 +120,46 @@ export default function ClientsPage() {
     {}
   );
 
-  const fetchClients = useCallback(async () => {
-    try {
-      setLoading(true);
-      const res = await fetchJson<{ success?: boolean; data?: Client[] }>("/api/clients");
-      if (res.ok && res.data?.success && Array.isArray(res.data.data)) {
-        setClients(res.data.data);
-      } else {
+  // Debounce free-text search before it's sent to the server (FRONT-03).
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 400);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  const fetchClients = useCallback(
+    async (page: number) => {
+      try {
+        setLoading(true);
+        const limit = pagination.limit;
+        const offset = (page - 1) * limit;
+        const params = new URLSearchParams({
+          limit: String(limit),
+          offset: String(offset),
+        });
+        if (debouncedSearch) params.set("search", debouncedSearch);
+        if (filterStatus !== "all") params.set("status", filterStatus);
+
+        const res = await fetchJson<{
+          success?: boolean;
+          data?: Client[];
+          pagination?: typeof pagination;
+        }>(`/api/clients?${params.toString()}`);
+        if (res.ok && res.data?.success && Array.isArray(res.data.data)) {
+          setClients(res.data.data);
+          if (res.data.pagination) setPagination(res.data.pagination);
+          setCurrentPage(page);
+        } else {
+          setClients([]);
+        }
+      } catch (error) {
+        logger.error("Failed to fetch clients:", error);
         setClients([]);
+      } finally {
+        setLoading(false);
       }
-    } catch (error) {
-      logger.error("Failed to fetch clients:", error);
-      setClients([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    [debouncedSearch, filterStatus, pagination.limit],
+  );
 
   const checkClientAccounts = useCallback(async () => {
     try {
@@ -149,57 +185,104 @@ export default function ClientsPage() {
 
   useEffect(() => {
     if (session?.user?.id) {
-      fetchClients();
+      fetchClients(1);
       checkClientAccounts(); // runs in parallel; does not block loading
     } else if (session === null) {
       setLoading(true);
     }
-  }, [session, pathname, fetchClients, checkClientAccounts]);
+    // Only re-run for identity/route changes — search/status changes are
+    // handled by the effect below (both reset to page 1).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, pathname, checkClientAccounts]);
 
-  useAblyChannels(
-    session?.user?.id
-      ? ["clients:created", "clients:updated", "clients:deleted"]
-      : [],
-    useCallback(() => {
-      fetchClients();
-    }, [fetchClients]),
+  // Re-fetch page 1 whenever the debounced search term or status filter changes.
+  const isFirstFilterRun = useRef(true);
+  useEffect(() => {
+    if (isFirstFilterRun.current) {
+      isFirstFilterRun.current = false;
+      return;
+    }
+    if (session?.user?.id) fetchClients(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch, filterStatus]);
+
+  // Patch the affected record into local state instead of refetching the
+  // entire list on every event (FRONT-04) — every create/edit/delete
+  // anywhere in the org used to trigger a full re-download in every open tab.
+  const handleClientCreated = useCallback(
+    (data: { client?: Client }) => {
+      const created = data?.client;
+      if (!created?.id) return;
+      // A newly created client only unambiguously belongs on the page/filter
+      // currently being viewed when that's page 1 with no search filter and
+      // not the "inactive" tab (new clients are always active). Otherwise,
+      // skip the realtime patch — it'll show up on refresh/next visit rather
+      // than being appended somewhere it may not belong under pagination.
+      if (currentPage !== 1 || debouncedSearch || filterStatus === "inactive") {
+        return;
+      }
+      setClients((prev) =>
+        prev.some((c) => c.id === created.id) ? prev : [...prev, created],
+      );
+      setPagination((prev) => ({ ...prev, total: prev.total + 1, activeCount: prev.activeCount + 1 }));
+    },
+    [currentPage, debouncedSearch, filterStatus],
+  );
+
+  const handleClientUpdated = useCallback(
+    (data: { client?: Partial<Client> & { id: string } }) => {
+      const updated = data?.client;
+      if (!updated?.id) return;
+      // Merge rather than replace: the realtime payload is the raw DB record
+      // and doesn't carry list-only aggregate fields (shoots, totalRevenue, etc).
+      setClients((prev) =>
+        prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)),
+      );
+    },
+    [],
+  );
+
+  const handleClientDeleted = useCallback((data: { clientId?: string }) => {
+    const clientId = data?.clientId;
+    if (!clientId) return;
+    let removed = false;
+    setClients((prev) => {
+      if (!prev.some((c) => c.id === clientId)) return prev;
+      removed = true;
+      return prev.filter((c) => c.id !== clientId);
+    });
+    if (removed) {
+      setPagination((p) => ({ ...p, total: Math.max(0, p.total - 1) }));
+    }
+  }, []);
+
+  useAblyChannel(
+    session?.user?.id ? "clients:created" : null,
+    handleClientCreated,
+  );
+  useAblyChannel(
+    session?.user?.id ? "clients:updated" : null,
+    handleClientUpdated,
+  );
+  useAblyChannel(
+    session?.user?.id ? "clients:deleted" : null,
+    handleClientDeleted,
   );
 
   const userRole = session?.user?.role || "TEAM_MEMBER";
   const canCreateClients = ["DIRECTOR", "PROJECT_MANAGER"].includes(userRole);
 
-  const filteredClients = clients
-    .filter((client) => {
-      const matchesSearch =
-        client.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        client.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        client.company?.toLowerCase().includes(searchTerm.toLowerCase());
+  // Search and status filtering now happen server-side (FRONT-03); this page
+  // already only holds the current, server-filtered page of results. Only
+  // the display-only closed-to-bottom sort still happens here.
+  const filteredClients = [...clients].sort((a, b) => {
+    if (a.isClosed && !b.isClosed) return 1;
+    if (!a.isClosed && b.isClosed) return -1;
+    return 0;
+  });
 
-      const matchesFilter =
-        filterStatus === "all" ||
-        (filterStatus === "active" && client.isActive) ||
-        (filterStatus === "inactive" && !client.isActive);
-
-      return matchesSearch && matchesFilter;
-    })
-    .sort((a, b) => {
-      // Sort closed clients to the bottom
-      if (a.isClosed && !b.isClosed) return 1;
-      if (!a.isClosed && b.isClosed) return -1;
-      return 0;
-    });
-
-  const handleClientAdded = async () => {
-    // Refresh clients list
-    try {
-      // Add cache-busting query parameter to ensure fresh data
-      const res = await fetchJson<{ success?: boolean; data?: Client[] }>(`/api/clients?t=${Date.now()}`);
-      if (res.ok && res.data?.success && Array.isArray(res.data.data)) {
-        setClients(res.data.data);
-      }
-    } catch (error) {
-      logger.error("Failed to refresh clients:", error);
-    }
+  const handleClientAdded = () => {
+    fetchClients(1);
   };
 
   const handleClientClick = (clientId: string) => {
@@ -455,16 +538,14 @@ export default function ClientsPage() {
     }
   };
 
+  // Aggregate stats come from server-side pagination metadata (not the
+  // current page's `clients` array) so they stay accurate once paginated (FRONT-03).
   const totalRevenue = clients.reduce(
     (sum, client) => sum + (client.totalRevenue || 0),
     0
   );
-  const activeClients = clients.filter((c) => c.isActive).length;
-  // Total shoots should only show scheduled shoots
-  const totalShoots = clients.reduce(
-    (sum, client) => sum + (client.scheduledShoots || 0),
-    0
-  );
+  const activeClients = pagination.activeCount;
+  const totalShoots = pagination.scheduledShootsTotal;
   const totalVideos = clients.reduce(
     (sum, client) => sum + (client.totalVideos || 0),
     0
@@ -501,7 +582,7 @@ export default function ClientsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-xl sm:text-2xl lg:text-3xl font-bold">
-              {clients.length}
+              {pagination.total}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
               {activeClients} active
@@ -766,6 +847,41 @@ export default function ClientsPage() {
               </CardContent>
             </Card>
           ))}
+        </div>
+      )}
+
+      {/* Pagination */}
+      {pagination.total > pagination.limit && (
+        <div className="flex items-center justify-between mt-6">
+          <p className="text-sm text-muted-foreground">
+            Showing {pagination.offset + 1}–
+            {Math.min(pagination.offset + pagination.limit, pagination.total)}{" "}
+            of {pagination.total} clients
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={currentPage <= 1 || loading}
+              onClick={() => fetchClients(currentPage - 1)}
+            >
+              <ChevronLeft className="h-4 w-4 mr-1" />
+              Previous
+            </Button>
+            <span className="text-sm text-muted-foreground px-2">
+              Page {currentPage} of{" "}
+              {Math.max(1, Math.ceil(pagination.total / pagination.limit))}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!pagination.hasMore || loading}
+              onClick={() => fetchClients(currentPage + 1)}
+            >
+              Next
+              <ChevronRight className="h-4 w-4 ml-1" />
+            </Button>
+          </div>
         </div>
       )}
 

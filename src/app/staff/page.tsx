@@ -115,6 +115,12 @@ export default function StaffPage() {
   const [actionLoading, setActionLoading] = useState(false);
 
   const { data: session } = useSession();
+  const userRole = session?.user?.role || "";
+  // Mirror the server-side ACTION_PERMISSIONS checks (src/lib/rbac/config.ts)
+  // so these buttons aren't shown for a role whose request would 403 (FRONT-02).
+  const canUpdateStaff = ["DIRECTOR", "TEAM_MANAGER"].includes(userRole); // Assign Team / Edit User -> PUT /api/staff/[id] (UPDATE_STAFF)
+  const canCloseStaff = ["DIRECTOR", "PROJECT_MANAGER"].includes(userRole); // CLOSE_STAFF
+  const canDeleteStaff = userRole === "DIRECTOR"; // DELETE_STAFF
 
   // Reset loading when route changes
   useEffect(() => {
@@ -442,6 +448,7 @@ export default function StaffPage() {
                 </div>
               </div>
               <div className="absolute top-4 right-4 flex-shrink-0 z-10">
+                {(canUpdateStaff || canCloseStaff || canDeleteStaff) && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -456,6 +463,7 @@ export default function StaffPage() {
                   <DropdownMenuContent align="end">
                     <DropdownMenuLabel>Actions</DropdownMenuLabel>
                     <DropdownMenuSeparator />
+                    {canUpdateStaff && (
                     <DropdownMenuItem
                       onClick={() => {
                         setSelectedMemberId(member.id);
@@ -465,6 +473,8 @@ export default function StaffPage() {
                       <UsersIcon className="h-4 w-4 mr-1" />
                       Assign Team
                     </DropdownMenuItem>
+                    )}
+                    {canUpdateStaff && (
                     <DropdownMenuItem
                       onClick={() => {
                         setSelectedMember(member);
@@ -474,7 +484,9 @@ export default function StaffPage() {
                       <Edit className="h-4 w-4 mr-2" />
                       Edit User
                     </DropdownMenuItem>
-                    <DropdownMenuSeparator />
+                    )}
+                    {(canCloseStaff || canDeleteStaff) && <DropdownMenuSeparator />}
+                    {canCloseStaff && (
                     <DropdownMenuItem
                       onClick={() => {
                         setSelectedMember(member);
@@ -485,6 +497,8 @@ export default function StaffPage() {
                       <UserMinus className="h-4 w-4 mr-2" />
                       Close Staff
                     </DropdownMenuItem>
+                    )}
+                    {canDeleteStaff && (
                     <DropdownMenuItem
                       onClick={() => {
                         setSelectedMemberId(member.id);
@@ -495,8 +509,10 @@ export default function StaffPage() {
                       <Trash2 className="h-4 w-4 mr-2" />
                       Delete Staff
                     </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
+                )}
               </div>
             </CardHeader>
             <CardContent className="flex-1 overflow-hidden">

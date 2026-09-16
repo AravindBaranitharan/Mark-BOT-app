@@ -20,6 +20,7 @@ import {
   AlertCircle,
   CheckCircle,
   Circle,
+  MessageSquare,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -75,6 +76,22 @@ export function KanbanBoard({
   className = "",
 }: KanbanBoardProps) {
   const [draggedTask, setDraggedTask] = useState<string | null>(null);
+  // Cap rendered cards per column (FRONT-05) — every task in every column was
+  // previously a live DOM node/drag target with no limit, degrading
+  // hover/drag interactions as a column grew. Drag only ever changes a
+  // task's column (not its position within one), so slicing the visible
+  // list per column doesn't affect drag/drop correctness.
+  const PAGE_SIZE = 25;
+  const [visibleCounts, setVisibleCounts] = useState<Record<string, number>>(
+    {},
+  );
+
+  const showMore = (columnId: string) => {
+    setVisibleCounts((prev) => ({
+      ...prev,
+      [columnId]: (prev[columnId] ?? PAGE_SIZE) + PAGE_SIZE,
+    }));
+  };
 
   const getStatusIcon = (status: string) => {
     switch (status) {
@@ -156,7 +173,9 @@ export function KanbanBoard({
                     <p className="text-sm">No tasks</p>
                   </div>
                 ) : (
-                  column.tasks.map((task) => (
+                  column.tasks
+                    .slice(0, visibleCounts[column.id] ?? PAGE_SIZE)
+                    .map((task) => (
                     <Card
                       key={task.id}
                       className="cursor-move hover:shadow-md transition-all border-l-4 border-l-muted"
@@ -267,8 +286,9 @@ export function KanbanBoard({
                           {task.commentsCount !== undefined &&
                             task.commentsCount > 0 && (
                               <div className="flex items-center justify-end">
-                                <div className="text-xs text-muted-foreground">
-                                  💬 {task.commentsCount}
+                                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                                  <MessageSquare className="h-3.5 w-3.5" />
+                                  {task.commentsCount}
                                 </div>
                               </div>
                             )}
@@ -276,6 +296,22 @@ export function KanbanBoard({
                       </CardContent>
                     </Card>
                   ))
+                )}
+                {column.tasks.length >
+                  (visibleCounts[column.id] ?? PAGE_SIZE) && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-full text-muted-foreground"
+                    onClick={() => showMore(column.id)}
+                  >
+                    Load {Math.min(
+                      PAGE_SIZE,
+                      column.tasks.length -
+                        (visibleCounts[column.id] ?? PAGE_SIZE),
+                    )}{" "}
+                    more
+                  </Button>
                 )}
               </div>
             </CardContent>

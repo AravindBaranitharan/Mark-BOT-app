@@ -614,8 +614,12 @@ export default function AssetsPage() {
                         onClick={() => handleToggleDeliverable(selectedAsset.id, !selectedAsset.isDeliverable)}
                         className={`rounded-xl ${selectedAsset.isDeliverable ? "bg-[#163300] text-white hover:bg-[#163300]/80" : "bg-[#9FE870]/20 text-[#163300] hover:bg-[#9FE870]/40 border border-[#9FE870]"}`}
                       >
-                        <Package className="h-4 w-4 mr-1.5" />
-                        {selectedAsset.isDeliverable ? "In Deliverables ✓" : "Add to Deliverables"}
+                        {selectedAsset.isDeliverable ? (
+                          <CheckCircle className="h-4 w-4 mr-1.5" />
+                        ) : (
+                          <Package className="h-4 w-4 mr-1.5" />
+                        )}
+                        {selectedAsset.isDeliverable ? "In Deliverables" : "Add to Deliverables"}
                       </Button>
                     )}
                   </div>
@@ -818,7 +822,11 @@ function UploadDialog({
                           <div className="h-full bg-[#9FE870] transition-all duration-300 rounded-full" style={{ width: `${item.progress}%` }} />
                         </div>
                       )}
-                      {item.status === "done" && <span className="text-xs text-emerald-600 font-medium">✓ Done</span>}
+                      {item.status === "done" && (
+                        <span className="flex items-center gap-1 text-xs text-emerald-600 font-medium">
+                          <CheckCircle className="h-3.5 w-3.5" /> Done
+                        </span>
+                      )}
                       {item.status === "error" && <span className="text-xs text-red-500 truncate">{item.error}</span>}
                     </div>
                   </div>

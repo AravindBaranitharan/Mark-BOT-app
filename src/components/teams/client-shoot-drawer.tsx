@@ -82,6 +82,14 @@ import {
   GripVertical,
   Check,
   X,
+  Lightbulb,
+  MessageCircleQuestion,
+  PenLine,
+  FileText,
+  Clapperboard,
+  Scissors,
+  Send,
+  type LucideIcon,
 } from "lucide-react";
 import { SOCIAL_MEDIA_TEAM_ID } from "@/lib/constants/social-media";
 
@@ -271,15 +279,15 @@ const PIPELINE_STAGE_ORDER = [
 
 const PIPELINE_STAGE_CONFIG: Record<
   (typeof PIPELINE_STAGE_ORDER)[number],
-  { label: string; emoji: string }
+  { label: string; icon: LucideIcon }
 > = {
-  topics_planning: { label: "Topics Planning", emoji: "💡" },
-  client_approval_topics: { label: "Topics Approval", emoji: "🙋" },
-  script_writing: { label: "Script Writing", emoji: "✍️" },
-  client_approval_script: { label: "Script Approval", emoji: "📝" },
-  shooting: { label: "Shoot", emoji: "🎬" },
-  editing: { label: "Editing", emoji: "✂️" },
-  delivery: { label: "Delivery", emoji: "📤" },
+  topics_planning: { label: "Topics Planning", icon: Lightbulb },
+  client_approval_topics: { label: "Topics Approval", icon: MessageCircleQuestion },
+  script_writing: { label: "Script Writing", icon: PenLine },
+  client_approval_script: { label: "Script Approval", icon: FileText },
+  shooting: { label: "Shoot", icon: Clapperboard },
+  editing: { label: "Editing", icon: Scissors },
+  delivery: { label: "Delivery", icon: Send },
 };
 
 const STATUS_PRIORITY = {
@@ -761,7 +769,7 @@ export function ClientShootDrawer({
         key,
         stage,
         label: config.label,
-        emoji: config.emoji,
+        icon: config.icon,
         status: normalizeStageStatus(stage?.status),
         dueDate: stage?.dueDate || deadlinesByStage.get(key),
         completedAt: stage?.completedAt,
@@ -1467,7 +1475,7 @@ export function ClientShootDrawer({
                       isCurrent ? "bg-primary/5" : ""
                     }`}
                   >
-                    <div className="text-xl">{entry.emoji}</div>
+                    <entry.icon className="h-5 w-5 flex-shrink-0" />
                     <div className="flex-1">
                       <p className="font-semibold text-sm">{entry.label}</p>
                       <div className="text-xs text-muted-foreground space-y-0.5">

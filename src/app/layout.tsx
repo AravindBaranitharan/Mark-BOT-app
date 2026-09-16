@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Barlow_Condensed } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
+import { ThemeProvider } from "@/components/theme-provider";
 import { AuthSessionProvider } from "@/components/auth/session-provider";
 import { ClarityProvider } from "@/components/clarity-provider";
 import { ConditionalLayoutWrapper } from "@/components/layout/conditional-layout-wrapper";
@@ -46,17 +47,24 @@ export default function RootLayout({
         className={`antialiased font-sans ${inter.className}`}
         suppressHydrationWarning
       >
-        <AuthSessionProvider>
-          <AblyProvider>
-          <TeamProvider>
-            <ClarityProvider />
-            <ConditionalLayoutWrapper>
-              {children}
-              <Toaster />
-            </ConditionalLayoutWrapper>
-          </TeamProvider>
-          </AblyProvider>
-        </AuthSessionProvider>
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="light"
+          enableSystem={false}
+          disableTransitionOnChange
+        >
+          <AuthSessionProvider>
+            <AblyProvider>
+            <TeamProvider>
+              <ClarityProvider />
+              <ConditionalLayoutWrapper>
+                {children}
+                <Toaster />
+              </ConditionalLayoutWrapper>
+            </TeamProvider>
+            </AblyProvider>
+          </AuthSessionProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

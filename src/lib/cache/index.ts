@@ -1,5 +1,8 @@
 import { getRedisClient } from "@/lib/pubsub";
 import { auth } from "@/lib/auth/config";
+import { headers } from "next/headers";
+import { jwtVerify } from "jose";
+import { getAuthSecretBytes } from "@/lib/auth/jwt-secret";
 
 import { logger } from "@/lib/logger";
 /**
@@ -13,16 +16,60 @@ import { logger } from "@/lib/logger";
  * `t:_global:` namespace.
  */
 
+/**
+ * Decode the mobile app's Bearer JWT to recover tenant scope when there is no
+ * NextAuth cookie session. Mirrors resolveMobileScope() in
+ * @/lib/db/tenant-extension.ts (ARCH-01) — mobile requests never establish a
+ * NextAuth session, so this is the only way to scope their cache keys.
+ *
+ * Fails closed: any missing/invalid/pre-fix token resolves to a dedicated
+ * "no tenant" namespace, never to the shared t:_global: one.
+ */
+async function resolveMobileTenantPrefix(): Promise<string | null> {
+  let authHeader: string | null;
+  try {
+    const headerList = await headers();
+    authHeader = headerList.get("authorization");
+  } catch {
+    return null;
+  }
+
+  if (!authHeader?.startsWith("Bearer ")) return null;
+  const token = authHeader.slice(7);
+  if (!token) return null;
+
+  try {
+    const { payload } = await jwtVerify(token, getAuthSecretBytes());
+    if (payload.isSuperAdmin === true) return "t:_global:";
+    const organizationId = payload.organizationId;
+    if (typeof organizationId !== "string" || !organizationId) {
+      return "t:__no_tenant__:";
+    }
+    return `t:${organizationId}:`;
+  } catch (err) {
+    logger.error("[cache] mobile JWT verification failed", err);
+    return "t:__no_tenant__:";
+  }
+}
+
 async function resolveTenantPrefix(): Promise<string> {
   try {
     const session = await auth();
-    if (!session?.user || session.user.isSuperAdmin || !session.user.organizationId) {
-      return "t:_global:";
+    if (session?.user) {
+      if (session.user.isSuperAdmin || !session.user.organizationId) {
+        return "t:_global:";
+      }
+      return `t:${session.user.organizationId}:`;
     }
-    return `t:${session.user.organizationId}:`;
   } catch {
-    return "t:_global:";
+    // `auth()` can throw when called outside a request scope — fall through
+    // to the mobile Bearer JWT check below.
   }
+
+  // No NextAuth cookie session — this is either the mobile app (Bearer JWT)
+  // or a background/non-request context with no auth at all.
+  const mobilePrefix = await resolveMobileTenantPrefix();
+  return mobilePrefix ?? "t:_global:";
 }
 
 export const CACHE_TTL = {

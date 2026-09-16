@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   Card,
   CardContent,
@@ -75,7 +76,7 @@ export function TeamCard({
     <Card className={`${className || ""} hover:shadow-md transition-shadow`}>
       <CardHeader className="pb-3 px-4">
         <div className="flex items-start justify-between">
-          <div className="flex-1">
+          <Link href={`/teams/${team.id}`} className="flex-1 cursor-pointer">
             <CardTitle className="text-lg font-semibold flex items-center gap-2">
               <TeamIcon className="h-5 w-5 text-muted-foreground" />
               <span>{team.name}</span>
@@ -97,15 +98,19 @@ export function TeamCard({
                 {team.teamType.name}
               </Badge>
             )}
-          </div>
+          </Link>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <MoreHorizontal className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
               {onViewDetails && (
                 <DropdownMenuItem onClick={() => onViewDetails(team)}>
                   <Users className="h-4 w-4 mr-2" />
@@ -132,31 +137,33 @@ export function TeamCard({
         </div>
       </CardHeader>
 
-      <CardContent className="pt-0">
-        {/* Team Stats */}
-        <div
-          className={`grid gap-4 ${
-            team.teamTypeId === "content-creation"
-              ? "grid-cols-2"
-              : "grid-cols-1"
-          }`}
-        >
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-gray-600">Members</span>
-            <span className="text-lg font-semibold text-gray-900">
-              {team.members.length}
-            </span>
-          </div>
-          {team.teamTypeId === "content-creation" && (
+      <Link href={`/teams/${team.id}`} className="cursor-pointer">
+        <CardContent className="pt-0">
+          {/* Team Stats */}
+          <div
+            className={`grid gap-4 ${
+              team.teamTypeId === "content-creation"
+                ? "grid-cols-2"
+                : "grid-cols-1"
+            }`}
+          >
             <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-600">Clients</span>
+              <span className="text-gray-600">Members</span>
               <span className="text-lg font-semibold text-gray-900">
-                {team.clients || 0}
+                {team.members.length}
               </span>
             </div>
-          )}
-        </div>
-      </CardContent>
+            {team.teamTypeId === "content-creation" && (
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-gray-600">Clients</span>
+                <span className="text-lg font-semibold text-gray-900">
+                  {team.clients || 0}
+                </span>
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Link>
     </Card>
   );
 }

@@ -33,6 +33,7 @@ import {
   Target,
   FileText,
   CheckCircle,
+  Video,
 } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -360,8 +361,8 @@ export function MarkDatesSheet({
                         <div className="flex flex-col gap-2">
                           <div className="flex items-start justify-between gap-3">
                             <div className="flex items-start gap-3">
-                              <span className="text-xl leading-none mt-0.5">
-                                🎬
+                              <span className="leading-none mt-0.5">
+                                <Video className="h-5 w-5" />
                               </span>
                               <div className="space-y-1">
                                 <p className="font-medium leading-tight truncate">

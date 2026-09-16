@@ -35,6 +35,7 @@ import {
   X,
   Edit,
   Save,
+  ClipboardList,
 } from "lucide-react";
 import { format, startOfWeek, addDays, isSameDay } from "date-fns";
 import { toast } from "sonner";
@@ -691,7 +692,7 @@ export function TeamWeeklyTodos({
     return (
       <div className="space-y-4">
         <h2 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-          📋 Weekly Team Tasks
+          <ClipboardList className="h-6 w-6" /> Weekly Team Tasks
         </h2>
         <div className="text-center py-8">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
@@ -704,7 +705,7 @@ export function TeamWeeklyTodos({
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h2 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-          📋 Weekly Team Tasks
+          <ClipboardList className="h-6 w-6" /> Weekly Team Tasks
         </h2>
         <div className="flex items-center gap-4">
           <div className="text-sm text-gray-600">

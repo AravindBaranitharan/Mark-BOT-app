@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CheckCircle, Copy, ExternalLink } from "lucide-react";
+import { CheckCircle, Copy, ExternalLink, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 
 interface ClientAccountSuccessDialogProps {
@@ -84,9 +84,12 @@ export function ClientAccountSuccessDialog({
                     <Copy className="h-4 w-4" />
                   </Button>
                 </div>
-                <p className="text-xs text-orange-600 mt-1">
-                  ⚠️ Please save this password securely. It won't be shown
-                  again.
+                <p className="text-xs text-orange-600 mt-1 flex items-start gap-1">
+                  <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" />
+                  <span>
+                    Please save this password securely. It won&apos;t be shown
+                    again.
+                  </span>
                 </p>
               </div>
             )}

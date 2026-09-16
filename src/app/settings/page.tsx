@@ -3,8 +3,9 @@
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useTheme } from "next-themes";
 import { toast } from "sonner";
-import { User, Lock, Layout, Server, CheckCircle, XCircle } from "lucide-react";
+import { User, Lock, Layout, Server, CheckCircle, XCircle, SunMoon, Sun, Moon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,10 +16,10 @@ import { SidebarCustomization } from "@/components/settings/sidebar-customizatio
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
-    <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.08)] p-6">
+    <div className="bg-card rounded-2xl border border-border p-6">
       <div className="mb-5">
-        <h2 className="text-base font-semibold text-[#0E0F0C]">{title}</h2>
-        {description && <p className="text-sm text-[#6A6C6A] mt-0.5">{description}</p>}
+        <h2 className="text-base font-semibold text-foreground">{title}</h2>
+        {description && <p className="text-sm text-muted-foreground mt-0.5">{description}</p>}
       </div>
       {children}
     </div>
@@ -27,10 +28,10 @@ function Section({ title, description, children }: { title: string; description?
 
 function ServiceRow({ label, connected, detail }: { label: string; connected: boolean; detail?: string }) {
   return (
-    <div className="flex items-center justify-between py-3 border-b border-[rgba(14,15,12,0.06)] last:border-0">
+    <div className="flex items-center justify-between py-3 border-b border-border last:border-0">
       <div>
-        <p className="text-sm font-medium text-[#0E0F0C]">{label}</p>
-        {detail && <p className="text-xs text-[#6A6C6A]">{detail}</p>}
+        <p className="text-sm font-medium text-foreground">{label}</p>
+        {detail && <p className="text-xs text-muted-foreground">{detail}</p>}
       </div>
       <div className={`flex items-center gap-1.5 text-xs font-medium ${connected ? "text-emerald-600" : "text-red-500"}`}>
         {connected ? <CheckCircle className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
@@ -43,6 +44,7 @@ function ServiceRow({ label, connected, detail }: { label: string; connected: bo
 export default function SettingsPage() {
   const { data: session, status, update: updateSession } = useSession();
   const router = useRouter();
+  const { theme, setTheme } = useTheme();
   const [pageLoading, setPageLoading] = useState(true);
 
   // Profile state
@@ -136,22 +138,25 @@ export default function SettingsPage() {
   return (
     <DashboardLayout loading={pageLoading} skeleton={<SettingsSkeleton />}>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-[#0E0F0C]">Settings</h1>
-        <p className="text-sm text-[#6A6C6A] mt-0.5">Manage your account and system preferences</p>
+        <h1 className="text-2xl font-bold text-foreground">Settings</h1>
+        <p className="text-sm text-muted-foreground mt-0.5">Manage your account and system preferences</p>
       </div>
 
       <Tabs defaultValue="profile" className="space-y-6">
-        <TabsList className="bg-[rgba(14,15,12,0.04)] p-1 rounded-xl h-auto flex-wrap gap-1">
-          <TabsTrigger value="profile" className="rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
+        <TabsList className="bg-muted p-1 rounded-xl h-auto flex-wrap gap-1">
+          <TabsTrigger value="profile" className="rounded-lg data-[state=active]:bg-card data-[state=active]:shadow-sm">
             <User className="h-4 w-4 mr-2" /> Profile
           </TabsTrigger>
-          <TabsTrigger value="password" className="rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
+          <TabsTrigger value="password" className="rounded-lg data-[state=active]:bg-card data-[state=active]:shadow-sm">
             <Lock className="h-4 w-4 mr-2" /> Password
           </TabsTrigger>
-          <TabsTrigger value="sidebar" className="rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
+          <TabsTrigger value="sidebar" className="rounded-lg data-[state=active]:bg-card data-[state=active]:shadow-sm">
             <Layout className="h-4 w-4 mr-2" /> Sidebar
           </TabsTrigger>
-          <TabsTrigger value="system" className="rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
+          <TabsTrigger value="appearance" className="rounded-lg data-[state=active]:bg-card data-[state=active]:shadow-sm">
+            <SunMoon className="h-4 w-4 mr-2" /> Appearance
+          </TabsTrigger>
+          <TabsTrigger value="system" className="rounded-lg data-[state=active]:bg-card data-[state=active]:shadow-sm">
             <Server className="h-4 w-4 mr-2" /> System
           </TabsTrigger>
         </TabsList>
@@ -161,28 +166,28 @@ export default function SettingsPage() {
           <Section title="Personal Information" description="Update your display name">
             <div className="space-y-4 max-w-md">
               <div className="space-y-1.5">
-                <Label htmlFor="name" className="text-sm font-medium text-[#454745]">Full Name</Label>
+                <Label htmlFor="name" className="text-sm font-medium text-foreground">Full Name</Label>
                 <Input
                   id="name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="rounded-xl border-[rgba(14,15,12,0.15)] h-10"
+                  className="rounded-xl border-input h-10"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="email" className="text-sm font-medium text-[#454745]">Email</Label>
+                <Label htmlFor="email" className="text-sm font-medium text-foreground">Email</Label>
                 <Input
                   id="email"
                   value={session?.user?.email || ""}
                   disabled
-                  className="rounded-xl border-[rgba(14,15,12,0.08)] h-10 bg-[rgba(14,15,12,0.03)] text-[#6A6C6A]"
+                  className="rounded-xl border-border h-10 bg-muted text-muted-foreground"
                 />
-                <p className="text-xs text-[#6A6C6A]">Email cannot be changed here</p>
+                <p className="text-xs text-muted-foreground">Email cannot be changed here</p>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-sm font-medium text-[#454745]">Role</Label>
-                <div className="h-10 px-3 rounded-xl border border-[rgba(14,15,12,0.08)] bg-[rgba(14,15,12,0.03)] flex items-center">
-                  <span className="text-sm text-[#6A6C6A] capitalize">{session?.user?.role?.replace("_", " ").toLowerCase()}</span>
+                <Label className="text-sm font-medium text-foreground">Role</Label>
+                <div className="h-10 px-3 rounded-xl border border-border bg-muted flex items-center">
+                  <span className="text-sm text-muted-foreground capitalize">{session?.user?.role?.replace("_", " ").toLowerCase()}</span>
                 </div>
               </div>
               <Button
@@ -201,17 +206,17 @@ export default function SettingsPage() {
           <Section title="Change Password" description="Use a strong password of at least 8 characters">
             <div className="space-y-4 max-w-md">
               <div className="space-y-1.5">
-                <Label htmlFor="current-password" className="text-sm font-medium text-[#454745]">Current Password</Label>
+                <Label htmlFor="current-password" className="text-sm font-medium text-foreground">Current Password</Label>
                 <Input
                   id="current-password"
                   type="password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="rounded-xl border-[rgba(14,15,12,0.15)] h-10"
+                  className="rounded-xl border-input h-10"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="new-password" className="text-sm font-medium text-[#454745]">New Password</Label>
+                <Label htmlFor="new-password" className="text-sm font-medium text-foreground">New Password</Label>
                 <Input
                   id="new-password"
                   type="password"
@@ -224,11 +229,11 @@ export default function SettingsPage() {
                   onCut={(e) => e.preventDefault()}
                   onDrop={(e) => e.preventDefault()}
                   autoComplete="new-password"
-                  className="rounded-xl border-[rgba(14,15,12,0.15)] h-10"
+                  className="rounded-xl border-input h-10"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="confirm-password" className="text-sm font-medium text-[#454745]">Confirm New Password</Label>
+                <Label htmlFor="confirm-password" className="text-sm font-medium text-foreground">Confirm New Password</Label>
                 <Input
                   id="confirm-password"
                   type="password"
@@ -245,7 +250,7 @@ export default function SettingsPage() {
                   onCut={(e) => e.preventDefault()}
                   onDrop={(e) => e.preventDefault()}
                   autoComplete="new-password"
-                  className="rounded-xl border-[rgba(14,15,12,0.15)] h-10"
+                  className="rounded-xl border-input h-10"
                 />
               </div>
               <Button
@@ -262,6 +267,38 @@ export default function SettingsPage() {
         {/* Sidebar Tab */}
         <TabsContent value="sidebar">
           <SidebarCustomization userId={session?.user?.id || ""} />
+        </TabsContent>
+
+        {/* Appearance Tab */}
+        <TabsContent value="appearance" className="space-y-4">
+          <Section title="Appearance" description="Choose how Mark Bot looks on this device">
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setTheme("light")}
+                className={`flex-1 max-w-[160px] flex flex-col items-center gap-2 rounded-xl border p-4 text-sm font-medium transition-colors ${
+                  theme === "light"
+                    ? "border-primary bg-accent text-accent-foreground"
+                    : "border-border text-muted-foreground hover:bg-accent"
+                }`}
+              >
+                <Sun className="h-5 w-5" />
+                Light
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme("dark")}
+                className={`flex-1 max-w-[160px] flex flex-col items-center gap-2 rounded-xl border p-4 text-sm font-medium transition-colors ${
+                  theme === "dark"
+                    ? "border-primary bg-accent text-accent-foreground"
+                    : "border-border text-muted-foreground hover:bg-accent"
+                }`}
+              >
+                <Moon className="h-5 w-5" />
+                Dark
+              </button>
+            </div>
+          </Section>
         </TabsContent>
 
         {/* System Tab */}
@@ -301,9 +338,9 @@ export default function SettingsPage() {
                 ["Timezone", "Asia/Kolkata (IST)"],
                 ["Currency", "INR (₹)"],
               ].map(([label, value]) => (
-                <div key={label} className="flex items-center justify-between py-2 border-b border-[rgba(14,15,12,0.06)] last:border-0">
-                  <span className="text-[#6A6C6A]">{label}</span>
-                  <span className="font-medium text-[#0E0F0C]">{value}</span>
+                <div key={label} className="flex items-center justify-between py-2 border-b border-border last:border-0">
+                  <span className="text-muted-foreground">{label}</span>
+                  <span className="font-medium text-foreground">{value}</span>
                 </div>
               ))}
             </div>

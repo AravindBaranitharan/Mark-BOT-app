@@ -422,32 +422,57 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return token;
     },
     async session({ session, token }) {
-      // Enforce organization status on every session read.
-      // If the user's org has been suspended or cancelled while they were logged in,
-      // their session becomes effectively empty and they get kicked out.
-      const orgId = token?.organizationId as string | null | undefined;
-      const isSuperAdmin = Boolean(token?.isSuperAdmin);
-      if (orgId && !isSuperAdmin) {
+      // Re-verify role/deactivation/org status against the DB on every
+      // session read, instead of trusting whatever was cached in the JWT at
+      // sign-in (which otherwise rides unchanged for up to the token's full
+      // lifetime — 30 days for mobile). This closes the gap where a
+      // demotion or deactivation performed by an admin had no effect until
+      // the token expired naturally or the client called update() itself
+      // (ARCH-11). Applies to SUPER_ADMIN too, since only isActive matters
+      // for them (they have no organization to check).
+      const userId = (token?.id as string) || (token?.sub as string) || null;
+      if (userId) {
         try {
-          const org = await prismaUnscoped.organization.findUnique({
-            where: { id: orgId },
-            select: { status: true, trialEndsAt: true },
+          const dbUser = await prismaUnscoped.user.findUnique({
+            where: { id: userId },
+            select: {
+              role: true,
+              isActive: true,
+              organizationId: true,
+              organization: { select: { status: true, trialEndsAt: true } },
+            },
           });
-          const expired =
-            !!org &&
-            new Date(org.trialEndsAt).getTime() < Date.now() &&
-            (org.status === "TRIAL" || org.status === "ACTIVE");
-          if (
-            !org ||
-            org.status === "SUSPENDED" ||
-            org.status === "CANCELLED" ||
-            expired
-          ) {
+
+          if (!dbUser || !dbUser.isActive) {
             // Returning a session without a user effectively logs them out on next protected request.
             return { ...session, user: undefined as unknown as typeof session.user };
           }
+
+          const isSuperAdmin = dbUser.role === "SUPER_ADMIN";
+          if (!isSuperAdmin && dbUser.organizationId) {
+            const org = dbUser.organization;
+            const expired =
+              !!org &&
+              new Date(org.trialEndsAt).getTime() < Date.now() &&
+              (org.status === "TRIAL" || org.status === "ACTIVE");
+            if (
+              !org ||
+              org.status === "SUSPENDED" ||
+              org.status === "CANCELLED" ||
+              expired
+            ) {
+              return { ...session, user: undefined as unknown as typeof session.user };
+            }
+          }
+
+          // Reflect the freshly-verified values for this session read.
+          token.role = dbUser.role;
+          token.organizationId = dbUser.organizationId ?? null;
+          token.isSuperAdmin = isSuperAdmin;
         } catch (err) {
-          logger.error("[Auth] session-callback org check failed", err);
+          // Fail open on a DB blip rather than locking everyone out — same
+          // trade-off the previous org-only check made.
+          logger.error("[Auth] session-callback user check failed", err);
         }
       }
 

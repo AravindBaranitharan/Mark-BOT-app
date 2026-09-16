@@ -16,7 +16,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Camera, Archive, Filter } from "lucide-react";
+import {
+  Camera,
+  Archive,
+  Filter,
+  Lightbulb,
+  MessageCircleQuestion,
+  PenLine,
+  FileText,
+  Clapperboard,
+  Scissors,
+  Send,
+  CheckCircle,
+  RefreshCw,
+  Ban,
+  Clock,
+} from "lucide-react";
 import { format } from "date-fns";
 import { ShootPipelineCards } from "@/components/teams/shoot-pipeline-cards";
 
@@ -129,31 +144,31 @@ interface TeamMember {
 const STAGE_CONFIG = {
   topics_planning: {
     label: "Topics Planning",
-    emoji: "💡",
+    icon: Lightbulb,
   },
   client_approval_topics: {
     label: "Topics Approval",
-    emoji: "🙋",
+    icon: MessageCircleQuestion,
   },
   script_writing: {
     label: "Script Writing",
-    emoji: "✍️",
+    icon: PenLine,
   },
   client_approval_script: {
     label: "Script Approval",
-    emoji: "📝",
+    icon: FileText,
   },
   shooting: {
     label: "Shoot",
-    emoji: "🎬",
+    icon: Clapperboard,
   },
   editing: {
     label: "Editing",
-    emoji: "✂️",
+    icon: Scissors,
   },
   delivery: {
     label: "Delivery",
-    emoji: "📤",
+    icon: Send,
   },
 };
 
@@ -424,13 +439,13 @@ export default function ArchivedShootsPage() {
   const getStatusIcon = (status: string) => {
     switch (status) {
       case "completed":
-        return "✅";
+        return CheckCircle;
       case "in_progress":
-        return "🔄";
+        return RefreshCw;
       case "blocked":
-        return "🚫";
+        return Ban;
       default:
-        return "⏳";
+        return Clock;
     }
   };
 

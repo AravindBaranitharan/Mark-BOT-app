@@ -24,7 +24,24 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Camera, Archive, Loader2 } from "lucide-react";
+import {
+  Camera,
+  Archive,
+  Loader2,
+  Lightbulb,
+  MessageCircleQuestion,
+  PenLine,
+  FileText,
+  Clapperboard,
+  Scissors,
+  Send,
+  Pin,
+  Circle,
+  CheckCircle,
+  Ban,
+  Video,
+  Clock,
+} from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { toLocalISOString } from "@/lib/utils";
@@ -113,31 +130,31 @@ type StageDeadlineLookupMap = Record<
 const STAGE_CONFIG = {
   topics_planning: {
     label: "Topics Planning",
-    emoji: "💡",
+    icon: Lightbulb,
   },
   client_approval_topics: {
     label: "Topics Approval",
-    emoji: "🙋",
+    icon: MessageCircleQuestion,
   },
   script_writing: {
     label: "Script Writing",
-    emoji: "✍️",
+    icon: PenLine,
   },
   client_approval_script: {
     label: "Script Approval",
-    emoji: "📝",
+    icon: FileText,
   },
   shooting: {
     label: "Shoot",
-    emoji: "🎬",
+    icon: Clapperboard,
   },
   editing: {
     label: "Editing",
-    emoji: "✂️",
+    icon: Scissors,
   },
   delivery: {
     label: "Delivery",
-    emoji: "📤",
+    icon: Send,
   },
 };
 
@@ -165,11 +182,11 @@ const STATUS_LABELS: Record<StageStatus, string> = {
   blocked: "Blocked",
 };
 
-const STATUS_ICONS: Record<StageStatus, string> = {
-  not_started: "⚪",
-  in_progress: "🟡",
-  completed: "✅",
-  blocked: "⛔",
+const STATUS_ICONS: Record<StageStatus, { icon: typeof Circle; className?: string }> = {
+  not_started: { icon: Circle },
+  in_progress: { icon: Circle, className: "fill-yellow-400 text-yellow-400" },
+  completed: { icon: CheckCircle },
+  blocked: { icon: Ban },
 };
 
 const STATUS_PRIORITY: Record<StageStatus, number> = {
@@ -559,7 +576,7 @@ const resolveStageConfig = (stageKey: string) => {
   }
   return {
     label: toTitleCase(stageKey || "Stage"),
-    emoji: "📌",
+    icon: Pin,
   };
 };
 
@@ -964,7 +981,7 @@ export function ShootPipelineCards({
           <span className="flex items-center gap-2">
             <span>Current Stage:</span>
             <span className="flex items-center gap-1 text-gray-900 font-semibold">
-              <span>{stageConfig.emoji}</span>
+              <stageConfig.icon className="h-3.5 w-3.5" />
               <span>{stageConfig.label}</span>
             </span>
           </span>
@@ -1573,7 +1590,7 @@ export function ShootPipelineCards({
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex-1 min-w-0">
                           <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2 truncate">
-                            🎬 {shoot.title}
+                            <Video className="h-5 w-5 flex-shrink-0" /> {shoot.title}
                           </h3>
                           <p className="text-sm text-gray-600">
                             {shoot.client.name}
@@ -1602,7 +1619,7 @@ export function ShootPipelineCards({
                               ];
                             const statusIcon = stage
                               ? getStatusIcon(stage.status)
-                              : "⏳";
+                              : { icon: Clock };
                             const dueDate = (() => {
                               const dateValue =
                                 stage?.dueDate ||
@@ -1621,13 +1638,13 @@ export function ShootPipelineCards({
                                 className="flex items-center justify-between py-1.5 text-xs"
                               >
                                 <div className="flex items-center gap-2 flex-1 min-w-0">
-                                  <span>{config.emoji}</span>
+                                  <config.icon className="h-3.5 w-3.5 flex-shrink-0" />
                                   <span className="font-medium truncate">
                                     {config.label}
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-2 text-gray-600 flex-shrink-0">
-                                  <span>{statusIcon}</span>
+                                  <statusIcon.icon className={`h-3.5 w-3.5 ${statusIcon.className ?? ""}`} />
                                   {dueDate && (
                                     <span className="text-gray-500">
                                       {dueDate}
@@ -1696,7 +1713,7 @@ export function ShootPipelineCards({
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex-1 min-w-0">
                             <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2 truncate">
-                              🎬 {shoot.title}
+                              <Video className="h-5 w-5 flex-shrink-0" /> {shoot.title}
                             </h3>
                             <p className="text-sm text-gray-600">
                               {shoot.client.name}
@@ -1727,7 +1744,7 @@ export function ShootPipelineCards({
                                 ];
                               const statusIcon = stage
                                 ? getStatusIcon(stage.status)
-                                : "⏳";
+                                : { icon: Clock };
                               const dueDate = (() => {
                                 const dateValue =
                                   stage?.dueDate ||
@@ -1747,13 +1764,13 @@ export function ShootPipelineCards({
                                   className="flex items-center justify-between py-1.5 text-xs"
                                 >
                                   <div className="flex items-center gap-2 flex-1 min-w-0">
-                                    <span>{config.emoji}</span>
+                                    <config.icon className="h-3.5 w-3.5 flex-shrink-0" />
                                     <span className="font-medium truncate">
                                       {config.label}
                                     </span>
                                   </div>
                                   <div className="flex items-center gap-2 text-gray-600 flex-shrink-0">
-                                    <span>{statusIcon}</span>
+                                    <statusIcon.icon className={`h-3.5 w-3.5 ${statusIcon.className ?? ""}`} />
                                     {dueDate && (
                                       <span className="text-gray-500">
                                         {dueDate}

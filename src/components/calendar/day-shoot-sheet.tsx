@@ -28,6 +28,7 @@ import {
   ClockIcon,
   AlertCircle,
   Edit,
+  Video,
 } from "lucide-react";
 import { toast } from "sonner";
 import { BookShootDialog } from "./book-shoot-dialog";
@@ -401,7 +402,7 @@ export function DayShootSheet({
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex items-start gap-3">
                         <div className="flex items-center justify-center text-2xl">
-                          🎬
+                          <Video className="h-6 w-6" />
                         </div>
                         <div>
                           <h4 className="font-semibold">{shoot.title}</h4>

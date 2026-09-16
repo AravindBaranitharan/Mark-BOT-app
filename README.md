@@ -105,9 +105,8 @@ AWS_S3_BUCKET_NAME=
 UPSTASH_REDIS_REST_URL=
 UPSTASH_REDIS_REST_TOKEN=
 
-# Ably (real-time)
+# Ably (real-time) — server-only; the browser gets short-lived tokens from /api/ably/token
 ABLY_API_KEY=
-NEXT_PUBLIC_ABLY_API_KEY=
 
 # Email (Resend)
 RESEND_API_KEY=

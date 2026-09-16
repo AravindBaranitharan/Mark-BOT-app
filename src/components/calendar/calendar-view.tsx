@@ -1,7 +1,21 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, memo } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  XCircle,
+  Clapperboard,
+  PenLine,
+  Lightbulb,
+  MessageCircleQuestion,
+  FileText,
+  CheckCircle,
+  Send,
+  Clock,
+  Scissors,
+  Users,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -108,31 +122,35 @@ const EventCard = memo(
       >
         <div className="flex flex-col gap-0.5 w-full">
           <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
-            <span className="text-xs sm:text-sm flex-shrink-0">
-              {event.status === "cancelled"
-                ? "❌"
-                : event.type === "shoot"
-                  ? "🎬"
-                  : event.type === "script_deadline"
-                    ? "✍️"
-                    : event.type === "topic_deadline"
-                      ? "💡"
-                      : event.type === "client_topics_approval"
-                        ? "🙋"
-                        : event.type === "client_scripts_approval"
-                          ? "📝"
-                          : event.type === "approval_deadline"
-                            ? "✅"
-                            : event.type === "shoot_deadline"
-                              ? "🎬"
-                              : event.type === "delivery_deadline"
-                                ? "📤"
-                                : event.type === "deadline"
-                                  ? "⏰"
-                                  : event.type === "edit"
-                                    ? "✂️"
-                                    : "👥"}
-            </span>
+            {(() => {
+              const EventIcon =
+                event.status === "cancelled"
+                  ? XCircle
+                  : event.type === "shoot"
+                    ? Clapperboard
+                    : event.type === "script_deadline"
+                      ? PenLine
+                      : event.type === "topic_deadline"
+                        ? Lightbulb
+                        : event.type === "client_topics_approval"
+                          ? MessageCircleQuestion
+                          : event.type === "client_scripts_approval"
+                            ? FileText
+                            : event.type === "approval_deadline"
+                              ? CheckCircle
+                              : event.type === "shoot_deadline"
+                                ? Clapperboard
+                                : event.type === "delivery_deadline"
+                                  ? Send
+                                  : event.type === "deadline"
+                                    ? Clock
+                                    : event.type === "edit"
+                                      ? Scissors
+                                      : Users;
+              return (
+                <EventIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5 flex-shrink-0" />
+              );
+            })()}
             <span className="truncate font-medium min-w-0 flex-1">
               {(() => {
                 // For deadline types, always show the deadline title

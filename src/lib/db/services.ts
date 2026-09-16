@@ -485,17 +485,83 @@ export const teamService = {
   },
 };
 
+function buildClientListWhere(
+  teamId?: string,
+  includeInactive: boolean = false,
+  search?: string,
+  isActiveFilter?: boolean,
+) {
+  const trimmedSearch = search?.trim();
+  return {
+    // An explicit status filter (active/inactive) always wins over the
+    // role-based includeInactive default.
+    ...(isActiveFilter !== undefined
+      ? { isActive: isActiveFilter }
+      : includeInactive
+        ? {}
+        : { isActive: true }),
+    ...(teamId && { teamId }),
+    ...(trimmedSearch && {
+      OR: [
+        { name: { contains: trimmedSearch, mode: "insensitive" as const } },
+        { email: { contains: trimmedSearch, mode: "insensitive" as const } },
+        { company: { contains: trimmedSearch, mode: "insensitive" as const } },
+      ],
+    }),
+  };
+}
+
 // Client Services
 export const clientService = {
   /**
-   * Lightweight list for dashboard and GET /api/clients: minimal fields, no projects/pipelines.
+   * Scheduled-shoot count across ALL clients matching the same filters as
+   * findAllForList (not just the current page) — used for the "Total Shoots"
+   * stat, which must stay accurate once the list is paginated.
    */
-  async findAllForList(teamId?: string, includeInactive: boolean = false) {
-    const clients = await prisma.client.findMany({
+  async countScheduledShootsForList(
+    teamId?: string,
+    includeInactive: boolean = false,
+    search?: string,
+    isActiveFilter?: boolean,
+  ) {
+    return prisma.shoot.count({
       where: {
-        ...(includeInactive ? {} : { isActive: true }),
-        ...(teamId && { teamId }),
+        status: "scheduled",
+        client: buildClientListWhere(teamId, includeInactive, search, isActiveFilter),
       },
+    });
+  },
+
+  /**
+   * Total count matching the same filters as findAllForList, for pagination metadata.
+   */
+  async countForList(
+    teamId?: string,
+    includeInactive: boolean = false,
+    search?: string,
+    isActiveFilter?: boolean,
+  ) {
+    return prisma.client.count({
+      where: buildClientListWhere(teamId, includeInactive, search, isActiveFilter),
+    });
+  },
+
+  /**
+   * Lightweight list for dashboard and GET /api/clients: minimal fields, no projects/pipelines.
+   * Pass `take`/`skip` to page results; omit them for the full (unpaginated) list.
+   */
+  async findAllForList(
+    teamId?: string,
+    includeInactive: boolean = false,
+    options?: { search?: string; take?: number; skip?: number; isActiveFilter?: boolean },
+  ) {
+    const clients = await prisma.client.findMany({
+      where: buildClientListWhere(
+        teamId,
+        includeInactive,
+        options?.search,
+        options?.isActiveFilter,
+      ),
       select: {
         id: true,
         name: true,
@@ -510,6 +576,9 @@ export const clientService = {
           select: { status: true },
         },
       },
+      orderBy: { name: "asc" },
+      ...(options?.take !== undefined && { take: options.take }),
+      ...(options?.skip !== undefined && { skip: options.skip }),
     });
 
     const clientIds = clients.map((c) => c.id);

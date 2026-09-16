@@ -6,6 +6,7 @@ import { createActivityLog } from "@/lib/utils/activity-logger";
 import { AWS_S3_BUCKET, getPresignedDownloadUrl } from "@/lib/s3";
 import { publish } from "@/lib/pubsub";
 import { invalidateNotificationsCache } from "@/lib/cache/notifications";
+import { validateUpload, contentDispositionFor } from "@/lib/uploads/validate-upload";
 
 export const maxDuration = 300; // 5 min for large files
 
@@ -43,6 +44,14 @@ export async function POST(request: NextRequest) {
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
+    const validation = validateUpload(file.type, file.size, buffer);
+    if (!validation.ok) {
+      return NextResponse.json(
+        { success: false, error: validation.error },
+        { status: 400 },
+      );
+    }
+
     const timestamp = Date.now();
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const s3Key = `assets/${timestamp}_${safeName}`;
@@ -53,6 +62,7 @@ export async function POST(request: NextRequest) {
         Key: s3Key,
         Body: buffer,
         ContentType: file.type,
+        ContentDisposition: contentDispositionFor(validation.family!),
       }),
     );
 

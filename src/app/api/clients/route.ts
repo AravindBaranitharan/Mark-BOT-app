@@ -53,32 +53,76 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Get teamId from query params if needed
+    // Get teamId/pagination/search/status from query params
     const { searchParams } = new URL(request.url);
     const teamId = searchParams.get("teamId") || undefined;
+    const search = searchParams.get("search") || undefined;
+    const statusParam = searchParams.get("status"); // "active" | "inactive" | null (all)
+    const isActiveFilter =
+      statusParam === "active" ? true : statusParam === "inactive" ? false : undefined;
+    const limit = Math.min(
+      parseInt(searchParams.get("limit") || "50", 10) || 50,
+      200,
+    );
+    const offset = Math.max(
+      parseInt(searchParams.get("offset") || "0", 10) || 0,
+      0,
+    );
 
     // Include inactive clients for Directors and Project Managers to show accurate stats
     const includeInactive = ["DIRECTOR", "PROJECT_MANAGER"].includes(userRole);
 
-    // Try cache first
-    const cachedClients = await getCachedClients(teamId, includeInactive);
-    if (cachedClients) {
-      return NextResponse.json({
-        success: true,
-        data: cachedClients,
-        cached: true,
-      });
+    // Only cache the plain first page (no search/status filter) — paginated
+    // or filtered results aren't worth caching given how many distinct keys
+    // they'd produce.
+    const cacheable = offset === 0 && !search && isActiveFilter === undefined;
+
+    if (cacheable) {
+      const cachedClients = await getCachedClients(teamId, includeInactive, limit);
+      if (cachedClients) {
+        return NextResponse.json({
+          success: true,
+          data: cachedClients.data,
+          pagination: cachedClients.pagination,
+          cached: true,
+        });
+      }
     }
 
     // Fetch from database (lightweight list: no projects/pipelines)
-    const clients = await clientService.findAllForList(teamId, includeInactive);
+    const [clients, total, activeCount, scheduledShootsTotal] = await Promise.all([
+      clientService.findAllForList(teamId, includeInactive, {
+        search,
+        take: limit,
+        skip: offset,
+        isActiveFilter,
+      }),
+      clientService.countForList(teamId, includeInactive, search, isActiveFilter),
+      // Active count ignores the status filter so the UI can always show a
+      // true "N active" figure regardless of which status tab is selected.
+      clientService.countForList(teamId, includeInactive, search, true),
+      // Aggregate across all matching clients, not just this page, so the
+      // "Total Shoots" stat stays accurate under pagination.
+      clientService.countScheduledShootsForList(teamId, includeInactive, search, isActiveFilter),
+    ]);
 
-    // Cache the result
-    await cacheClients(clients, teamId, includeInactive);
+    const pagination = {
+      total,
+      activeCount,
+      scheduledShootsTotal,
+      limit,
+      offset,
+      hasMore: offset + limit < total,
+    };
+
+    if (cacheable) {
+      await cacheClients({ data: clients, pagination }, teamId, includeInactive, limit);
+    }
 
     return NextResponse.json({
       success: true,
       data: clients,
+      pagination,
     });
   } catch (error) {
     logger.error("Clients fetch error:", error);

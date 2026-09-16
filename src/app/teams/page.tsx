@@ -18,6 +18,7 @@ import {
   Edit,
   Save,
   X,
+  AlertTriangle,
 } from "lucide-react";
 import { TeamCard } from "@/components/teams/team-card";
 import { SortableTeamCard } from "@/components/teams/sortable-team-card";
@@ -514,10 +515,13 @@ export default function TeamsPage() {
               . This action cannot be undone.
               {teamToDelete && teamToDelete.members.length > 0 && (
                 <div className="mt-3 p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-md">
-                  <p className="text-sm text-amber-800 dark:text-amber-200">
-                    ⚠️ This team has {teamToDelete.members.length} member
-                    {teamToDelete.members.length > 1 ? "s" : ""}. They will be
-                    removed from this team.
+                  <p className="text-sm text-amber-800 dark:text-amber-200 flex items-start gap-1.5">
+                    <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5" />
+                    <span>
+                      This team has {teamToDelete.members.length} member
+                      {teamToDelete.members.length > 1 ? "s" : ""}. They will be
+                      removed from this team.
+                    </span>
                   </p>
                 </div>
               )}

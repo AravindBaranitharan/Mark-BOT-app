@@ -8,26 +8,31 @@ import {
 } from "./index";
 
 /**
- * Get cached client list
+ * Get cached client list (first page only — see cacheClients)
  */
 export async function getCachedClients(
   teamId?: string,
   includeInactive: boolean = false,
-): Promise<any[] | null> {
-  const cacheKey = `clients:list:${teamId || "all"}:${includeInactive}`;
-  return getCache<any[]>(cacheKey);
+  limit: number = 50,
+): Promise<{ data: any[]; pagination: Record<string, number | boolean> } | null> {
+  const cacheKey = `clients:list:${teamId || "all"}:${includeInactive}:${limit}`;
+  return getCache<{ data: any[]; pagination: Record<string, number | boolean> }>(
+    cacheKey,
+  );
 }
 
 /**
- * Cache client list
+ * Cache client list. Callers only cache the plain first page (offset 0, no
+ * search) — paginated/search results aren't cached.
  */
 export async function cacheClients(
-  clients: any[],
+  result: { data: any[]; pagination: Record<string, number | boolean> },
   teamId?: string,
   includeInactive: boolean = false,
+  limit: number = 50,
 ): Promise<void> {
-  const cacheKey = `clients:list:${teamId || "all"}:${includeInactive}`;
-  await setCache(cacheKey, clients, CACHE_TTL.CLIENT_LIST);
+  const cacheKey = `clients:list:${teamId || "all"}:${includeInactive}:${limit}`;
+  await setCache(cacheKey, result, CACHE_TTL.CLIENT_LIST);
 }
 
 const clientByIdKey = (id: string) => `clients:byid:${id}`;

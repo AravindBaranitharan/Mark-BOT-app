@@ -11,7 +11,25 @@ import {
 } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Calendar, Clock, User, MapPin, Edit, Trash2, Target, FileText, CheckCircle } from "lucide-react";
+import {
+  Calendar,
+  Clock,
+  User,
+  MapPin,
+  Edit,
+  Trash2,
+  Target,
+  FileText,
+  CheckCircle,
+  Lightbulb,
+  MessageCircleQuestion,
+  PenLine,
+  Scissors,
+  Send,
+  Clapperboard,
+  Video,
+  type LucideIcon,
+} from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import {
@@ -235,40 +253,40 @@ export function DateDetailsDialog({
     );
   });
 
-  const getDeadlineIcon = (type: string) => {
-    // Map deadline types to emoji icons matching the team calendar
+  const getDeadlineIcon = (type: string): LucideIcon => {
+    // Map deadline types to icons matching the team calendar
     if (
       type === "topics_planning" ||
       type.startsWith("topic") ||
       type === "topic"
     ) {
-      return "💡"; // topic_deadline
+      return Lightbulb; // topic_deadline
     } else if (
       type === "client_approval_topics" ||
       type === "client_topics_approval"
     ) {
-      return "🙋"; // client_topics_approval
+      return MessageCircleQuestion; // client_topics_approval
     } else if (
       type === "client_approval_script" ||
       type === "client_scripts_approval"
     ) {
-      return "📝"; // client_scripts_approval
+      return FileText; // client_scripts_approval
     } else if (type.includes("approval") || type === "approval") {
-      return "✅"; // approval_deadline
+      return CheckCircle; // approval_deadline
     } else if (
       type === "script_writing" ||
       type.startsWith("script") ||
       type === "script"
     ) {
-      return "✍️"; // script_deadline
+      return PenLine; // script_deadline
     } else if (type === "editing" || type === "edit") {
-      return "✂️"; // edit
+      return Scissors; // edit
     } else if (type === "delivery" || type === "delivery_deadline") {
-      return "📤"; // delivery_deadline
+      return Send; // delivery_deadline
     } else if (type === "shooting" || type === "shoot_deadline") {
-      return "🎬"; // shoot_deadline
+      return Clapperboard; // shoot_deadline
     }
-    return "⏰"; // default deadline
+    return Clock; // default deadline
   };
 
   const getStatusColor = (status: string) => {
@@ -432,7 +450,7 @@ export function DateDetailsDialog({
           {dateShoots.length > 0 && (
             <div className="space-y-3">
               <h3 className="text-lg font-semibold flex items-center gap-2">
-                📹 Shoots ({dateShoots.length})
+                <Video className="h-5 w-5" /> Shoots ({dateShoots.length})
               </h3>
               <div className="space-y-2">
                 {dateShoots.map((shoot) => (
@@ -447,7 +465,7 @@ export function DateDetailsDialog({
                     <div className="flex items-start justify-between mb-2">
                       <div className="flex items-start gap-3">
                         <div className="flex items-center justify-center text-2xl">
-                          🎬
+                          <Video className="h-6 w-6" />
                         </div>
                         <div>
                           <h4 className="font-semibold">{shoot.title}</h4>
@@ -501,7 +519,7 @@ export function DateDetailsDialog({
           {dateDeadlines.length > 0 && (
             <div className="space-y-3">
               <h3 className="text-lg font-semibold flex items-center gap-2">
-                ⏰ Deadlines ({dateDeadlines.length})
+                <Clock className="h-5 w-5" /> Deadlines ({dateDeadlines.length})
               </h3>
               <div className="space-y-2">
                 {dateDeadlines.map((deadline) => (
@@ -512,7 +530,10 @@ export function DateDetailsDialog({
                     <div className="flex items-start justify-between mb-2">
                       <div className="flex items-start gap-3">
                         <div className="flex items-center justify-center text-2xl">
-                          {getDeadlineIcon(deadline.type)}
+                          {(() => {
+                            const DeadlineIcon = getDeadlineIcon(deadline.type);
+                            return <DeadlineIcon className="h-6 w-6" />;
+                          })()}
                         </div>
                         <div className="flex-1">
                           <h4 className="font-semibold">{deadline.title}</h4>
@@ -601,7 +622,7 @@ export function DateDetailsDialog({
                       >
                         <div className="flex items-start gap-2">
                           <div className="flex items-center justify-center text-xl flex-shrink-0">
-                            🎬
+                            <Video className="h-5 w-5" />
                           </div>
                           <div className="flex-1 min-w-0">
                             <h5 className="font-semibold text-sm truncate">

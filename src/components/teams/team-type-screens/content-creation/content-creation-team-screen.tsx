@@ -1251,7 +1251,7 @@ export function ContentCreationTeamScreen({
                               <td className="p-4">
                                 <div className="space-y-1">
                                   <div className="flex items-center gap-2">
-                                    <span className="text-lg">🎬</span>
+                                    <Video className="h-[18px] w-[18px]" />
                                     <h4 className="font-semibold">
                                       {shoot.title}
                                     </h4>

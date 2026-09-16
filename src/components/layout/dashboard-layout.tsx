@@ -77,7 +77,7 @@ export function DashboardLayout({
   // Memoize the header to prevent unnecessary re-renders
   const header = useMemo(
     () => (
-      <header className="flex h-14 sm:h-16 shrink-0 items-center justify-between gap-2 sm:gap-4 px-4 sm:px-6 bg-white z-50 w-full border-b border-[rgba(14,15,12,0.12)]">
+      <header className="flex h-14 sm:h-16 shrink-0 items-center justify-between gap-2 sm:gap-4 px-4 sm:px-6 bg-background z-50 w-full border-b border-border">
         <div />
         <div className="flex items-center gap-2 sm:gap-4 flex-shrink-0">
           {!isClient && <NotificationBell />}
