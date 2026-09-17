@@ -687,12 +687,15 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    // BACK-03: bound the query even though this list is already scoped to a
+    // single shoot (defense in depth against a pathologically large shoot).
     const reels = await prisma.reel.findMany({
       where: { shootId },
       orderBy: [
         { displayOrder: "asc" }, // Order by displayOrder first if available
         { createdAt: "asc" }, // Fallback to creation order
       ],
+      take: 1000,
     });
 
     await cacheReels(reels, shootId);

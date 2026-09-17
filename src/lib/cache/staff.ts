@@ -6,31 +6,35 @@ import {
 } from "./index";
 import { logger } from "@/lib/logger";
 
-function listKey(teamId?: string, position?: string): string {
+function listKey(teamId?: string, position?: string, limit?: number): string {
   const t = teamId ?? "all";
   const p = position ?? "all";
-  return `staff:list:${t}:${p}`;
+  const l = limit ?? "default";
+  return `staff:list:${t}:${p}:${l}`;
 }
 
 /**
- * Get cached staff list (optionally filtered by teamId and position).
+ * Get cached staff list (first page only — see setCachedStaffList).
  */
 export async function getCachedStaffList(
   teamId?: string,
   position?: string,
-): Promise<any[] | null> {
-  return getCache<any[]>(listKey(teamId, position));
+  limit?: number,
+): Promise<{ data: any[]; total: number } | null> {
+  return getCache<{ data: any[]; total: number }>(listKey(teamId, position, limit));
 }
 
 /**
- * Cache staff list.
+ * Cache staff list. Callers only cache the plain first page (offset 0) —
+ * paginated results aren't cached (see BACK-03).
  */
 export async function setCachedStaffList(
-  staff: any[],
+  staff: { data: any[]; total: number },
   teamId?: string,
   position?: string,
+  limit?: number,
 ): Promise<void> {
-  await setCache(listKey(teamId, position), staff, CACHE_TTL.STAFF_LIST);
+  await setCache(listKey(teamId, position, limit), staff, CACHE_TTL.STAFF_LIST);
 }
 
 /**

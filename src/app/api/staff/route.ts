@@ -26,22 +26,46 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const teamId = searchParams.get("teamId") || undefined;
     const position = searchParams.get("position") || undefined;
+    // BACK-03: this endpoint had no take/skip at all — add bounded pagination.
+    const limit = Math.min(
+      parseInt(searchParams.get("limit") || "500", 10) || 500,
+      1000,
+    );
+    const offset = Math.max(
+      parseInt(searchParams.get("offset") || "0", 10) || 0,
+      0,
+    );
+    const cacheable = offset === 0;
 
-    const cached = await getCachedStaffList(teamId, position);
-    if (cached != null) {
-      return NextResponse.json({ success: true, data: cached });
+    if (cacheable) {
+      const cached = await getCachedStaffList(teamId, position, limit);
+      if (cached != null) {
+        return NextResponse.json({
+          success: true,
+          data: cached.data,
+          pagination: {
+            total: cached.total,
+            limit,
+            offset,
+            hasMore: offset + limit < cached.total,
+          },
+        });
+      }
     }
 
-    const staff = await staffService.findAll({
-      teamId,
-      position,
-    });
+    const { data: staff, total } = await staffService.findAll(
+      { teamId, position },
+      { take: limit, skip: offset },
+    );
 
-    await setCachedStaffList(staff, teamId, position);
+    if (cacheable) {
+      await setCachedStaffList({ data: staff, total }, teamId, position, limit);
+    }
 
     return NextResponse.json({
       success: true,
       data: staff,
+      pagination: { total, limit, offset, hasMore: offset + limit < total },
     });
   } catch (error) {
     logger.error("Staff fetch error:", error);

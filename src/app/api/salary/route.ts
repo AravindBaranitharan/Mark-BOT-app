@@ -22,6 +22,12 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const userId = searchParams.get("userId");
     const year = searchParams.get("year") ? parseInt(searchParams.get("year")!) : new Date().getFullYear();
+    // BACK-03: neither query had a ceiling — add a bounded take (records are
+    // naturally small per user/year, but "all staff, all months" has no cap).
+    const limit = Math.min(
+      parseInt(searchParams.get("limit") || "1000", 10) || 1000,
+      2000,
+    );
 
     const where: any = { year };
     if (userId) where.userId = userId;
@@ -30,6 +36,7 @@ export async function GET(req: NextRequest) {
       where,
       include: { user: { select: { id: true, name: true, email: true, salary: true, position: true } } },
       orderBy: [{ year: "desc" }, { month: "desc" }],
+      take: limit,
     });
 
     // Also fetch advances for the same users
@@ -39,6 +46,7 @@ export async function GET(req: NextRequest) {
       where: advWhere,
       include: { user: { select: { id: true, name: true } } },
       orderBy: { date: "desc" },
+      take: limit,
     });
 
     return NextResponse.json({ success: true, records, advances });

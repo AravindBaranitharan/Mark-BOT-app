@@ -96,6 +96,9 @@ export async function GET(request: NextRequest) {
         },
       },
       orderBy: { date: "asc" },
+      // BACK-03: with no `date` filter this had no ceiling (whole team
+      // history) — bound it.
+      take: 2000,
     });
 
     return NextResponse.json({

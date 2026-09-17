@@ -44,9 +44,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: true, data: cached });
     }
 
+    // BACK-03: bound the query even though this list is already scoped to a
+    // single shoot (defense in depth against a pathologically large shoot).
     const topics = await prisma.topic.findMany({
       where: { shootId },
       orderBy: { name: "asc" },
+      take: 1000,
     });
 
     await setCachedTopics(shootId, topics);

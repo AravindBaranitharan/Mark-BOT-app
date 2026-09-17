@@ -12,24 +12,43 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const status = searchParams.get("status");
     const search = searchParams.get("search");
+    // BACK-03: this endpoint had no take/skip at all — add bounded pagination.
+    const limit = Math.min(
+      parseInt(searchParams.get("limit") || "200", 10) || 200,
+      500,
+    );
+    const offset = Math.max(
+      parseInt(searchParams.get("offset") || "0", 10) || 0,
+      0,
+    );
 
-    const invoices = await prisma.invoice.findMany({
-      where: {
-        ...(status && status !== "all" ? { status: status.toUpperCase() as InvoiceStatus } : {}),
-        ...(search
-          ? {
-              OR: [
-                { number: { contains: search, mode: "insensitive" } },
-                { client: { name: { contains: search, mode: "insensitive" } } },
-              ],
-            }
-          : {}),
-      },
-      include: { client: { select: { id: true, name: true, email: true, niche: true } }, creator: { select: { name: true } } },
-      orderBy: { createdAt: "desc" },
+    const where = {
+      ...(status && status !== "all" ? { status: status.toUpperCase() as InvoiceStatus } : {}),
+      ...(search
+        ? {
+            OR: [
+              { number: { contains: search, mode: "insensitive" as const } },
+              { client: { name: { contains: search, mode: "insensitive" as const } } },
+            ],
+          }
+        : {}),
+    };
+
+    const [invoices, total] = await Promise.all([
+      prisma.invoice.findMany({
+        where,
+        include: { client: { select: { id: true, name: true, email: true, niche: true } }, creator: { select: { name: true } } },
+        orderBy: { createdAt: "desc" },
+        take: limit,
+        skip: offset,
+      }),
+      prisma.invoice.count({ where }),
+    ]);
+
+    return NextResponse.json({
+      invoices,
+      pagination: { total, limit, offset, hasMore: offset + limit < total },
     });
-
-    return NextResponse.json({ invoices });
   } catch (error) {
     console.error("[invoices GET]", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

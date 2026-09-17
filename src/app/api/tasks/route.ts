@@ -13,6 +13,7 @@ import {
   invalidateTasksListCache,
 } from "@/lib/cache/tasks-list";
 import { requirePermission } from "@/lib/rbac/guard";
+import { isOwnedByCallerOrg } from "@/lib/db/assert-owned";
 
 export async function GET(request: NextRequest) {
   try {
@@ -28,13 +29,39 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const assigneeId = searchParams.get("assigneeId") || undefined;
     const projectId = searchParams.get("projectId") || undefined;
+    // BACK-04: taskService.findAll used a hard take with no skip/count, so
+    // rows beyond the cap silently never appeared. Real skip/take pagination
+    // plus a total count now let callers tell they're truncated.
+    const limit = Math.min(
+      parseInt(searchParams.get("limit") || "500", 10) || 500,
+      1000,
+    );
+    const offset = Math.max(
+      parseInt(searchParams.get("offset") || "0", 10) || 0,
+      0,
+    );
+    const cacheable = offset === 0;
 
-    const cached = await getCachedTasksList(assigneeId, projectId);
-    if (cached != null) {
-      return NextResponse.json({ success: true, data: cached });
+    if (cacheable) {
+      const cached = await getCachedTasksList(assigneeId, projectId, limit);
+      if (cached != null) {
+        return NextResponse.json({
+          success: true,
+          data: cached.data,
+          pagination: {
+            total: cached.total,
+            limit,
+            offset,
+            hasMore: offset + limit < cached.total,
+          },
+        });
+      }
     }
 
-    const tasks = await taskService.findAll(assigneeId, projectId);
+    const [tasks, total] = await Promise.all([
+      taskService.findAll(assigneeId, projectId, { take: limit, skip: offset }),
+      taskService.count(assigneeId, projectId),
+    ]);
 
     const mapped = tasks.map((task) => ({
       id: task.id,
@@ -49,11 +76,14 @@ export async function GET(request: NextRequest) {
       project: task.project,
     }));
 
-    await setCachedTasksList(mapped, assigneeId, projectId);
+    if (cacheable) {
+      await setCachedTasksList({ data: mapped, total }, assigneeId, projectId, limit);
+    }
 
     return NextResponse.json({
       success: true,
       data: mapped,
+      pagination: { total, limit, offset, hasMore: offset + limit < total },
     });
   } catch (error) {
     logger.error("Tasks fetch error:", error);
@@ -82,6 +112,25 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const validatedData = createTaskSchema.parse(body);
+
+    // BACK-02: projectId/assigneeId arrive from the request body with no
+    // guarantee they belong to the caller's own org — verify both before
+    // they're trusted as foreign keys on the new Task.
+    if (!(await isOwnedByCallerOrg("project", validatedData.projectId))) {
+      return NextResponse.json(
+        { success: false, error: "Invalid project" },
+        { status: 400 },
+      );
+    }
+    if (
+      validatedData.assigneeId &&
+      !(await isOwnedByCallerOrg("user", validatedData.assigneeId))
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Invalid assignee" },
+        { status: 400 },
+      );
+    }
 
     const task = await taskService.create({
       ...validatedData,

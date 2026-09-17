@@ -109,6 +109,9 @@ export async function GET(request: NextRequest) {
       orderBy: {
         dueDate: "asc",
       },
+      // BACK-03: this list had no ceiling — bound it even though it's
+      // already scoped to a team/client/shoot set.
+      take: 2000,
     });
 
     await cacheDeadlines(deadlines, cacheKeyTeamId, clientId, shootIds);

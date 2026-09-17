@@ -9,6 +9,7 @@ import { publish } from "@/lib/pubsub";
 import { invalidatePipelineCache } from "@/lib/cache/pipeline";
 import { invalidateTasksListCache } from "@/lib/cache/tasks-list";
 import { requirePermission, requirePermissionOrOwner } from "@/lib/rbac/guard";
+import { isOwnedByCallerOrg } from "@/lib/db/assert-owned";
 
 type RouteContext = {
   params: Promise<{
@@ -141,6 +142,20 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         data: { ...task, dueDate: task.dueDate?.toISOString() ?? null },
         message: "Task status updated successfully",
       });
+    }
+
+    // BACK-02: assigneeId arrives from the request body with no guarantee it
+    // belongs to the caller's own org — verify before it's trusted as a
+    // foreign key on the Task.
+    if (
+      body.assigneeId !== undefined &&
+      body.assigneeId !== null &&
+      !(await isOwnedByCallerOrg("user", body.assigneeId))
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Invalid assignee" },
+        { status: 400 },
+      );
     }
 
     // For combined updates (title/description/assignee/dueDate/status together)

@@ -18,11 +18,11 @@ Total Issues Audited: 35
 | ARCH-10 | Security | Medium | Asset upload has no server-side MIME allowlist or file-size cap; only the generi... | Confirmed | **Completed** | ARCH #10 |
 | ARCH-11 | Security | Medium | Role/org claims are cached in the JWT at sign-in and only refresh on explicit cl... | Confirmed | **Completed** | ARCH #11 |
 | ARCH-12 | Security | Low | POST /api/super-admin/organizations returns the new director's plaintext temp pa... | Confirmed | **Pending** | ARCH #12 |
-| BACK-01 | Security | Critical | publish() sends messages to Redis/Ably on channel names not namespaced by organi... | Confirmed | **Pending** | BACK #1 |
-| BACK-02 | Security | Medium | POST /api/tasks accepts projectId/assigneeId from the request body with no check... | Confirmed | **Pending** | BACK #2 |
-| BACK-03 | Backend/Scalability | Medium | GET /api/clients, /invoices, /staff, /reels, /salary, /topics, /deadlines, /dail... | Confirmed | **Pending** | BACK #3 |
-| BACK-04 | Backend/Scalability | Medium | GET /api/shoots and taskService.findAll cap results via a hard take (500-2000) w... | Confirmed | **Pending** | BACK #4 |
-| BACK-05 | Backend/Scalability | Low | GET /api/mobile/dashboard/stats computes aggregates by pulling full row sets int... | Confirmed | **Pending** | BACK #5 |
+| BACK-01 | Security | Critical | publish() sends messages to Redis/Ably on channel names not namespaced by organi... | Confirmed | **Completed** | BACK #1 |
+| BACK-02 | Security | Medium | POST /api/tasks accepts projectId/assigneeId from the request body with no check... | Confirmed | **Completed** | BACK #2 |
+| BACK-03 | Backend/Scalability | Medium | GET /api/clients, /invoices, /staff, /reels, /salary, /topics, /deadlines, /dail... | Confirmed | **Completed** | BACK #3 |
+| BACK-04 | Backend/Scalability | Medium | GET /api/shoots and taskService.findAll cap results via a hard take (500-2000) w... | Confirmed | **Completed** | BACK #4 |
+| BACK-05 | Backend/Scalability | Low | GET /api/mobile/dashboard/stats computes aggregates by pulling full row sets int... | Confirmed | **Completed** | BACK #5 |
 | FRONT-01 | Security | Critical | Same root cause as ARCH-03 - the raw Ably key is embedded and used directly in a... | Confirmed | **Pending** | FRONT #1 |
 | FRONT-02 | Security | Medium | Multiple components gate action buttons behind client-computed role checks (e.g.... | Confirmed | **Pending** | FRONT #2 |
 | FRONT-03 | Frontend/Scalability | High | No client-side pagination, infinite scroll, or list virtualization anywhere; Cli... | Confirmed | **Pending** | FRONT #3 |
@@ -266,7 +266,7 @@ Unnecessary exposure of a live credential in logs/devtools/proxies, though the e
 - **Category:** Security
 - **Severity:** Critical
 - **Audit Status:** Confirmed
-- **Resolution Status:** **Pending**
+- **Resolution Status:** **Completed** — publish() now namespaces every Redis/Ably channel as `org:{organizationId}:...`, derived server-side per request (session cookie or mobile JWT), mirroring the ARCH-02 tenant-cache-prefix pattern. The Ably token route grants capability only on the caller's own org-prefixed channels, and the client `useAblyChannel(s)` hooks scope subscriptions the same way — all centralized in `src/lib/realtime/channel-scope.ts`, so no call site changes were needed at the ~100 publish() sites or the 30+ components that subscribe.
 - **Source:** BACK #1
 
 #### Impact
@@ -284,7 +284,7 @@ Reproducible during normal use with no attacker needed: Org A's open browser tab
 - **Category:** Security
 - **Severity:** Medium
 - **Audit Status:** Confirmed
-- **Resolution Status:** **Pending**
+- **Resolution Status:** **Completed** — added `isOwnedByCallerOrg()` (`src/lib/db/assert-owned.ts`), which relies on the tenant-scoping Prisma extension to confirm a `project`/`user` id resolves within the caller's org. Wired into `POST /api/tasks` (projectId + assigneeId) and `PATCH /api/tasks/[id]` (assigneeId reassignment); a foreign-org id now returns 400 instead of being trusted as a FK.
 - **Source:** BACK #2
 
 #### Impact
@@ -302,7 +302,7 @@ If a foreign-org id is obtained (e.g. via BACK-01's leak), a Task's project/assi
 - **Category:** Backend/Scalability
 - **Severity:** Medium
 - **Audit Status:** Confirmed
-- **Resolution Status:** **Pending**
+- **Resolution Status:** **Completed** — `/api/clients` already had pagination from a prior fix. Added `limit`/`skip`/`total` (mirroring `/api/activity-logs`) to `/api/invoices` and `/api/staff` (`staffService.findAll` now returns `{data, total}`), and added a bounded `take` cap to `/api/reels`, `/api/salary`, `/api/topics`, `/api/deadlines`, `/api/daily-todos` (all previously fully unbounded). `/api/pipeline` inherits the BACK-04 fix to `taskService.findAll`.
 - **Source:** BACK #3
 
 #### Impact
@@ -320,7 +320,7 @@ Query cost and response size scale linearly with total row count with no ceiling
 - **Category:** Backend/Scalability
 - **Severity:** Medium
 - **Audit Status:** Confirmed
-- **Resolution Status:** **Pending**
+- **Resolution Status:** **Completed** — `/api/shoots` now does real `skip`/`take` pagination plus a `prisma.shoot.count()`, returning a `pagination: {total, limit, offset, hasMore}` block instead of a silent hard cap. `taskService.findAll` gained `skip` support and a new `taskService.count()`; `GET /api/tasks` uses both to expose the same `pagination` metadata.
 - **Source:** BACK #4
 
 #### Impact
@@ -338,7 +338,7 @@ Data can be silently hidden from calendar views/dashboards/exports once an org e
 - **Category:** Backend/Scalability
 - **Severity:** Low
 - **Audit Status:** Confirmed
-- **Resolution Status:** **Pending**
+- **Resolution Status:** **Completed** — rewrote `getDirectorStats`, `getProjectManagerStats`, `getTeamMemberStats`, and `getAccountantStats` in `/api/mobile/dashboard/stats` to use `count()`/`aggregate()`/`groupBy()` (via the existing `projectService.getCountsForDashboard()` / `invoiceService.getCountsForDashboard()` / `invoiceService.findRecent()` helpers already used by the web dashboard, plus a new `taskService.count()`) instead of pulling entire projects/clients/invoices/tasks tables into JS just to `.length`/`.reduce()` them. The accountant branch alone dropped from 4 full-table invoice scans to 1 aggregation query.
 - **Source:** BACK #5
 
 #### Impact

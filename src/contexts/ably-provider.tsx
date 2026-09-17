@@ -1,11 +1,15 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useState } from "react";
+import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import type { Message, Realtime } from "ably";
+import { resolveChannelOrgPrefix, scopeChannel } from "@/lib/realtime/channel-scope";
 
 /** Event name used for all server-published messages (must match src/lib/realtime.ts) */
 const ABLY_UPDATE_EVENT = "update";
+
+/** Separator used to join/split multi-channel keys for useMemo/useEffect deps. */
+const CHANNEL_KEY_SEP = String.fromCharCode(31);
 
 type AblyClient = Realtime | null;
 
@@ -65,6 +69,24 @@ export function useAbly(): AblyClient {
 }
 
 /**
+ * The caller's org channel-namespace prefix ("org:{organizationId}:...",
+ * see BACK-01), or null while the session hasn't loaded yet. Every channel
+ * name passed to useAblyChannel(s) is scoped through this before
+ * subscribing, so components keep using bare names (e.g. "clients:updated")
+ * while the actual Ably/Redis traffic stays tenant-isolated.
+ */
+function useChannelOrgPrefix(): string | null {
+  const { data: session, status } = useSession();
+  const hasUser = !!session?.user;
+  const organizationId = session?.user?.organizationId ?? null;
+  const isSuperAdmin = session?.user?.isSuperAdmin ?? false;
+  return useMemo(() => {
+    if (status !== "authenticated" || !hasUser) return null;
+    return resolveChannelOrgPrefix(organizationId, isSuperAdmin);
+  }, [status, hasUser, organizationId, isSuperAdmin]);
+}
+
+/**
  * Subscribe to an Ably channel and run handler on "update" events.
  * No-op if Ably is not configured.
  */
@@ -73,6 +95,9 @@ export function useAblyChannel<T = unknown>(
   onMessage: (data: T) => void,
 ) {
   const client = useAbly();
+  const orgPrefix = useChannelOrgPrefix();
+  const scopedChannelName =
+    channelName && orgPrefix ? scopeChannel(orgPrefix, channelName) : null;
 
   const stableOnMessage = useCallback(
     (msg: Message) => {
@@ -87,15 +112,15 @@ export function useAblyChannel<T = unknown>(
   );
 
   React.useEffect(() => {
-    if (!client || !channelName) return () => {};
+    if (!client || !scopedChannelName) return () => {};
 
-    const channel = client.channels.get(channelName);
+    const channel = client.channels.get(scopedChannelName);
     channel.subscribe(ABLY_UPDATE_EVENT, stableOnMessage);
 
     return () => {
       channel.unsubscribe(ABLY_UPDATE_EVENT, stableOnMessage);
     };
-  }, [client, channelName, stableOnMessage]);
+  }, [client, scopedChannelName, stableOnMessage]);
 }
 
 /**
@@ -107,7 +132,15 @@ export function useAblyChannels<T = unknown>(
   onMessage: (data: T) => void,
 ) {
   const client = useAbly();
-  const channelNamesKey = channelNames.join("\u001f");
+  const orgPrefix = useChannelOrgPrefix();
+  const channelNamesKey = channelNames.join(CHANNEL_KEY_SEP);
+  const scopedChannelNamesKey =
+    orgPrefix && channelNamesKey
+      ? channelNamesKey
+          .split(CHANNEL_KEY_SEP)
+          .map((name) => scopeChannel(orgPrefix, name))
+          .join(CHANNEL_KEY_SEP)
+      : "";
 
   const stableOnMessage = useCallback(
     (msg: Message) => {
@@ -122,10 +155,10 @@ export function useAblyChannels<T = unknown>(
   );
 
   React.useEffect(() => {
-    if (!client || !channelNamesKey) return () => {};
+    if (!client || !scopedChannelNamesKey) return () => {};
 
-    const channels = channelNamesKey
-      .split("\u001f")
+    const channels = scopedChannelNamesKey
+      .split(CHANNEL_KEY_SEP)
       .map((name) => client.channels.get(name));
     channels.forEach((ch) => ch.subscribe(ABLY_UPDATE_EVENT, stableOnMessage));
 
@@ -134,5 +167,5 @@ export function useAblyChannels<T = unknown>(
         ch.unsubscribe(ABLY_UPDATE_EVENT, stableOnMessage),
       );
     };
-  }, [client, channelNamesKey, stableOnMessage]);
+  }, [client, scopedChannelNamesKey, stableOnMessage]);
 }

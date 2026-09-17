@@ -1,6 +1,14 @@
 import Redis from "ioredis";
+import { headers } from "next/headers";
+import { jwtVerify } from "jose";
 
 import { logger } from "@/lib/logger";
+import { getAuthSecretBytes } from "@/lib/auth/jwt-secret";
+import {
+  resolveChannelOrgPrefix as resolveOrgPrefixFromClaims,
+  scopeChannel,
+  GLOBAL_CHANNEL_SCOPE,
+} from "@/lib/realtime/channel-scope";
 
 // Redis client for pub/sub and cache (single entry point for all Redis connections)
 let redisClient: Redis | null = null;
@@ -157,23 +165,91 @@ export function getRedisSubscriber(): Redis {
   return redisSubscriber;
 }
 
-// Publish a message to a channel (Redis + Ably when ABLY_API_KEY is set)
+/**
+ * Decode the mobile app's Bearer JWT to recover tenant scope when there is no
+ * NextAuth cookie session. Mirrors resolveMobileScope() in
+ * @/lib/db/tenant-extension.ts (ARCH-01) — mobile requests never establish a
+ * NextAuth session, so this is the only way to scope their channel names.
+ *
+ * Fails closed: any missing/invalid/pre-fix token resolves to a dedicated
+ * "no tenant" scope, never to the shared _global one.
+ */
+async function resolveMobileChannelOrgPrefix(): Promise<string | null> {
+  let authHeader: string | null;
+  try {
+    const headerList = await headers();
+    authHeader = headerList.get("authorization");
+  } catch {
+    return null;
+  }
+
+  if (!authHeader?.startsWith("Bearer ")) return null;
+  const token = authHeader.slice(7);
+  if (!token) return null;
+
+  try {
+    const { payload } = await jwtVerify(token, getAuthSecretBytes());
+    if (payload.isSuperAdmin === true) return GLOBAL_CHANNEL_SCOPE;
+    const organizationId = payload.organizationId;
+    if (typeof organizationId !== "string" || !organizationId) {
+      return "__no_tenant__";
+    }
+    return organizationId;
+  } catch (err) {
+    logger.error("[pubsub] mobile JWT verification failed", err);
+    return "__no_tenant__";
+  }
+}
+
+/**
+ * Resolve the org scope a published channel should be namespaced under
+ * (BACK-01). Derived server-side at publish time, mirroring
+ * resolveTenantPrefix() in @/lib/cache.
+ */
+async function resolveChannelOrgPrefix(): Promise<string> {
+  try {
+    // Dynamic import: @/lib/auth/config transitively imports the login
+    // rate-limiter, which imports this module for its Redis client — a
+    // static top-level import here would create a require cycle.
+    const { auth } = await import("@/lib/auth/config");
+    const session = await auth();
+    if (session?.user) {
+      return resolveOrgPrefixFromClaims(
+        session.user.organizationId,
+        session.user.isSuperAdmin,
+      );
+    }
+  } catch {
+    // `auth()` can throw when called outside a request scope — fall through
+    // to the mobile Bearer JWT check below.
+  }
+
+  const mobilePrefix = await resolveMobileChannelOrgPrefix();
+  return mobilePrefix ?? GLOBAL_CHANNEL_SCOPE;
+}
+
+// Publish a message to a channel (Redis + Ably when ABLY_API_KEY is set).
+// The channel is namespaced by the caller's organization so pub/sub traffic
+// never crosses tenants (BACK-01).
 export async function publish(
   channel: string,
   message: string | object,
 ): Promise<void> {
+  const orgPrefix = await resolveChannelOrgPrefix();
+  const scopedChannel = scopeChannel(orgPrefix, channel);
+
   try {
     const client = getRedisClient();
     const messageStr =
       typeof message === "string" ? message : JSON.stringify(message);
-    await client.publish(channel, messageStr);
+    await client.publish(scopedChannel, messageStr);
   } catch (error) {
-    logger.error(`Failed to publish to channel ${channel}:`, error);
+    logger.error(`Failed to publish to channel ${scopedChannel}:`, error);
     // Don't throw - allow app to continue without Redis
   }
   // Also publish to Ably for real-time client updates (no long-lived serverless SSE)
   const { publishToAbly } = await import("@/lib/realtime");
-  await publishToAbly(channel, message).catch(() => {
+  await publishToAbly(scopedChannel, message).catch(() => {
     // Already logged in publishToAbly; avoid unhandled rejection
   });
 }

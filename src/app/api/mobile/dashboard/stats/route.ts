@@ -179,83 +179,81 @@ export async function GET(request: NextRequest) {
 
 // Reuse helper functions from web endpoint
 // Director Dashboard Stats
+// BACK-05: this used to pull the full projects/clients/invoices tables into
+// JS just to compute counts/sums — replaced with DB-side aggregation
+// (count()/aggregate()/groupBy() via the *ForDashboard()/findAllForList()
+// helpers already used by the web equivalent, GET /api/dashboard/stats).
 async function getDirectorStats(userId: string, teamId?: string) {
-  const [
-    totalProjects,
-    activeProjects,
-    totalClients,
-    totalRevenue,
-    pendingInvoices,
-    teamPerformance,
-    recentActivity,
-  ] = await Promise.all([
-    teamId
-      ? getTeamProjects(userId, teamId)
-      : projectService.findAll(),
-    teamId
-      ? getTeamProjects(userId, teamId).then((projects) =>
-          projects.filter((p) => p.status === "active")
-        )
-      : projectService
-          .findAll()
-          .then((projects) => projects.filter((p) => p.status === "active")),
-    teamId
-      ? getTeamClients(teamId)
-      : clientService.findAll(),
-    invoiceService
-      .findAll()
-      .then((invoices) =>
-        invoices
-          .filter((i) => i.status === "PAID")
-          .reduce((sum, invoice) => sum + Number(invoice.amount), 0)
-      ),
-    invoiceService
-      .findAll()
-      .then((invoices) =>
-        invoices.filter((i) => i.status === "SENT" || i.status === "DRAFT")
-      ),
-    getTeamPerformance(),
-    getRecentActivity(),
-  ]);
-
-  // Calculate postponed and cancelled shoots
-  let postponedShootsCount = 0;
-  let cancelledShootsCount = 0;
-
   if (teamId) {
-    // For team-specific stats, calculate from team clients
-    const teamClients = await getTeamClients(teamId);
+    const [teamProjects, teamClients, teamPerformance, recentActivity] =
+      await Promise.all([
+        getTeamProjects(userId, teamId),
+        getTeamClients(teamId),
+        getTeamPerformance(),
+        getRecentActivity(),
+      ]);
+
     const clientIds = teamClients.map((c) => c.id);
+    let postponedShootsCount = 0;
+    let cancelledShootsCount = 0;
     if (clientIds.length > 0) {
-      const shoots = await prisma.shoot.findMany({
-        where: {
-          clientId: { in: clientIds },
-        },
-        select: { status: true },
-      });
-      postponedShootsCount = shoots.filter((s) => s.status === "POSTPONED").length;
-      cancelledShootsCount = shoots.filter((s) => s.status === "CANCELLED").length;
+      const [postponed, cancelled] = await Promise.all([
+        prisma.shoot.count({
+          where: { clientId: { in: clientIds }, status: "POSTPONED" },
+        }),
+        prisma.shoot.count({
+          where: { clientId: { in: clientIds }, status: "CANCELLED" },
+        }),
+      ]);
+      postponedShootsCount = postponed;
+      cancelledShootsCount = cancelled;
     }
-  } else {
-    // For organization-wide stats, use existing logic
-    const allClients = await clientService.findAll();
-    postponedShootsCount = allClients.reduce(
-      (sum, client) => sum + (client.postponedShootsCount || 0),
-      0
-    );
-    cancelledShootsCount = allClients.reduce(
-      (sum, client) => sum + (client.cancelledShootsCount || 0),
-      0
-    );
+
+    return {
+      overview: {
+        totalProjects: teamProjects.length,
+        activeProjects: teamProjects.filter((p) => p.status === "active").length,
+        totalClients: teamClients.length,
+        totalRevenue: 0,
+        pendingInvoices: 0,
+        postponedShootsCount,
+        cancelledShootsCount,
+      },
+      teamPerformance,
+      recentActivity,
+      charts: {
+        revenueByMonth: await getRevenueByMonth(),
+        projectStatus: await getProjectStatusDistribution(),
+        clientSatisfaction: await getClientSatisfaction(),
+      },
+    };
   }
+
+  const [projectCounts, invoiceCounts, clientsList, teamPerformance, recentActivity] =
+    await Promise.all([
+      projectService.getCountsForDashboard(),
+      invoiceService.getCountsForDashboard(),
+      clientService.findAllForList(undefined, true),
+      getTeamPerformance(),
+      getRecentActivity(),
+    ]);
+
+  const postponedShootsCount = clientsList.reduce(
+    (sum, c) => sum + (c.postponedShootsCount || 0),
+    0,
+  );
+  const cancelledShootsCount = clientsList.reduce(
+    (sum, c) => sum + (c.cancelledShootsCount || 0),
+    0,
+  );
 
   return {
     overview: {
-      totalProjects: Array.isArray(totalProjects) ? totalProjects.length : totalProjects,
-      activeProjects: Array.isArray(activeProjects) ? activeProjects.length : activeProjects,
-      totalClients: Array.isArray(totalClients) ? totalClients.length : totalClients,
-      totalRevenue,
-      pendingInvoices: Array.isArray(pendingInvoices) ? pendingInvoices.length : pendingInvoices,
+      totalProjects: projectCounts.total,
+      activeProjects: projectCounts.active,
+      totalClients: clientsList.length,
+      totalRevenue: invoiceCounts.totalRevenue,
+      pendingInvoices: invoiceCounts.sentOrDraft,
       postponedShootsCount,
       cancelledShootsCount,
     },
@@ -271,33 +269,38 @@ async function getDirectorStats(userId: string, teamId?: string) {
 
 // Project Manager Dashboard Stats
 async function getProjectManagerStats(userId: string, teamId?: string) {
-  const [myProjects, myTasks, overdueTasks, upcomingDeadlines, teamTasks] =
-    await Promise.all([
-      projectService.findAll(),
-      taskService.findAll(undefined, undefined),
-      taskService
-        .findAll(userId)
-        .then((tasks) =>
-          tasks.filter(
-            (t) =>
-              t.dueDate &&
-              new Date(t.dueDate) < new Date() &&
-              t.status !== "COMPLETED"
-          )
-        ),
-      getUpcomingDeadlines(userId),
-      getTeamTasks(userId, teamId),
-    ]);
+  const now = new Date();
+  const [
+    myProjects,
+    myTasksCount,
+    myTasksPreview,
+    overdueTasks,
+    upcomingDeadlines,
+    teamTasks,
+  ] = await Promise.all([
+    projectService.findAll(),
+    taskService.count(),
+    taskService.findAll(undefined, undefined, { take: 10 }),
+    prisma.task.count({
+      where: {
+        assigneeId: userId,
+        dueDate: { lt: now },
+        status: { notIn: ["COMPLETED", "CANCELLED"] },
+      },
+    }),
+    getUpcomingDeadlines(userId),
+    getTeamTasks(userId, teamId),
+  ]);
 
   return {
     overview: {
       myProjects: myProjects.length,
-      myTasks: myTasks.length,
-      overdueTasks: overdueTasks.length,
+      myTasks: myTasksCount,
+      overdueTasks,
       upcomingDeadlines: upcomingDeadlines.length,
     },
     myProjects: myProjects.slice(0, 5),
-    myTasks: myTasks.slice(0, 10),
+    myTasks: myTasksPreview,
     teamTasks: teamTasks.slice(0, 10),
     charts: {
       taskStatus: await getTaskStatusDistribution(userId),
@@ -370,23 +373,22 @@ async function getTeamManagerStats(userId: string, teamId?: string) {
 
 // Team Member Dashboard Stats
 async function getTeamMemberStats(userId: string) {
-  const [myTasks, completedTasks, upcomingDeadlines, recentComments] =
+  const [myTasksCount, completedTasks, myTasksPreview, upcomingDeadlines, recentComments] =
     await Promise.all([
-      taskService.findAll(userId),
-      taskService
-        .findAll(userId)
-        .then((tasks) => tasks.filter((t) => t.status === "COMPLETED")),
+      taskService.count(userId),
+      prisma.task.count({ where: { assigneeId: userId, status: "COMPLETED" } }),
+      taskService.findAll(userId, undefined, { take: 10 }),
       getUpcomingDeadlines(userId),
       getRecentComments(userId),
     ]);
 
   return {
     overview: {
-      myTasks: myTasks.length,
-      completedTasks: completedTasks.length,
+      myTasks: myTasksCount,
+      completedTasks,
       upcomingDeadlines: upcomingDeadlines.length,
     },
-    myTasks: myTasks.slice(0, 10),
+    myTasks: myTasksPreview,
     upcomingDeadlines,
     recentComments,
     charts: {
@@ -398,38 +400,19 @@ async function getTeamMemberStats(userId: string) {
 
 // Accountant Dashboard Stats
 async function getAccountantStats(userId: string) {
-  const [
-    totalInvoices,
-    paidInvoices,
-    overdueInvoices,
-    totalRevenue,
-    monthlyRevenue,
-  ] = await Promise.all([
-    invoiceService.findAll(),
-    invoiceService
-      .findAll()
-      .then((invoices) => invoices.filter((i) => i.status === "PAID")),
-    invoiceService
-      .findAll()
-      .then((invoices) => invoices.filter((i) => i.status === "OVERDUE")),
-    invoiceService
-      .findAll()
-      .then((invoices) =>
-        invoices
-          .filter((i) => i.status === "PAID")
-          .reduce((sum, invoice) => sum + Number(invoice.amount), 0)
-      ),
-    getMonthlyRevenue(),
+  const [invoiceCounts, recentInvoices] = await Promise.all([
+    invoiceService.getCountsForDashboard(),
+    invoiceService.findRecent(10),
   ]);
 
   return {
     overview: {
-      totalInvoices: totalInvoices.length,
-      paidInvoices: paidInvoices.length,
-      overdueInvoices: overdueInvoices.length,
-      totalRevenue,
+      totalInvoices: invoiceCounts.total,
+      paidInvoices: invoiceCounts.paid,
+      overdueInvoices: invoiceCounts.overdue,
+      totalRevenue: invoiceCounts.totalRevenue,
     },
-    recentInvoices: totalInvoices.slice(0, 10),
+    recentInvoices,
     charts: {
       revenueByMonth: await getRevenueByMonth(),
       invoiceStatus: await getInvoiceStatusDistribution(),
@@ -772,10 +755,6 @@ async function getTaskProgress(userId: string) {
 }
 
 async function getProductivity(userId: string) {
-  return [];
-}
-
-async function getMonthlyRevenue() {
   return [];
 }
 

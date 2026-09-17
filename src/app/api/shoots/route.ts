@@ -37,6 +37,10 @@ export async function GET(request: NextRequest) {
     const clientIdParam = searchParams.get("clientId");
     const statusParam = searchParams.get("status");
     const light = searchParams.get("light") === "1" || searchParams.get("minimal") === "1";
+    const offset = Math.max(
+      parseInt(searchParams.get("offset") || "0", 10) || 0,
+      0,
+    );
 
     const where: any = {};
 
@@ -60,7 +64,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Try cache if we have a date range (calendar view); skip for light/minimal (dashboard) requests
-    if (startDate && endDate && !light) {
+    if (startDate && endDate && !light && offset === 0) {
       const start = new Date(startDate);
       const end = new Date(endDate);
       const year = start.getFullYear();
@@ -86,14 +90,23 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Cap result set to avoid unbounded responses (pagination can be added later)
+    // BACK-04: this used to be a hard `take` with no `skip`/count, so rows
+    // beyond the cap silently never appeared. Now real skip/take pagination
+    // plus a total count, so callers can tell they're truncated.
     const hasDateRange = Boolean(startDate && endDate);
-    const take = hasDateRange ? 2000 : 500;
+    const defaultLimit = hasDateRange ? 2000 : 500;
+    const limit = Math.min(
+      parseInt(searchParams.get("limit") || String(defaultLimit), 10) ||
+        defaultLimit,
+      hasDateRange ? 5000 : 1000,
+    );
 
-    const shoots = await prisma.shoot.findMany({
-      where,
-      take,
-      include: light
+    const [shoots, total] = await Promise.all([
+      prisma.shoot.findMany({
+        where,
+        take: limit,
+        skip: offset,
+        include: light
         ? {
             client: {
               select: {
@@ -147,10 +160,19 @@ export async function GET(request: NextRequest) {
       orderBy: {
         date: "asc",
       },
-    });
+      }),
+      prisma.shoot.count({ where }),
+    ]);
 
-    // Cache if it's a single month (full response only, not light)
-    if (startDate && endDate && !light) {
+    const pagination = {
+      total,
+      limit,
+      offset,
+      hasMore: offset + shoots.length < total,
+    };
+
+    // Cache if it's a single month (full response only, not light, first page)
+    if (startDate && endDate && !light && offset === 0) {
       const start = new Date(startDate);
       const end = new Date(endDate);
       if (
@@ -166,6 +188,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       data: shoots,
+      pagination,
     });
   } catch (error) {
     logger.error("Shoots fetch error:", error);

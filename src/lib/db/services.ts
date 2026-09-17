@@ -814,15 +814,21 @@ export const taskService = {
   async findAll(
     assigneeId?: string,
     projectId?: string,
-    options?: { take?: number },
+    // BACK-04: `take` alone with no `skip`/count meant rows beyond the cap
+    // silently never appeared. Callers that need to know the true total
+    // (e.g. GET /api/tasks) should also call taskService.count() with the
+    // same filters.
+    options?: { take?: number; skip?: number },
   ) {
     const take = Math.min(options?.take ?? 500, 1000);
+    const skip = Math.max(options?.skip ?? 0, 0);
     return await prisma.task.findMany({
       where: {
         ...(assigneeId && { assigneeId }),
         ...(projectId && { projectId }),
       },
       take,
+      skip,
       include: {
         assignee: true,
         creator: true,
@@ -835,6 +841,15 @@ export const taskService = {
         approvals: true,
       },
       orderBy: { createdAt: "desc" },
+    });
+  },
+
+  async count(assigneeId?: string, projectId?: string) {
+    return await prisma.task.count({
+      where: {
+        ...(assigneeId && { assigneeId }),
+        ...(projectId && { projectId }),
+      },
     });
   },
 
@@ -1200,39 +1215,45 @@ export const staffService = {
       teamId?: string;
       position?: string;
     } = {},
-    options?: { take?: number },
+    options?: { take?: number; skip?: number },
   ) {
     const take = Math.min(options?.take ?? 500, 1000);
-    const users = await prisma.user.findMany({
-      take,
-      // Don't filter by isActive - show all users including deactivated ones
-      include: {
-        teamMemberships: {
-          include: { team: true },
+    const skip = Math.max(options?.skip ?? 0, 0);
+    const where = {
+      ...(position && {
+        position: {
+          equals: position,
+          mode: "insensitive" as const,
         },
-      },
-      orderBy: [
-        { isActive: "desc" }, // Active users first
-        { createdAt: "desc" }, // Then by creation date
-      ],
-      where: {
-        ...(position && {
-          position: {
-            equals: position,
-            mode: "insensitive",
+      }),
+      ...(teamId && {
+        teamMemberships: {
+          some: {
+            teamId,
           },
-        }),
-        ...(teamId && {
+        },
+      }),
+    };
+    const [users, total] = await Promise.all([
+      prisma.user.findMany({
+        take,
+        skip,
+        // Don't filter by isActive - show all users including deactivated ones
+        include: {
           teamMemberships: {
-            some: {
-              teamId,
-            },
+            include: { team: true },
           },
-        }),
-      },
-    });
+        },
+        orderBy: [
+          { isActive: "desc" }, // Active users first
+          { createdAt: "desc" }, // Then by creation date
+        ],
+        where,
+      }),
+      prisma.user.count({ where }),
+    ]);
 
-    return users.map((user) => {
+    const mapped = users.map((user) => {
       const teamNames = user.teamMemberships
         .map((membership) => membership.team?.name || null)
         .filter((name): name is string => Boolean(name));
@@ -1263,6 +1284,8 @@ export const staffService = {
         teams: teamNames,
       };
     });
+
+    return { data: mapped, total };
   },
 
   async findById(id: string) {

@@ -6,25 +6,28 @@ import {
 } from "./index";
 import { logger } from "@/lib/logger";
 
-function key(assigneeId?: string, projectId?: string): string {
+function key(assigneeId?: string, projectId?: string, limit?: number): string {
   const a = assigneeId ?? "all";
   const p = projectId ?? "all";
-  return `tasks:list:${a}:${p}`;
+  const l = limit ?? "default";
+  return `tasks:list:${a}:${p}:${l}`;
 }
 
 export async function getCachedTasksList(
   assigneeId?: string,
   projectId?: string,
-): Promise<any[] | null> {
-  return getCache<any[]>(key(assigneeId, projectId));
+  limit?: number,
+): Promise<{ data: any[]; total: number } | null> {
+  return getCache<{ data: any[]; total: number }>(key(assigneeId, projectId, limit));
 }
 
 export async function setCachedTasksList(
-  tasks: any[],
+  tasks: { data: any[]; total: number },
   assigneeId?: string,
   projectId?: string,
+  limit?: number,
 ): Promise<void> {
-  await setCache(key(assigneeId, projectId), tasks, CACHE_TTL.TASKS_LIST);
+  await setCache(key(assigneeId, projectId, limit), tasks, CACHE_TTL.TASKS_LIST);
 }
 
 export async function invalidateTasksListCache(): Promise<void> {
