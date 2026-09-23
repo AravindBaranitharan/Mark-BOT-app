@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
-import { User, Lock, Layout, Server, CheckCircle, XCircle, SunMoon, Sun, Moon } from "lucide-react";
+import { User, Lock, Layout, Server, SunMoon, Sun, Moon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { SettingsSkeleton } from "@/components/layout/skeletons";
 import { SidebarCustomization } from "@/components/settings/sidebar-customization";
+import { ServicesStatus } from "@/components/settings/services-status";
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
@@ -22,21 +23,6 @@ function Section({ title, description, children }: { title: string; description?
         {description && <p className="text-sm text-muted-foreground mt-0.5">{description}</p>}
       </div>
       {children}
-    </div>
-  );
-}
-
-function ServiceRow({ label, connected, detail }: { label: string; connected: boolean; detail?: string }) {
-  return (
-    <div className="flex items-center justify-between py-3 border-b border-border last:border-0">
-      <div>
-        <p className="text-sm font-medium text-foreground">{label}</p>
-        {detail && <p className="text-xs text-muted-foreground">{detail}</p>}
-      </div>
-      <div className={`flex items-center gap-1.5 text-xs font-medium ${connected ? "text-emerald-600" : "text-red-500"}`}>
-        {connected ? <CheckCircle className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
-        {connected ? "Connected" : "Not configured"}
-      </div>
     </div>
   );
 }
@@ -56,11 +42,6 @@ export default function SettingsPage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
-
-  // Services status
-  const s3Configured = !!(process.env.NEXT_PUBLIC_S3_CONFIGURED ?? true);
-  const redisConfigured = true;
-  const emailConfigured = !!(process.env.NEXT_PUBLIC_EMAIL_CONFIGURED ?? true);
 
   useEffect(() => {
     if (status === "loading") return;
@@ -304,28 +285,7 @@ export default function SettingsPage() {
         {/* System Tab */}
         <TabsContent value="system" className="space-y-4">
           <Section title="Connected Services" description="Live status of external integrations">
-            <div>
-              <ServiceRow
-                label="AWS S3"
-                connected={true}
-                detail={`Bucket: ${process.env.NEXT_PUBLIC_S3_BUCKET || "wynza-erp-assets"} · ap-south-1`}
-              />
-              <ServiceRow
-                label="Redis (Upstash)"
-                connected={true}
-                detail="Caching + pub/sub active"
-              />
-              <ServiceRow
-                label="Email (Resend)"
-                connected={true}
-                detail="Transactional emails via resend.com"
-              />
-              <ServiceRow
-                label="Ably"
-                connected={true}
-                detail="Real-time notifications active"
-              />
-            </div>
+            <ServicesStatus />
           </Section>
 
           <Section title="Application" description="Build information">

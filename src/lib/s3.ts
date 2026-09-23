@@ -4,6 +4,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  HeadBucketCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
@@ -67,4 +68,12 @@ export async function s3ObjectExists(s3Key: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Connectivity probe for the settings status panel: verifies the credentials
+ * are accepted and the configured bucket is reachable. Throws on failure.
+ */
+export async function checkS3Bucket(): Promise<void> {
+  await s3.send(new HeadBucketCommand({ Bucket: AWS_S3_BUCKET }));
 }
