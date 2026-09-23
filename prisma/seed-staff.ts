@@ -1,5 +1,6 @@
 import { PrismaClient, Prisma, UserRole } from "@prisma/client";
 import { parse } from "csv-parse/sync";
+import { resolveSeedOrgId } from "./seed-org";
 
 const prisma = new PrismaClient();
 
@@ -399,7 +400,11 @@ async function main() {
     return null;
   };
 
+  // Seeds bypass the tenant extension, so scope everything to the org explicitly.
+  const organizationId = await resolveSeedOrgId(prisma);
+
   const teams = await prisma.team.findMany({
+    where: { organizationId },
     select: { id: true, name: true },
   });
   const teamIndex = new Map<string, { id: string; name: string }>();
@@ -455,6 +460,7 @@ async function main() {
     }
 
     const userData: Prisma.UserUncheckedCreateInput = {
+      organizationId,
       email,
       name: resolvedName,
       phone: phone || null,

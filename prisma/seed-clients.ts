@@ -1,5 +1,6 @@
 import { PrismaClient, Prisma } from "@prisma/client";
 import { parse } from "csv-parse/sync";
+import { resolveSeedOrgId } from "./seed-org";
 
 const prisma = new PrismaClient();
 
@@ -191,6 +192,9 @@ const buildAddress = (record: Record<string, string>) => {
 async function main() {
   console.log("🌱 Starting client data seeding...");
 
+  // Seeds bypass the tenant extension, so organizationId must be set here.
+  const organizationId = await resolveSeedOrgId(prisma);
+
   const parsedClients = parse(CLIENT_CSV_DATA, {
     columns: clientCsvColumns,
     skip_empty_lines: true,
@@ -237,6 +241,7 @@ async function main() {
 
     const createData: Prisma.ClientUncheckedCreateInput = {
       id: clientId,
+      organizationId,
       name: sanitizeString(row.ClientName) || "Unknown Client",
       email: clientEmail,
       company: null,

@@ -12,6 +12,7 @@ import {
 } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { getTeamTypeDefinition } from "../src/lib/constants/team-types";
+import { resolveSeedOrgId } from "./seed-org";
 
 const prisma = new PrismaClient();
 
@@ -53,6 +54,10 @@ async function main() {
   console.log("🌱 Starting comprehensive database seeding...");
 
   const pw = await bcrypt.hash("bot@2026", 12);
+
+  // The organization must exist before any user is created so seeded users
+  // can be attached to it. Also used for the Director account below.
+  const orgId = await resolveSeedOrgId(prisma);
 
   // ── 1. USERS ────────────────────────────────────────────────────────────────
 
@@ -192,16 +197,20 @@ async function main() {
     },
   });
 
+  // Showcase Director. (Variable name predates the role change — this user
+  // still owns the demo invoices, so it stays `accountant` to keep those refs.)
+  // Uses the shared demo password; it is only set on create so re-seeding never overwrites a changed one.
   const accountant = await prisma.user.upsert({
     where: { email: "madhan@thebotcompany.in" },
-    update: {},
+    update: { role: UserRole.DIRECTOR, organizationId: orgId, isActive: true },
     create: {
       email: "madhan@thebotcompany.in",
       name: "Madhan",
       password: pw,
-      role: UserRole.ACCOUNTANT,
+      role: UserRole.DIRECTOR,
+      organizationId: orgId,
       phone: "+91 77001 88888",
-      position: "Accounts Manager",
+      position: "Director",
       hireDate: new Date("2022-11-01"),
       salary: "60000",
       skills: ["Accounting", "Invoicing", "GST", "Tally"],
@@ -1023,28 +1032,9 @@ async function main() {
   }
 
   // ── 16. MULTI-TENANCY BACKFILL ──────────────────────────────────────────────
-  // trialEndsAt is required for every org, TRIAL or ACTIVE — there is no
-  // "unlimited access" state (see prisma/schema.prisma). This is the
-  // platform's own internal workspace, so it gets a far-future date rather
-  // than a real subscription term; someone should still notice and renew it
-  // well before then.
-  const TEN_YEARS_FROM_NOW = new Date(Date.now() + 10 * 365 * 86_400_000);
-  await prisma.organization.upsert({
-    where: { id: "org_markbot_internal" },
-    update: {},
-    create: {
-      id: "org_markbot_internal",
-      name: "Markbot Internal",
-      slug: "markbot-internal",
-      status: "ACTIVE",
-      plan: "ENTERPRISE",
-      seatLimit: 100,
-      trialEndsAt: TEN_YEARS_FROM_NOW,
-    },
-  });
-
+  // The org itself was ensured at the top of main() via resolveSeedOrgId().
   await prisma.$executeRawUnsafe(
-    `UPDATE "users" SET "organizationId" = 'org_markbot_internal' WHERE "organizationId" IS NULL AND "role"::text != 'SUPER_ADMIN'`
+    `UPDATE "users" SET "organizationId" = '${orgId}' WHERE "organizationId" IS NULL AND "role"::text != 'SUPER_ADMIN'`
   );
 
   const tenantTables = [
@@ -1060,10 +1050,10 @@ async function main() {
 
   for (const table of tenantTables) {
     await prisma.$executeRawUnsafe(
-      `UPDATE "${table}" SET "organizationId" = 'org_markbot_internal' WHERE "organizationId" IS NULL`
+      `UPDATE "${table}" SET "organizationId" = '${orgId}' WHERE "organizationId" IS NULL`
     );
   }
-  console.log("✅ All seeded records linked to default organization 'org_markbot_internal'");
+  console.log(`✅ All seeded records linked to organization '${orgId}'`);
 
   // ─────────────────────────────────────────────────────────────────────────────
 
@@ -1075,7 +1065,7 @@ async function main() {
   console.log("PROJECT MANAGER bot@thebotcompany.in");
   console.log("TEAM MANAGER    tharun@thebotcompany.in");
   console.log("TEAM MANAGER    official@thebotcompany.in");
-  console.log("ACCOUNTANT      madhan@thebotcompany.in");
+  console.log("DIRECTOR        madhan@thebotcompany.in");
   console.log("TEAM MEMBER     mohan@thebotcompany.in");
   console.log("TEAM MEMBER     prabha@thebotcompany.in");
   console.log("TEAM MEMBER     balaji@thebotcompany.in");
