@@ -17,8 +17,24 @@ const AblyContext = createContext<AblyClient>(null);
 
 let clientInstance: AblyClient = null;
 
+/** Set once the token endpoint reports realtime isn't configured (503). */
+let realtimeUnavailable = false;
+
 async function getAblyClient(): Promise<AblyClient> {
+  if (realtimeUnavailable) return null;
   if (!clientInstance) {
+    // Realtime is optional (no ABLY_API_KEY => the token route answers 503).
+    // Probe once so we don't spin up a client that retries authUrl forever.
+    try {
+      const probe = await fetch("/api/ably/token", { cache: "no-store" });
+      if (probe.status === 503) {
+        realtimeUnavailable = true;
+        return null;
+      }
+    } catch {
+      // Network blip — fall through and let ably-js handle its own retries.
+    }
+
     const Ably = (await import("ably")).default;
     clientInstance = new Ably.Realtime({
       // Token auth: the browser never sees the raw ABLY_API_KEY. The client
