@@ -59,7 +59,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
-    // Delete the client account (deactivate)
+    // Block portal login for the linked user, then delete the account
+    if (clientAccount.userId) {
+      await prisma.user.update({
+        where: { id: clientAccount.userId },
+        data: { isActive: false },
+      });
+    }
     await prisma.clientAccount.delete({
       where: { id: clientAccount.id },
     });

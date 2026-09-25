@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/rbac/guard";
 import bcrypt from "bcryptjs";
+import { syncClientUser } from "@/lib/auth/client-user";
 
 function generateTempPassword(): string {
   const chars =
@@ -81,6 +82,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
         password: hashedPassword,
       },
     });
+
+    await syncClientUser(clientAccount.id);
 
     return NextResponse.json({
       success: true,

@@ -4,6 +4,7 @@ import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { userService } from "@/lib/db/services";
 import { prismaUnscoped } from "@/lib/db";
+import { syncClientUser } from "@/lib/auth/client-user";
 import { checkLoginRateLimit, getClientIp } from "@/lib/rate-limit/login-rate-limit";
 
 /** Connection/timeout error codes (Prisma) or message hints that are retryable for login */
@@ -275,6 +276,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                 `[Auth] Database query failed (non-connection error): ${errorMessage}`,
               );
               return null;
+            }
+          }
+
+          // Client accounts created before a User was provisioned for them:
+          // create the linked CLIENT user on first login attempt.
+          if (!user) {
+            const legacyAccount = await prismaUnscoped.clientAccount.findUnique({
+              where: { email },
+              select: { id: true },
+            });
+            if (legacyAccount) {
+              user = (await syncClientUser(legacyAccount.id)) ?? undefined;
             }
           }
 

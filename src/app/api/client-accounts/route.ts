@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import bcrypt from "bcryptjs";
+import { syncClientUser } from "@/lib/auth/client-user";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { requirePermission } from "@/lib/rbac/guard";
 import {
@@ -143,6 +144,7 @@ export async function POST(request: NextRequest) {
       teamId: clientAccount.client.teamId || undefined,
     });
 
+    await syncClientUser(clientAccount.id);
     await invalidateClientAccountsCache();
 
     return NextResponse.json({

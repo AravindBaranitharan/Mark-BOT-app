@@ -1,5 +1,6 @@
 "use client";
 
+import { BoldText } from "@/components/ui/bold-text";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import { usePathname } from "next/navigation";
@@ -1253,7 +1254,7 @@ export default function ScriptsPage() {
                             </p>
                           )}
                           <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">
-                            {message.content}
+                            <BoldText text={message.content} />
                           </pre>
                           <p className="text-[10px] opacity-70 mt-1 text-right">
                             {new Date(message.timestamp).toLocaleString()}
@@ -1292,7 +1293,7 @@ export default function ScriptsPage() {
                           </div>
                           <div className="rounded-md border bg-muted/20 p-3 max-h-[360px] overflow-y-auto">
                             <pre className="whitespace-pre-wrap text-sm leading-6 font-sans">
-                              {message.content}
+                              <BoldText text={message.content} />
                             </pre>
                           </div>
                           <div className="flex items-center justify-between gap-2">
@@ -1547,7 +1548,7 @@ export default function ScriptsPage() {
           </DialogHeader>
           <div className="overflow-y-auto flex-1 rounded-md border p-4 bg-muted/20">
             <pre className="whitespace-pre-wrap text-sm leading-6 font-sans">
-              {viewScript?.content}
+              <BoldText text={viewScript?.content} />
             </pre>
           </div>
           <DialogFooter className="flex gap-2 pt-2">

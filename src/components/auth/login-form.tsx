@@ -187,16 +187,6 @@ export function LoginForm() {
             </Button>
           </form>
         </Form>
-
-        <div className="text-center text-sm">
-          <span className="text-[#6A6C6A]">Don&apos;t have an account? </span>
-          <a
-            href="/auth/register"
-            className="text-[#163300] font-semibold hover:underline transition-all"
-          >
-            Sign up
-          </a>
-        </div>
       </div>
 
       <ForcePasswordChangeDialog
