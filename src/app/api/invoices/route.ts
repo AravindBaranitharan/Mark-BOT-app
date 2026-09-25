@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { InvoiceStatus } from "@prisma/client";
 import { hasPermission } from "@/lib/rbac/guard";
+import { notifyClient } from "@/lib/notifications/notify";
 
 export async function GET(req: NextRequest) {
   try {
@@ -86,6 +87,13 @@ export async function POST(req: NextRequest) {
         creatorId: session.user.id,
       },
       include: { client: { select: { id: true, name: true, email: true } } },
+    });
+
+    // Alert the client (in-app bell) that an invoice was raised for them
+    await notifyClient(clientId, {
+      type: "INVOICE_RAISED",
+      title: "New invoice",
+      message: `Invoice ${invoice.number} for ${invoice.amount.toString()} is due on ${invoice.dueDate.toLocaleDateString("en-GB")}`,
     });
 
     return NextResponse.json({ invoice }, { status: 201 });

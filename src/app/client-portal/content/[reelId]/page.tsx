@@ -4,6 +4,7 @@ import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { useEffect, useState, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import { ApprovalActions } from "@/components/client-portal/approval-actions";
 import {
   ArrowLeft,
   ExternalLink,
@@ -30,6 +31,8 @@ interface ReelDetail {
   topics: string | null;
   topic: { id: string; name: string } | null;
   videoStatus: string | null;
+  clientApprovalStatus: string | null;
+  clientApprovalNote: string | null;
   writersName: string | null;
   videoEditor: string | null;
   qc: string | null;
@@ -163,6 +166,19 @@ export default function ReelDetailPage() {
             {cfg.label}
           </span>
         </div>
+
+        {/* Client approval (only once the video is ready for review) */}
+        {reel && ["in_qc", "stashed", "completed", "delivered"].includes(reel.videoStatus || "") && (
+          <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.08)] p-5">
+            <h2 className="text-sm font-semibold text-[#0E0F0C] mb-3">Your Approval</h2>
+            <ApprovalActions
+              entityType="reel"
+              id={reel.id}
+              state={reel}
+              onDecided={(n) => setReel({ ...reel, ...n })}
+            />
+          </div>
+        )}
 
         {/* Progress timeline */}
         <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.08)] p-5">

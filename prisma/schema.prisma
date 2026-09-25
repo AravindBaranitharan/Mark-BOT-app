@@ -39,57 +39,57 @@ enum OrganizationPlan {
 
 // Organization Model (Tenant)
 model Organization {
-  id            String              @id @default(cuid())
-  name          String
-  slug          String              @unique
-  status        OrganizationStatus  @default(TRIAL)
-  plan          OrganizationPlan    @default(STARTER)
-  seatLimit     Int                 @default(10)
+  id          String             @id @default(cuid())
+  name        String
+  slug        String             @unique
+  status      OrganizationStatus @default(TRIAL)
+  plan        OrganizationPlan   @default(STARTER)
+  seatLimit   Int                @default(10)
   // Access-expiry date. Required for every org regardless of status (TRIAL or
   // ACTIVE) — there is no "unlimited access" state. See
   // docs/security/ARCHITECTURE-SECURITY-FINDINGS.md and auth/config.ts, which
   // enforce this on every login/session read.
-  trialEndsAt   DateTime
-  suspendedAt   DateTime?
-  notes         String?
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
+  trialEndsAt DateTime
+  suspendedAt DateTime?
+  notes       String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
 
   // Relations
-  users                      User[]
-  teams                      Team[]
-  clients                    Client[]
-  shoots                     Shoot[]
-  projects                   Project[]
-  assets                     Asset[]
-  invoices                   Invoice[]
-  tasks                      Task[]
-  pipelines                  Pipeline[]
-  notifications              Notification[]
-  calendarEvents             CalendarEvent[]
-  fileUploads                FileUpload[]
-  approvals                  Approval[]
-  deadlines                  Deadline[]
-  shootStages                ShootStage[]
-  dailyTodos                 DailyTodo[]
-  reels                      Reel[]
-  scripts                    Script[]
-  contentComments            ContentComment[]
-  activityLogs               ActivityLog[]
-  attendances                Attendance[]
-  hourlyCheckIns             HourlyCheckIn[]
-  leaveRequests              LeaveRequest[]
-  permissionRequests         PermissionRequest[]
-  defaulterExcusals          DefaulterExcusal[]
-  monthlyLeaveBalances       MonthlyLeaveBalance[]
-  salaryAdvances             SalaryAdvance[]
-  salaryRecords              SalaryRecord[]
-  videos                     Video[]
-  topics                     Topic[]
-  comments                   Comment[]
-  clientAccounts             ClientAccount[]
-  clientVoiceProfiles        ClientVoiceProfile[]
-  clientVoiceSamples         ClientVoiceSample[]
+  users                User[]
+  teams                Team[]
+  clients              Client[]
+  shoots               Shoot[]
+  projects             Project[]
+  assets               Asset[]
+  invoices             Invoice[]
+  tasks                Task[]
+  pipelines            Pipeline[]
+  notifications        Notification[]
+  calendarEvents       CalendarEvent[]
+  fileUploads          FileUpload[]
+  approvals            Approval[]
+  deadlines            Deadline[]
+  shootStages          ShootStage[]
+  dailyTodos           DailyTodo[]
+  reels                Reel[]
+  scripts              Script[]
+  contentComments      ContentComment[]
+  activityLogs         ActivityLog[]
+  attendances          Attendance[]
+  hourlyCheckIns       HourlyCheckIn[]
+  leaveRequests        LeaveRequest[]
+  permissionRequests   PermissionRequest[]
+  defaulterExcusals    DefaulterExcusal[]
+  monthlyLeaveBalances MonthlyLeaveBalance[]
+  salaryAdvances       SalaryAdvance[]
+  salaryRecords        SalaryRecord[]
+  videos               Video[]
+  topics               Topic[]
+  comments             Comment[]
+  clientAccounts       ClientAccount[]
+  clientVoiceProfiles  ClientVoiceProfile[]
+  clientVoiceSamples   ClientVoiceSample[]
 
   @@index([status])
   @@map("organizations")
@@ -215,7 +215,7 @@ model User {
   createdDailyTodos         DailyTodo[]                    @relation("DailyTodoCreator")
   activityLogs              ActivityLog[]
   sidebarPreference         UserSidebarPreference? // Inverse relation
-  contentComments           ContentComment[]       @relation("ContentCommentAuthor")
+  contentComments           ContentComment[]               @relation("ContentCommentAuthor")
   attendances               Attendance[]
   hourlyCheckIns            HourlyCheckIn[]
   leaveRequests             LeaveRequest[]
@@ -333,9 +333,9 @@ model Client {
 // injected into the script generation prompt so output matches the creator's
 // voice.
 model ClientVoiceProfile {
-  id            String    @id @default(cuid())
-  clientId      String    @unique
-  client        Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  id       String @id @default(cuid())
+  clientId String @unique
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
   styleGuide    String?   @db.Text
   lastTrainedAt DateTime?
@@ -354,7 +354,7 @@ model ClientVoiceProfile {
 }
 
 model ClientVoiceSample {
-  id        String  @id @default(cuid())
+  id        String             @id @default(cuid())
   profileId String
   profile   ClientVoiceProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
 
@@ -555,19 +555,19 @@ model PipelineItem {
 
 // Asset Model
 model Asset {
-  id           String   @id @default(cuid())
-  name         String
-  description  String?
-  s3Key        String   // S3 object key (path in bucket)
-  filePath     String   // legacy / same as s3Key for compat
-  fileSize     Int      // bytes
-  mimeType     String
-  type         String   @default("video") // "video", "image", "audio", "document"
+  id            String   @id @default(cuid())
+  name          String
+  description   String?
+  s3Key         String // S3 object key (path in bucket)
+  filePath      String // legacy / same as s3Key for compat
+  fileSize      Int // bytes
+  mimeType      String
+  type          String   @default("video") // "video", "image", "audio", "document"
   status        String   @default("uploaded") // "uploaded", "approved", "rejected"
-  rejectedNote  String?  // reason when rejected
+  rejectedNote  String? // reason when rejected
   isDeliverable Boolean  @default(false)
   createdAt     DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  updatedAt     DateTime @updatedAt
 
   // Multi-tenancy
   organizationId String?
@@ -650,9 +650,9 @@ model SalaryAdvance {
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   userId       String
-  user         User   @relation("SalaryAdvanceEmployee", fields: [userId], references: [id], onDelete: Cascade)
+  user         User    @relation("SalaryAdvanceEmployee", fields: [userId], references: [id], onDelete: Cascade)
   approvedById String?
-  approvedBy   User?  @relation("SalaryAdvanceApprover", fields: [approvedById], references: [id])
+  approvedBy   User?   @relation("SalaryAdvanceApprover", fields: [approvedById], references: [id])
 
   @@index([userId])
   @@index([organizationId])
@@ -921,6 +921,11 @@ model Topic {
   shoot Shoot  @relation(fields: [shootId], references: [id], onDelete: Cascade)
   reels Reel[] // Reels that use this topic
 
+  // Client approval (null = not yet reviewed): "approved" | "changes_requested"
+  clientApprovalStatus String?
+  clientApprovalNote   String?
+  clientApprovedAt     DateTime?
+
   @@unique([shootId, name]) // Unique topic per shoot
   @@index([shootId])
   @@index([organizationId])
@@ -954,6 +959,11 @@ model Reel {
   client   Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
   shootId  String?
   shoot    Shoot?  @relation(fields: [shootId], references: [id], onDelete: SetNull)
+
+  // Client approval (null = not yet reviewed): "approved" | "changes_requested"
+  clientApprovalStatus String?
+  clientApprovalNote   String?
+  clientApprovedAt     DateTime?
 
   contentComments ContentComment[]
 
@@ -1137,7 +1147,7 @@ model HourlyCheckIn {
   id        String   @id @default(cuid())
   userId    String
   date      DateTime // Date of the attendance (only date part matters)
-  slotHour  Int      // 24h format hour for the slot (e.g. 11, 13, 15, 17, 19)
+  slotHour  Int // 24h format hour for the slot (e.g. 11, 13, 15, 17, 19)
   checkInAt DateTime // Exact time user checked in for this slot
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1216,11 +1226,11 @@ model PermissionRequest {
 
 // Defaulter excusal – record that a staff was excused from the check-in defaulters list (e.g. prior permission)
 model DefaulterExcusal {
-  id         String   @id @default(cuid())
-  userId     String
-  date       DateTime // Date excused (only date part matters)
-  excusedBy  String?  // User ID who excused (Director/PM)
-  createdAt  DateTime @default(now())
+  id        String   @id @default(cuid())
+  userId    String
+  date      DateTime // Date excused (only date part matters)
+  excusedBy String? // User ID who excused (Director/PM)
+  createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1282,6 +1292,11 @@ model Script {
   // Multi-tenancy
   organizationId String?
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Client approval (null = not yet reviewed): "approved" | "changes_requested"
+  clientApprovalStatus String?
+  clientApprovalNote   String?
+  clientApprovedAt     DateTime?
 
   @@index([createdById])
   @@index([clientId])
