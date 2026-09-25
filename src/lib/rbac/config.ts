@@ -71,10 +71,7 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     "/check-in",
     "/leave-balance",
   ],
-  [UserRole.CLIENT]: [
-    "/client-portal",
-    "/check-in",
-  ],
+  [UserRole.CLIENT]: ["/client-portal"],
   [UserRole.UNASSIGNED]: [],
   [UserRole.SUPER_ADMIN]: ["/super-admin"],
 };
