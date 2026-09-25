@@ -5,7 +5,6 @@ import { logger } from "@/lib/logger";
 import { useParams } from "next/navigation";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { TeamDetailSkeleton } from "@/components/layout/skeletons";
-import { ComingSoonOverlay } from "@/components/layout/coming-soon-overlay";
 import { TeamTypeRenderer } from "@/components/teams/team-type-screens/team-type-renderer";
 import { useTeams } from "@/contexts/team-context";
 import type { Team } from "@/components/teams/team-type-screens/types";
@@ -162,22 +161,14 @@ export default function TeamPage() {
     );
   }
 
-  const showComingSoon = !team.showInSidebar;
-
   return (
     <DashboardLayout loading={loading} skeleton={<TeamDetailSkeleton />}>
-      <ComingSoonOverlay
-        message={`${team.name} Page is coming soon`}
-        description="This team's customized page is under development and will be available soon."
-        show={showComingSoon}
-      >
-        <TeamTypeRenderer
-          team={team}
-          teamId={teamId!}
-          loading={loading}
-          onRefresh={fetchTeam}
-        />
-      </ComingSoonOverlay>
+      <TeamTypeRenderer
+        team={team}
+        teamId={teamId!}
+        loading={loading}
+        onRefresh={fetchTeam}
+      />
     </DashboardLayout>
   );
 }
