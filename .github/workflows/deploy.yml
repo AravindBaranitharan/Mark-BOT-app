@@ -17,7 +17,16 @@ jobs:
           command_timeout: 60m
           script: |
             cd /home/ubuntu/markbot
+            # Keep the server-edited nginx.conf: back it up, mark it so git ignores local edits,
+            # pull, then restore it if anything changed it.
+            if [ -f nginx.conf ]; then
+              cp -p nginx.conf /tmp/nginx.conf.server-backup
+              git update-index --skip-worktree nginx.conf
+            fi
             git pull origin main
+            if [ -f /tmp/nginx.conf.server-backup ]; then
+              cmp -s /tmp/nginx.conf.server-backup nginx.conf || cp -p /tmp/nginx.conf.server-backup nginx.conf
+            fi
             docker compose build
             docker compose up -d --force-recreate
             docker image prune -f
