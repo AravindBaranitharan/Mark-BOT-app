@@ -1,6 +1,7 @@
 # Repository Guidelines
 
 Wynza ERP — a Next.js 15 (App Router) multi-tenant B2B platform for managing clients, shoots, content pipeline, staff, attendance, invoicing, and assets.
+- Claude must not co-author the PR. Any PR created or updated by Claude must not include Claude as a co-author or contributor in the
 
 ## Project Structure & Module Organization
 
@@ -36,4 +37,4 @@ Wynza ERP — a Next.js 15 (App Router) multi-tenant B2B platform for managing c
 
 - Recent history favors Conventional Commit prefixes — `feat:`, `fix:` — with a concise, present-tense, lowercase summary (e.g. `feat: enforce access expiry for TRIAL and ACTIVE organizations`). Follow this format for new commits.
 - No PR template is present in `.github/`; the only workflow is `.github/workflows/deploy.yml`.
-- Claude must not co-author the PR. Any PR created or updated by Claude must not include Claude as a co-author or contributor in the PR metadata.
+ PR metadata.

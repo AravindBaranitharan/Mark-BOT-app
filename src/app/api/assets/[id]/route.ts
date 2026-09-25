@@ -6,6 +6,7 @@ import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidateNotificationsCache } from "@/lib/cache/notifications";
 import { hasPermission } from "@/lib/rbac/guard";
+import { canClientAccessAsset } from "@/lib/client-portal/asset-access";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -27,7 +28,11 @@ export async function GET(request: NextRequest, context: RouteContext) {
       },
     });
 
-    if (!asset) {
+    if (
+      !asset ||
+      (session.user.role === "CLIENT" &&
+        !(await canClientAccessAsset(session.user.id, asset)))
+    ) {
       return NextResponse.json({ success: false, error: "Asset not found" }, { status: 404 });
     }
 

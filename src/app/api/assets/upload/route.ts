@@ -32,6 +32,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
 
+    // Portal clients use /api/client-portal/* only
+    if (session.user.role === "CLIENT") {
+      return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+    }
+
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
     const clientId = formData.get("clientId") as string | null;

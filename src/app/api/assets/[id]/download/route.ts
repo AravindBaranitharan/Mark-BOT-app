@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { getPresignedDownloadUrl } from "@/lib/s3";
+import { canClientAccessAsset } from "@/lib/client-portal/asset-access";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +19,24 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const inline = request.nextUrl.searchParams.get("inline") === "true";
     const asset = await prisma.asset.findUnique({
       where: { id },
-      select: { id: true, s3Key: true, name: true },
+      select: {
+        id: true,
+        s3Key: true,
+        name: true,
+        clientId: true,
+        uploadedById: true,
+        status: true,
+        isDeliverable: true,
+      },
     });
+
+    if (
+      asset &&
+      session.user.role === "CLIENT" &&
+      !(await canClientAccessAsset(session.user.id, asset))
+    ) {
+      return NextResponse.json({ success: false, error: "Asset not found" }, { status: 404 });
+    }
 
     if (!asset) {
       return NextResponse.json({ success: false, error: "Asset not found" }, { status: 404 });

@@ -581,19 +581,20 @@ model PipelineItem {
 
 // Asset Model
 model Asset {
-  id            String   @id @default(cuid())
-  name          String
-  description   String?
-  s3Key         String // S3 object key (path in bucket)
-  filePath      String // legacy / same as s3Key for compat
-  fileSize      Int // bytes
-  mimeType      String
-  type          String   @default("video") // "video", "image", "audio", "document"
-  status        String   @default("uploaded") // "uploaded", "approved", "rejected"
-  rejectedNote  String? // reason when rejected
-  isDeliverable Boolean  @default(false)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id             String   @id @default(cuid())
+  name           String
+  description    String?
+  s3Key          String // S3 object key (path in bucket)
+  filePath       String // legacy / same as s3Key for compat
+  fileSize       Int // bytes
+  mimeType       String
+  type           String   @default("video") // "video", "image", "audio", "document"
+  status         String   @default("uploaded") // "uploaded", "approved", "rejected"
+  rejectedNote   String? // reason when rejected
+  isDeliverable  Boolean  @default(false)
+  clientCategory String? // set on files a client uploads: "brand_asset" | "reference"
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   // Multi-tenancy
   organizationId String?

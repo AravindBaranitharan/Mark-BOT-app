@@ -104,6 +104,14 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    // Keep the client portal account's stored hash in step with the login
+    if (user.role === "CLIENT") {
+      await prisma.clientAccount.updateMany({
+        where: { userId: user.id },
+        data: { password: hashedPassword },
+      });
+    }
+
     return NextResponse.json({
       success: true,
       message: "Password changed successfully",
