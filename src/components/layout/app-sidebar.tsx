@@ -28,7 +28,6 @@ import {
   ChevronDown,
   CheckCircle2,
   Upload,
-  UserCog,
 } from "lucide-react";
 import {
   Sidebar,
@@ -69,7 +68,7 @@ interface NavigationItem {
 }
 
 const DEFAULT_ORDER = {
-  Production: ["dashboard", "shoots", "assets", "scripts", "content-pipeline", "calendar", "client-overview", "client-content", "client-approvals", "client-calendar", "client-invoices", "client-uploads", "client-assets", "client-profile"],
+  Production: ["dashboard", "shoots", "assets", "scripts", "content-pipeline", "calendar", "client-overview", "client-content", "client-approvals", "client-calendar", "client-invoices", "client-uploads", "client-assets"],
   Management: ["peoples", "attendance", "check-in", "billing", "salary", "reports", "logs"],
 };
 
@@ -103,7 +102,6 @@ const ITEM_ID_MAP: Record<string, NavigationItem> = {
   "client-calendar": { name: "Calendar", href: "/client-portal/calendar", icon: Calendar },
   "client-invoices": { name: "Invoices", href: "/client-portal/invoices", icon: DollarSign },
   "client-uploads": { name: "Uploads", href: "/client-portal/uploads", icon: Upload },
-  "client-profile": { name: "Profile", href: "/client-portal/profile", icon: UserCog },
   "client-assets": { name: "Deliverables", href: "/client-portal/assets", icon: Package },
   salary: { name: "Salary", href: "/salary", icon: Banknote },
   "content-pipeline": { name: "Content Flow", href: "/content-pipeline", icon: GitBranch },
