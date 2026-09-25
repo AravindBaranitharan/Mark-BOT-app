@@ -29,10 +29,10 @@ jobs:
               cmp -s /tmp/nginx.conf.server-backup nginx.conf || cp -p /tmp/nginx.conf.server-backup nginx.conf
             fi
             # Free disk before building: the build needs several GB and old layers pile up.
-            # Only unused images and build cache are removed; running containers and volumes are untouched.
+            # Dangling images go and build cache is trimmed to 2GB (recent layers are kept for faster builds); running containers and volumes are untouched.
             df -h / | tail -1
-            docker image prune -af
-            docker builder prune -af
+            docker image prune -f
+            docker builder prune -f --keep-storage 2GB
             df -h / | tail -1
             docker compose build
             docker compose up -d --force-recreate

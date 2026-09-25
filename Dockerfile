@@ -6,7 +6,8 @@ RUN apk add --no-cache libc6-compat openssl
 WORKDIR /app
 COPY package.json package-lock.json* ./
 COPY prisma ./prisma/
-RUN npm ci
+# Cache mount keeps the npm download cache between builds, so unchanged deps aren't re-downloaded
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 
 # ── builder: compile the Next.js app ────────────────────────────────────────
 FROM base AS builder
@@ -22,11 +23,17 @@ ENV NODE_OPTIONS=--max-old-space-size=3072
 RUN npm run build
 
 # ── migrator: runs prisma migrate deploy at deploy time ─────────────────────
+# Only the Prisma CLI (pinned to the lockfile version) plus the schema and migrations.
+# It no longer depends on the app build or the full node_modules tree.
 FROM base AS migrator
 RUN apk add --no-cache libc6-compat openssl
 WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=builder /app/prisma ./prisma
+COPY package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm \
+    npm install --no-save --no-package-lock --no-audit --no-fund \
+      prisma@$(node -p "require('./package-lock.json').packages['node_modules/prisma'].version") \
+    && npx prisma --version
+COPY prisma ./prisma
 ENV NODE_ENV=production
 CMD ["npx", "prisma", "migrate", "deploy"]
 

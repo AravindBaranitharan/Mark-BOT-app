@@ -9,3 +9,18 @@ node_modules
 *.log
 playwright-report
 test-results
+
+# Not needed to build or run the app
+docs
+tests
+.github
+.claude
+.vscode
+.idea
+Dockerfile
+.dockerignore
+docker-compose.yml
+nginx.conf
+*.md
+tsconfig.tsbuildinfo
+coverage
