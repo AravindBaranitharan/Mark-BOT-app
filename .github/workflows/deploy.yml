@@ -15,6 +15,7 @@ jobs:
           username: ubuntu
           key: ${{ secrets.EC2_SSH_KEY }}
           command_timeout: 60m
+          script_stop: true
           script: |
             cd /home/ubuntu/markbot
             # Keep the server-edited nginx.conf: back it up, mark it so git ignores local edits,

@@ -16,6 +16,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
+# Node defaults to a ~1GB heap, which next build exceeds (OOM during type-check/page collection)
+ENV NODE_OPTIONS=--max-old-space-size=3072
 # prebuild generates prisma client; no DATABASE_URL = skips migrations (correct)
 RUN npm run build
 
