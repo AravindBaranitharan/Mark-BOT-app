@@ -3,7 +3,7 @@ import { Fragment } from "react";
 /** Renders **bold** markdown markers as <strong> instead of literal asterisks. */
 export function BoldText({ text }: { text?: string | null }) {
   if (!text) return null;
-  const parts = text.split(/\*\*(.+?)\*\*/gs);
+  const parts = text.split(/\*\*([\s\S]+?)\*\*/);
   return (
     <>
       {parts.map((part, i) =>
