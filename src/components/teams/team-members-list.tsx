@@ -45,7 +45,7 @@ interface TeamMember {
   email: string;
   avatar?: string;
   role: "manager" | "member";
-  joinedAt: string;
+  joinedAt?: string;
   isActive: boolean;
   lastActive?: string;
 }
@@ -242,10 +242,14 @@ export function TeamMembersList({
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    <div className="text-sm text-muted-foreground flex items-center">
-                      <Calendar className="h-3 w-3 mr-1" />
-                      {new Date(member.joinedAt).toLocaleDateString()}
-                    </div>
+                    {member.joinedAt ? (
+                      <div className="text-sm text-muted-foreground flex items-center">
+                        <Calendar className="h-3 w-3 mr-1" />
+                        {new Date(member.joinedAt).toLocaleDateString()}
+                      </div>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">—</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     {canManageMembers && (

@@ -16,6 +16,7 @@ export interface Team {
     email: string;
     role: string;
     avatar?: string;
+    isActive?: boolean;
   }>;
   clients: Array<{
     id: string;
