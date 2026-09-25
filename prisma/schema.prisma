@@ -56,40 +56,41 @@ model Organization {
   updatedAt   DateTime           @updatedAt
 
   // Relations
-  users                User[]
-  teams                Team[]
-  clients              Client[]
-  shoots               Shoot[]
-  projects             Project[]
-  assets               Asset[]
-  invoices             Invoice[]
-  tasks                Task[]
-  pipelines            Pipeline[]
-  notifications        Notification[]
-  calendarEvents       CalendarEvent[]
-  fileUploads          FileUpload[]
-  approvals            Approval[]
-  deadlines            Deadline[]
-  shootStages          ShootStage[]
-  dailyTodos           DailyTodo[]
-  reels                Reel[]
-  scripts              Script[]
-  contentComments      ContentComment[]
-  activityLogs         ActivityLog[]
-  attendances          Attendance[]
-  hourlyCheckIns       HourlyCheckIn[]
-  leaveRequests        LeaveRequest[]
-  permissionRequests   PermissionRequest[]
-  defaulterExcusals    DefaulterExcusal[]
-  monthlyLeaveBalances MonthlyLeaveBalance[]
-  salaryAdvances       SalaryAdvance[]
-  salaryRecords        SalaryRecord[]
-  videos               Video[]
-  topics               Topic[]
-  comments             Comment[]
-  clientAccounts       ClientAccount[]
-  clientVoiceProfiles  ClientVoiceProfile[]
-  clientVoiceSamples   ClientVoiceSample[]
+  users                   User[]
+  teams                   Team[]
+  clients                 Client[]
+  shoots                  Shoot[]
+  projects                Project[]
+  assets                  Asset[]
+  invoices                Invoice[]
+  tasks                   Task[]
+  pipelines               Pipeline[]
+  notifications           Notification[]
+  calendarEvents          CalendarEvent[]
+  fileUploads             FileUpload[]
+  approvals               Approval[]
+  deadlines               Deadline[]
+  shootStages             ShootStage[]
+  dailyTodos              DailyTodo[]
+  reels                   Reel[]
+  scripts                 Script[]
+  contentComments         ContentComment[]
+  activityLogs            ActivityLog[]
+  attendances             Attendance[]
+  hourlyCheckIns          HourlyCheckIn[]
+  leaveRequests           LeaveRequest[]
+  permissionRequests      PermissionRequest[]
+  defaulterExcusals       DefaulterExcusal[]
+  monthlyLeaveBalances    MonthlyLeaveBalance[]
+  salaryAdvances          SalaryAdvance[]
+  salaryRecords           SalaryRecord[]
+  videos                  Video[]
+  topics                  Topic[]
+  comments                Comment[]
+  clientAccounts          ClientAccount[]
+  clientVoiceProfiles     ClientVoiceProfile[]
+  shootRescheduleRequests ShootRescheduleRequest[]
+  clientVoiceSamples      ClientVoiceSample[]
 
   @@index([status])
   @@map("organizations")
@@ -321,6 +322,7 @@ model Client {
   assets                       Asset[]
   scripts                      Script[]
   voiceProfile                 ClientVoiceProfile?
+  rescheduleRequests           ShootRescheduleRequest[]
 
   @@index([teamId])
   @@index([isActive, isClosed])
@@ -411,24 +413,48 @@ model Shoot {
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   // Relations
-  clientId    String
-  client      Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  teamId      String? // Content Creation Team
-  team        Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
-  projects    Project[]
-  assets      Asset[]
-  videos      Video[]
-  deadlines   Deadline[]
-  shootStages ShootStage[]
-  dailyTodos  DailyTodo[]
-  reels       Reel[]
-  topics      Topic[] // Topics for this shoot
-  scripts     Script[]
+  clientId           String
+  client             Client                   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  teamId             String? // Content Creation Team
+  team               Team?                    @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  projects           Project[]
+  assets             Asset[]
+  videos             Video[]
+  deadlines          Deadline[]
+  shootStages        ShootStage[]
+  dailyTodos         DailyTodo[]
+  reels              Reel[]
+  topics             Topic[] // Topics for this shoot
+  scripts            Script[]
+  rescheduleRequests ShootRescheduleRequest[]
 
   @@index([date, teamId])
   @@index([clientId, date])
   @@index([organizationId])
   @@map("shoots")
+}
+
+// Client request to move a shoot to another date. It counts as open while the
+// shoot is still scheduled on originalDate; once staff postpone/cancel/complete
+// the shoot the request is considered handled.
+model ShootRescheduleRequest {
+  id            String   @id @default(cuid())
+  shootId       String
+  shoot         Shoot    @relation(fields: [shootId], references: [id], onDelete: Cascade)
+  clientId      String
+  client        Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  originalDate  DateTime
+  requestedDate DateTime
+  reason        String?
+  createdAt     DateTime @default(now())
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([shootId])
+  @@index([clientId])
+  @@index([organizationId])
+  @@map("shoot_reschedule_requests")
 }
 
 // Video Model (Produced content from shoots)

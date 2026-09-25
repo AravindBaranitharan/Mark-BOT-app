@@ -3,12 +3,14 @@ import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { InvoiceStatus } from "@prisma/client";
 import { hasPermission } from "@/lib/rbac/guard";
-import { notifyClient } from "@/lib/notifications/notify";
 
 export async function GET(req: NextRequest) {
   try {
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!hasPermission((session.user as any).role, "VIEW_INVOICES")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const { searchParams } = new URL(req.url);
     const status = searchParams.get("status");
@@ -87,13 +89,6 @@ export async function POST(req: NextRequest) {
         creatorId: session.user.id,
       },
       include: { client: { select: { id: true, name: true, email: true } } },
-    });
-
-    // Alert the client (in-app bell) that an invoice was raised for them
-    await notifyClient(clientId, {
-      type: "INVOICE_RAISED",
-      title: "New invoice",
-      message: `Invoice ${invoice.number} for ${invoice.amount.toString()} is due on ${invoice.dueDate.toLocaleDateString("en-GB")}`,
     });
 
     return NextResponse.json({ invoice }, { status: 201 });

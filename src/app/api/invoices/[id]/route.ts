@@ -5,6 +5,8 @@ import { InvoiceStatus } from "@prisma/client";
 import { sendInvoiceSentEmail } from "@/lib/email/service";
 import { generateInvoicePDF } from "@/lib/pdf/invoice";
 import { hasPermission } from "@/lib/rbac/guard";
+import { notifyClient } from "@/lib/notifications/notify";
+import { canViewInvoice } from "@/lib/client-portal/invoice-access";
 
 export async function GET(
   _req: NextRequest,
@@ -23,7 +25,9 @@ export async function GET(
       },
     });
 
-    if (!invoice) return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    if (!invoice || !(await canViewInvoice(session.user, invoice))) {
+      return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    }
     return NextResponse.json({ invoice });
   } catch (error) {
     console.error("[invoice GET]", error);
@@ -63,6 +67,16 @@ export async function PATCH(
       data,
       include: { client: { select: { id: true, name: true, email: true } } },
     });
+
+    // Alert the client in-app when the invoice is sent (or turns overdue)
+    const newStatus = status?.toUpperCase();
+    if (newStatus === "SENT" || newStatus === "OVERDUE") {
+      await notifyClient(invoice.clientId, {
+        type: newStatus === "SENT" ? "INVOICE_RAISED" : "INVOICE_DUE",
+        title: newStatus === "SENT" ? "New invoice" : "Invoice overdue",
+        message: `Invoice ${invoice.number} for ${Number(invoice.amount).toLocaleString("en-IN")} ${newStatus === "SENT" ? "is due on" : "was due on"} ${new Date(invoice.dueDate).toLocaleDateString("en-GB")}`,
+      });
+    }
 
     // Email client when invoice is marked as SENT
     if (status?.toUpperCase() === "SENT" && invoice.client?.email) {

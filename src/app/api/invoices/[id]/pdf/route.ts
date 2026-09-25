@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { generateInvoicePDF } from "@/lib/pdf/invoice";
+import { canViewInvoice } from "@/lib/client-portal/invoice-access";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,9 @@ export async function GET(
       },
     });
 
-    if (!invoice) return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    if (!invoice || !(await canViewInvoice(session.user, invoice))) {
+      return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    }
 
     const pdfBytes = await generateInvoicePDF({
       number: invoice.number,

@@ -30,6 +30,11 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    // Portal clients only use /api/client-portal/*
+    if (session.user.role === "CLIENT") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const { searchParams } = new URL(request.url);
     const startDate = searchParams.get("startDate");
     const endDate = searchParams.get("endDate");
