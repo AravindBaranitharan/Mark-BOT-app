@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { User, Settings, LogOut, Shield } from "lucide-react";
 
 export function UserMenu() {
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const router = useRouter();
 
   const handleSignOut = async () => {
@@ -61,14 +61,15 @@ export function UserMenu() {
     }
   };
 
+  // Avoid flashing Sign In while the session is still loading
+  if (status === "loading") return null;
+
+  // Accounts are created by the team, so there is no public sign-up
   if (!session?.user) {
     return (
       <div className="flex items-center space-x-2">
         <Button variant="outline" asChild>
           <a href="/auth/login">Sign In</a>
-        </Button>
-        <Button asChild>
-          <a href="/auth/register">Sign Up</a>
         </Button>
       </div>
     );

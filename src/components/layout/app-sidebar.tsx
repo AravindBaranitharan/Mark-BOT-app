@@ -430,8 +430,9 @@ export function AppSidebar() {
   ]);
 
   const isActive = (href: string) => {
-    if (href === "/teams") {
-      return pathname === "/teams";
+    // "/client-portal" is the portal home; its sub-pages have their own entries
+    if (href === "/teams" || href === "/client-portal") {
+      return pathname === href;
     }
     return pathname === href || pathname.startsWith(href + "/");
   };
