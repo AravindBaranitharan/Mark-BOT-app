@@ -8,6 +8,8 @@ interface NotifyInput {
   type: NotificationType;
   title: string;
   message: string;
+  /** In-app path opened when the notification is clicked, e.g. /client-portal/approvals */
+  link?: string;
 }
 
 /** In-app notification (bell + realtime push) for each of the given users. Never throws. */

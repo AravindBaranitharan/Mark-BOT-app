@@ -438,15 +438,19 @@ model Shoot {
 // shoot is still scheduled on originalDate; once staff postpone/cancel/complete
 // the shoot the request is considered handled.
 model ShootRescheduleRequest {
-  id            String   @id @default(cuid())
+  id            String    @id @default(cuid())
   shootId       String
-  shoot         Shoot    @relation(fields: [shootId], references: [id], onDelete: Cascade)
+  shoot         Shoot     @relation(fields: [shootId], references: [id], onDelete: Cascade)
   clientId      String
-  client        Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client        Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
   originalDate  DateTime
   requestedDate DateTime
   reason        String?
-  createdAt     DateTime @default(now())
+  status        String    @default("pending") // "pending" | "accepted" | "declined"
+  responseNote  String?
+  resolvedAt    DateTime?
+  resolvedById  String?
+  createdAt     DateTime  @default(now())
 
   organizationId String?
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -623,14 +627,17 @@ model Asset {
 
 // Invoice Model
 model Invoice {
-  id        String        @id @default(cuid())
-  number    String        @unique
-  amount    Decimal
-  status    InvoiceStatus @default(DRAFT)
-  dueDate   DateTime
-  paidDate  DateTime?
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  id                String        @id @default(cuid())
+  number            String        @unique
+  amount            Decimal
+  status            InvoiceStatus @default(DRAFT)
+  dueDate           DateTime
+  paidDate          DateTime?
+  viewedByClientAt  DateTime? // first time the client opened it in the portal
+  reminderSentAt    DateTime? // due-soon reminder sent
+  overdueNotifiedAt DateTime? // overdue alert sent
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
   // Multi-tenancy
   organizationId String?
@@ -741,6 +748,7 @@ model Notification {
   message   String
   type      NotificationType
   isRead    Boolean          @default(false)
+  link      String? // in-app path the notification opens, e.g. /client-portal/approvals
   createdAt DateTime         @default(now())
 
   // Multi-tenancy
@@ -1324,6 +1332,7 @@ model Script {
   clientApprovalStatus String?
   clientApprovalNote   String?
   clientApprovedAt     DateTime?
+  sharedWithClientAt   DateTime? // set when staff send the script to the client for approval
 
   @@index([createdById])
   @@index([clientId])
@@ -1334,13 +1343,14 @@ model Script {
 
 // Client content comment / suggestion model
 model ContentComment {
-  id              String   @id @default(cuid())
+  id              String    @id @default(cuid())
   content         String
   reelId          String
   authorId        String
-  isClientComment Boolean  @default(false) // true when posted by the client user
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  isClientComment Boolean   @default(false) // true when posted by the client user
+  staffSeenAt     DateTime? // set when a staff member has read/answered a client comment
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   reel   Reel @relation(fields: [reelId], references: [id], onDelete: Cascade)
   author User @relation("ContentCommentAuthor", fields: [authorId], references: [id])
