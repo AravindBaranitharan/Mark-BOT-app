@@ -21,7 +21,8 @@ ADD COLUMN "overdueNotifiedAt" TIMESTAMP(3);
 -- AlterTable
 ALTER TABLE "content_comments" ADD COLUMN "staffSeenAt" TIMESTAMP(3);
 
--- Requests created before this migration whose shoot has moved on are already handled
-UPDATE "shoot_reschedule_requests" r SET "status" = 'accepted', "resolvedAt" = NOW()
+-- Requests created before this migration whose shoot has moved on are already handled.
+-- We cannot tell whether staff accepted them, so they are closed rather than accepted.
+UPDATE "shoot_reschedule_requests" r SET "status" = 'closed', "resolvedAt" = NOW()
 FROM "shoots" s
 WHERE r."shootId" = s."id" AND (s."status" <> 'scheduled' OR s."date" <> r."originalDate");

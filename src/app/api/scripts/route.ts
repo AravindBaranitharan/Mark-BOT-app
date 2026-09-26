@@ -30,6 +30,10 @@ export async function GET() {
         version: true,
         clientId: true,
         shootId: true,
+        sharedWithClientAt: true,
+        clientApprovalStatus: true,
+        clientApprovalNote: true,
+        clientApprovedAt: true,
         client: { select: { id: true, name: true, company: true } },
         shoot: {
           select: {
@@ -119,6 +123,10 @@ export async function POST(request: NextRequest) {
         version: true,
         clientId: true,
         shootId: true,
+        sharedWithClientAt: true,
+        clientApprovalStatus: true,
+        clientApprovalNote: true,
+        clientApprovedAt: true,
         client: { select: { id: true, name: true, company: true } },
         shoot: {
           select: {

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { hasPermission } from "@/lib/rbac/guard";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
+import { notifyClient } from "@/lib/notifications/notify";
 import { invalidateShootCache } from "@/lib/cache/shoots";
 import { invalidateNotificationsCache } from "@/lib/cache/notifications";
 import { sendShootCancelledEmail } from "@/lib/email/service";
@@ -194,6 +195,45 @@ export async function PATCH(
         }
       } catch (emailErr) {
         logger.error("Failed to send shoot cancelled notifications:", emailErr);
+      }
+    }
+
+    // In-app notification for the client when the status actually changed
+    if (
+      status !== shoot.status &&
+      (status === "completed" ||
+        status === "cancelled" ||
+        status === "postponed")
+    ) {
+      try {
+        const clientDateStr = new Date(shoot.date).toLocaleDateString("en-IN", {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        });
+        const clientCopy = {
+          completed: {
+            title: "Shoot completed",
+            message: `Your shoot "${shoot.title}" on ${clientDateStr} has been completed.`,
+          },
+          cancelled: {
+            title: "Shoot cancelled",
+            message: `Your shoot "${shoot.title}" scheduled for ${clientDateStr} has been cancelled.`,
+          },
+          postponed: {
+            title: "Shoot postponed",
+            message: `Your shoot "${shoot.title}" scheduled for ${clientDateStr} has been postponed. We will confirm the new date soon.`,
+          },
+        }[status];
+        await notifyClient(shoot.clientId, {
+          type: "CALENDAR_CHANGE",
+          title: clientCopy.title,
+          message: clientCopy.message,
+          link: "/client-portal/calendar",
+        });
+      } catch (notifyErr) {
+        logger.error("Failed to notify client about shoot status:", notifyErr);
       }
     }
 

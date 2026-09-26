@@ -27,6 +27,7 @@ interface Invoice {
   status: "DRAFT" | "SENT" | "PAID" | "OVERDUE" | "CANCELLED";
   dueDate: string;
   paidDate?: string | null;
+  viewedByClientAt?: string | null;
   createdAt: string;
   client: InvoiceClient;
   creator?: { name: string };
@@ -309,8 +310,12 @@ export default function InvoicingPage() {
                 <div className="col-span-1">Due Date</div>
                 <div className="col-span-2" />
               </div>
-              {invoices.map((inv) => (
-                <div key={inv.id} className="grid grid-cols-12 gap-2 px-4 py-3.5 border-b border-[rgba(14,15,12,0.04)] hover:bg-[rgba(22,51,0,0.02)] transition-colors items-center last:border-0">
+              {invoices.map((inv) => {
+                const isOverdue =
+                  inv.status === "OVERDUE" ||
+                  (inv.status === "SENT" && new Date(inv.dueDate) < new Date());
+                return (
+                <div key={inv.id} className={`grid grid-cols-12 gap-2 px-4 py-3.5 border-b border-[rgba(14,15,12,0.04)] transition-colors items-center last:border-0 ${isOverdue ? "bg-red-50/60 hover:bg-red-50" : "hover:bg-[rgba(22,51,0,0.02)]"}`}>
                   <div className="col-span-2">
                     <p className="text-sm font-mono font-medium text-[#0E0F0C]">{inv.number}</p>
                     <p className="text-xs text-[#6A6C6A]">{new Date(inv.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" })}</p>
@@ -331,9 +336,16 @@ export default function InvoicingPage() {
                         {new Date(inv.paidDate).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
                       </p>
                     )}
+                    {(inv.status === "SENT" || inv.status === "OVERDUE") && (
+                      <p className={`text-xs mt-0.5 ${inv.viewedByClientAt ? "text-[#6A6C6A]" : "text-amber-600"}`}>
+                        {inv.viewedByClientAt
+                          ? `Viewed by client ${new Date(inv.viewedByClientAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
+                          : "Not viewed yet"}
+                      </p>
+                    )}
                   </div>
                   <div className="col-span-1">
-                    <p className={`text-xs font-medium ${new Date(inv.dueDate) < new Date() && inv.status !== "PAID" ? "text-red-600" : "text-[#6A6C6A]"}`}>
+                    <p className={`text-xs font-medium ${isOverdue && inv.status !== "CANCELLED" ? "text-red-600 font-semibold" : "text-[#6A6C6A]"}`}>
                       {new Date(inv.dueDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" })}
                     </p>
                   </div>
@@ -363,7 +375,8 @@ export default function InvoicingPage() {
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
             </div>
           )}

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { hasPermission } from "@/lib/rbac/guard";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
+import { notifyClient } from "@/lib/notifications/notify";
 import { invalidateShootCache } from "@/lib/cache/shoots";
 import { invalidateNotificationsCache } from "@/lib/cache/notifications";
 import {
@@ -85,6 +86,19 @@ export async function POST(
       return NextResponse.json(
         { success: false, error: "Shoot not found" },
         { status: 404 },
+      );
+    }
+
+    // A cancelled or completed shoot cannot be postponed again. This also stops
+    // two staff (or two tabs) from accepting the same request and creating a
+    // duplicate shoot, since the first postpone marks the old shoot cancelled.
+    if (oldShoot.status === "cancelled" || oldShoot.status === "completed") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `This shoot is already ${oldShoot.status} and cannot be postponed`,
+        },
+        { status: 409 },
       );
     }
 
@@ -190,6 +204,17 @@ export async function POST(
     await prisma.shoot.update({
       where: { id: oldShootId },
       data: { status: "cancelled" },
+    });
+
+    // Postponing answers any open client reschedule request for this shoot, so the
+    // request is closed in the same step instead of relying on a second call
+    await prisma.shootRescheduleRequest.updateMany({
+      where: { shootId: oldShootId, status: "pending" },
+      data: {
+        status: "accepted",
+        resolvedAt: new Date(),
+        resolvedById: session.user.id,
+      },
     });
 
     // Log the activity
@@ -321,6 +346,28 @@ export async function POST(
       }
     } catch (emailErr) {
       logger.error("Failed to send shoot postponed notifications:", emailErr);
+    }
+
+    // In-app notification for the client (also covers staff accepting a client
+    // reschedule request). Never blocks the request.
+    try {
+      const fmt = (d: Date) =>
+        d.toLocaleDateString("en-IN", {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        });
+      await notifyClient(oldShoot.clientId, {
+        type: "CALENDAR_CHANGE",
+        title: "Shoot rescheduled",
+        message: `Your shoot "${newShoot.title}" has been moved to ${fmt(
+          new Date(newShoot.date),
+        )} (previously ${fmt(new Date(oldShoot.date))}).`,
+        link: "/client-portal/calendar",
+      });
+    } catch (notifyErr) {
+      logger.error("Failed to notify client about postponed shoot:", notifyErr);
     }
 
     return NextResponse.json({

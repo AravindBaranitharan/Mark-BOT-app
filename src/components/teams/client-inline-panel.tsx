@@ -41,6 +41,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ClientShootDrawer } from "@/components/teams/client-shoot-drawer";
+import {
+  ClientApprovalBadge,
+  ClientApprovalNote,
+} from "@/components/teams/client-approval-badge";
 import { ShootPipelineCards } from "@/components/teams/shoot-pipeline-cards";
 import { format } from "date-fns";
 import { useRouter } from "next/navigation";
@@ -93,6 +97,8 @@ interface ClientDetails {
     qc?: string | null;
     postedBy?: string | null;
     link?: string | null;
+    clientApprovalStatus?: "approved" | "changes_requested" | null;
+    clientApprovalNote?: string | null;
     shoot?: {
       id: string;
       title?: string | null;
@@ -1164,6 +1170,16 @@ export function ClientInlinePanel({
                           </TableCell>
                           <TableCell className="font-medium">
                             {reel.topics || "Untitled Reel"}
+                            <div>
+                              <ClientApprovalBadge
+                                status={reel.clientApprovalStatus}
+                                note={reel.clientApprovalNote}
+                              />
+                            </div>
+                            <ClientApprovalNote
+                              status={reel.clientApprovalStatus}
+                              note={reel.clientApprovalNote}
+                            />
                           </TableCell>
                           <TableCell>
                             {reel.writersName &&
@@ -1330,6 +1346,16 @@ export function ClientInlinePanel({
                         <TableCell>{formatDateValue(reel.shootDate)}</TableCell>
                         <TableCell className="font-medium">
                           {reel.topics || "Untitled Reel"}
+                          <div>
+                            <ClientApprovalBadge
+                              status={reel.clientApprovalStatus}
+                              note={reel.clientApprovalNote}
+                            />
+                          </div>
+                          <ClientApprovalNote
+                            status={reel.clientApprovalStatus}
+                            note={reel.clientApprovalNote}
+                          />
                         </TableCell>
                         <TableCell>
                           {reel.writersName &&

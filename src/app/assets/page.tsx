@@ -30,6 +30,7 @@ interface Asset {
   status: string;
   rejectedNote?: string;
   isDeliverable: boolean;
+  clientCategory?: string | null;
   createdAt: string;
   downloadUrl?: string;
   uploadedBy: { id: string; name: string; email: string };
@@ -69,6 +70,15 @@ function StatusBadge({ status }: { status: string }) {
   return <Badge className="bg-amber-100 text-amber-700 border-0 text-xs">Pending Review</Badge>;
 }
 
+function ClientUploadBadge({ category }: { category?: string | null }) {
+  if (!category) return null;
+  return (
+    <Badge className="bg-blue-50 text-blue-700 border-0 text-[10px] font-semibold">
+      Client upload · {category === "brand_asset" ? "Brand asset" : "Reference"}
+    </Badge>
+  );
+}
+
 export default function AssetsPage() {
   const { data: session } = useSession();
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -79,6 +89,7 @@ export default function AssetsPage() {
   const [filterType, setFilterType] = useState("all");
   const [filterStatus, setFilterStatus] = useState("all");
   const [filterClient, setFilterClient] = useState("all");
+  const [filterSource, setFilterSource] = useState("all");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [showUpload, setShowUpload] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
@@ -139,6 +150,7 @@ export default function AssetsPage() {
       if (filterType !== "all") params.set("type", filterType);
       if (filterStatus !== "all") params.set("status", filterStatus);
       if (search) params.set("search", search);
+      if (filterSource === "client") params.set("source", "client");
       const res = await fetch(`/api/assets?${params}`);
       const data = await res.json();
       if (data.success) setAssets(data.data);
@@ -161,7 +173,7 @@ export default function AssetsPage() {
 
   useEffect(() => {
     if (session?.user?.id) fetchAssets();
-  }, [filterType, filterStatus, filterClient]);
+  }, [filterType, filterStatus, filterClient, filterSource]);
 
   async function handleApprove(id: string) {
     const res = await fetch(`/api/assets/${id}`, {
@@ -317,6 +329,15 @@ export default function AssetsPage() {
               ))}
             </SelectContent>
           </Select>
+          <Select value={filterSource} onValueChange={(v) => setFilterSource(v)}>
+            <SelectTrigger className="w-40 rounded-xl border-[rgba(14,15,12,0.15)] h-10">
+              <SelectValue placeholder="All sources" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All sources</SelectItem>
+              <SelectItem value="client">From clients</SelectItem>
+            </SelectContent>
+          </Select>
           <div className="flex items-center gap-1 ml-auto">
             <Button
               variant={viewMode === "grid" ? "default" : "outline"}
@@ -356,6 +377,7 @@ export default function AssetsPage() {
                   <FileIcon type={asset.type} />
                   <div className="flex flex-col items-end gap-1">
                     <StatusBadge status={asset.status} />
+                    <ClientUploadBadge category={asset.clientCategory} />
                     {asset.isDeliverable && (
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#163300] text-white flex items-center gap-1">
                         <Package className="w-2.5 h-2.5" /> Deliverable
@@ -401,6 +423,7 @@ export default function AssetsPage() {
                       <div className="flex items-center gap-2">
                         <FileIcon type={asset.type} className="h-5 w-5" />
                         <span className="font-medium text-[#0E0F0C] truncate max-w-[180px]">{asset.name}</span>
+                        <ClientUploadBadge category={asset.clientCategory} />
                       </div>
                     </td>
                     <td className="px-4 py-3 capitalize text-[#454745]">{asset.type}</td>
@@ -525,7 +548,10 @@ export default function AssetsPage() {
             </DialogHeader>
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <StatusBadge status={selectedAsset.status} />
+                <div className="flex items-center gap-2">
+                  <StatusBadge status={selectedAsset.status} />
+                  <ClientUploadBadge category={selectedAsset.clientCategory} />
+                </div>
                 <span className="text-sm text-[#454745]">{formatBytes(selectedAsset.fileSize)}</span>
               </div>
               {selectedAsset.description && (

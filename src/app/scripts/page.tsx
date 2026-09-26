@@ -63,6 +63,10 @@ interface ScriptItem {
   version: string;
   clientId?: string | null;
   shootId?: string | null;
+  sharedWithClientAt?: string | null;
+  clientApprovalStatus?: "approved" | "changes_requested" | null;
+  clientApprovalNote?: string | null;
+  clientApprovedAt?: string | null;
   client?: ClientOption | null;
   shoot?: ShootOption | null;
   createdAt: string;
@@ -188,6 +192,34 @@ const statusColors: Record<string, string> = {
   Approved: "bg-primary text-primary-foreground",
 };
 
+function clientScriptBadge(script: ScriptItem) {
+  if (script.clientApprovalStatus === "approved") {
+    return (
+      <Badge className="bg-green-100 text-green-800 hover:bg-green-100" title="Approved by the client">
+        Client approved
+      </Badge>
+    );
+  }
+  if (script.clientApprovalStatus === "changes_requested") {
+    return (
+      <Badge
+        className="bg-amber-100 text-amber-800 hover:bg-amber-100"
+        title={script.clientApprovalNote || "Client requested changes"}
+      >
+        Client requested changes
+      </Badge>
+    );
+  }
+  if (script.sharedWithClientAt) {
+    return (
+      <Badge variant="outline" title="Waiting for the client to respond">
+        Sent to client
+      </Badge>
+    );
+  }
+  return null;
+}
+
 function formatDuration(totalSeconds: number): string {
   const safeSeconds = Math.max(0, totalSeconds);
   const minutes = Math.floor(safeSeconds / 60);
@@ -251,6 +283,7 @@ export default function ScriptsPage() {
   const { data: session } = useSession();
   const pathname = usePathname();
   const [scripts, setScripts] = useState<ScriptItem[]>([]);
+  const [sharingId, setSharingId] = useState<string | null>(null);
   const [clients, setClients] = useState<ClientOption[]>([]);
   const [shoots, setShoots] = useState<ShootOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -968,6 +1001,31 @@ export default function ScriptsPage() {
     }
   }
 
+  async function handleShareScript(script: ScriptItem, share: boolean) {
+    if (!share && !confirm(`Recall "${script.title}" from the client?`)) return;
+    setSharingId(script.id);
+    try {
+      const res = await fetch(`/api/scripts/${script.id}/share`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ share }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        toast.error(data.error || "Failed to update sharing");
+        return;
+      }
+      setScripts((prev) =>
+        prev.map((s) => (s.id === script.id ? { ...s, ...data.data } : s)),
+      );
+      toast.success(share ? "Script sent to client" : "Script recalled from client");
+    } catch {
+      toast.error("Failed to update sharing");
+    } finally {
+      setSharingId(null);
+    }
+  }
+
   const filteredScripts = scripts.filter(
     (s) =>
       s.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -1519,6 +1577,33 @@ export default function ScriptsPage() {
                     >
                       <CheckCircle className="h-4 w-4 mr-1" /> Finalize for Shoot
                     </Button>
+                  )}
+                  {script.clientId && (
+                    <div className="space-y-2">
+                      {clientScriptBadge(script)}
+                      {script.clientApprovalStatus === "changes_requested" &&
+                        script.clientApprovalNote && (
+                          <p className="text-xs text-amber-700 whitespace-pre-wrap">
+                            {script.clientApprovalNote}
+                          </p>
+                        )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full"
+                        disabled={sharingId === script.id}
+                        onClick={() =>
+                          handleShareScript(script, !script.sharedWithClientAt)
+                        }
+                      >
+                        {sharingId === script.id ? (
+                          <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                        ) : (
+                          <Send className="h-4 w-4 mr-1" />
+                        )}
+                        {script.sharedWithClientAt ? "Recall from client" : "Send to client"}
+                      </Button>
+                    </div>
                   )}
                 </div>
               </CardContent>

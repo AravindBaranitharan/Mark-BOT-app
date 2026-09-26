@@ -6,6 +6,7 @@ import { UserRole } from "@prisma/client";
 import { hasPermission } from "@/lib/rbac/guard";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
+import { notifyClient } from "@/lib/notifications/notify";
 import { sendShootScheduledEmail } from "@/lib/email/service";
 import {
   getCachedShoots,
@@ -484,6 +485,24 @@ export async function POST(request: NextRequest) {
       }
     } catch (emailErr) {
       logger.error("Failed to send shoot scheduled email:", emailErr);
+    }
+
+    // In-app notification for the client (never blocks the request)
+    try {
+      const dateStr = new Date(shoot.date).toLocaleDateString("en-IN", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      });
+      await notifyClient(shoot.clientId, {
+        type: "CALENDAR_CHANGE",
+        title: "Shoot booked",
+        message: `Your shoot "${shoot.title}" has been booked for ${dateStr}.`,
+        link: "/client-portal/calendar",
+      });
+    } catch (notifyErr) {
+      logger.error("Failed to notify client about booked shoot:", notifyErr);
     }
 
     // Publish to Redis for SSE

@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { notifyClientTeam } from "@/lib/notifications/notify";
+import { invalidateReelCache } from "@/lib/cache/reels";
+import { invalidateTopicsCache } from "@/lib/cache/topics";
+import { invalidateClientCache } from "@/lib/cache/clients";
 
 // Reel states where a client can review the video
 const REVIEWABLE_REEL_STATUSES = ["in_qc", "stashed", "completed", "delivered"];
-// Script states shared with the client for approval
-const CLIENT_VISIBLE_SCRIPT_STATUSES = ["Final Draft", "Approved"];
+// Scripts are visible to the client only once staff explicitly share them (sharedWithClientAt)
 
 async function getClientAccount(userId: string) {
   return prisma.clientAccount.findFirst({
@@ -47,7 +49,7 @@ export async function GET() {
           })
         : Promise.resolve([]),
       prisma.script.findMany({
-        where: { clientId, status: { in: CLIENT_VISIBLE_SCRIPT_STATUSES } },
+        where: { clientId, sharedWithClientAt: { not: null } },
         orderBy: { updatedAt: "desc" },
         take: 100,
         select: {
@@ -121,6 +123,8 @@ export async function POST(req: NextRequest) {
 
     // Each branch verifies the entity belongs to this client before updating
     let label: string;
+    // Staff screens cache reel/topic lists; drop the affected entries so the new status shows
+    let staleShootId: string | null = null;
     if (entityType === "reel") {
       const reel = await prisma.reel.findFirst({
         where: { id, clientId, videoStatus: { in: REVIEWABLE_REEL_STATUSES } },
@@ -130,6 +134,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Reel not available for review" }, { status: 404 });
       }
       await prisma.reel.update({ where: { id }, data });
+      staleShootId = reel.shootId ?? null;
       label = reel.topic?.name || reel.topics || "a video";
     } else if (entityType === "topic") {
       if (!account.client.requiresTopicsApproval) {
@@ -142,10 +147,11 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Topic not found" }, { status: 404 });
       }
       await prisma.topic.update({ where: { id }, data });
+      staleShootId = topic.shootId ?? null;
       label = topic.name;
     } else {
       const script = await prisma.script.findFirst({
-        where: { id, clientId, status: { in: CLIENT_VISIBLE_SCRIPT_STATUSES } },
+        where: { id, clientId, sharedWithClientAt: { not: null } },
       });
       if (!script) {
         return NextResponse.json({ error: "Script not found" }, { status: 404 });
@@ -154,14 +160,26 @@ export async function POST(req: NextRequest) {
       label = script.title;
     }
 
+    if (entityType === "reel") {
+      await invalidateReelCache(clientId, staleShootId);
+      await invalidateClientCache(undefined, clientId);
+    } else if (entityType === "topic" && staleShootId) {
+      await invalidateTopicsCache(staleShootId);
+    }
+
     const approved = decision === "approved";
-    await notifyClientTeam(clientId, {
-      type: approved ? "APPROVAL_APPROVED" : "APPROVAL_REJECTED",
-      title: approved ? "Client approved" : "Client requested changes",
-      message: approved
-        ? `${account.client.name} approved ${entityType} "${label}"`
-        : `${account.client.name} requested changes on ${entityType} "${label}": ${cleanNote}`,
-    });
+    try {
+      await notifyClientTeam(clientId, {
+        type: approved ? "APPROVAL_APPROVED" : "APPROVAL_REJECTED",
+        title: approved ? "Client approved" : "Client requested changes",
+        message: approved
+          ? `${account.client.name} approved ${entityType} "${label}"`
+          : `${account.client.name} requested changes on ${entityType} "${label}": ${cleanNote}`,
+        link: "/client-requests?tab=approvals",
+      });
+    } catch (notifyError) {
+      console.error("[client-portal/approvals notify]", notifyError);
+    }
 
     return NextResponse.json({ success: true, ...data });
   } catch (error) {

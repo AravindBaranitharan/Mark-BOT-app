@@ -14,12 +14,14 @@ interface Notification {
   type: string;
   isRead: boolean;
   createdAt: string;
+  link?: string | null;
 }
 
 interface NotificationListProps {
   notifications: Notification[];
   loading: boolean;
   onMarkAsRead: (id: string) => void;
+  onOpenLink?: (notification: Notification) => void;
   onMarkAllAsRead: () => void;
   onRefresh: () => void;
   onDelete: (id: string) => void;
@@ -29,6 +31,7 @@ export function NotificationList({
   notifications,
   loading,
   onMarkAsRead,
+  onOpenLink,
   onMarkAllAsRead,
   onRefresh,
   onDelete,
@@ -80,6 +83,7 @@ export function NotificationList({
                 key={notification.id}
                 notification={notification}
                 onMarkAsRead={onMarkAsRead}
+                onOpenLink={onOpenLink}
                 onDelete={onDelete}
               />
             ))}
@@ -93,12 +97,14 @@ export function NotificationList({
 interface NotificationItemProps {
   notification: Notification;
   onMarkAsRead: (id: string) => void;
+  onOpenLink?: (notification: Notification) => void;
   onDelete: (id: string) => void;
 }
 
 function NotificationItem({
   notification,
   onMarkAsRead,
+  onOpenLink,
   onDelete,
 }: NotificationItemProps) {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -106,7 +112,8 @@ function NotificationItem({
   // Check if message is long enough to need expansion
   const messageLength = notification.message.length;
   const needsExpansion = messageLength > 100; // Rough threshold for 2 lines
-  
+  const hasLink = Boolean(notification.link && onOpenLink);
+
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation(); // Prevent any parent click handlers
     onDelete(notification.id);
@@ -124,6 +131,10 @@ function NotificationItem({
     if ((e.target as HTMLElement).closest('button')) {
       return;
     }
+    if (hasLink) {
+      onOpenLink?.(notification);
+      return;
+    }
     if (needsExpansion) {
       setIsExpanded(!isExpanded);
     }
@@ -134,7 +145,7 @@ function NotificationItem({
       className={cn(
         "p-4 transition-colors",
         !notification.isRead && "bg-muted/30",
-        needsExpansion && "cursor-pointer hover:bg-muted/50"
+        (needsExpansion || hasLink) && "cursor-pointer hover:bg-muted/50"
       )}
       onClick={handleToggleExpand}
     >

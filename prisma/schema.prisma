@@ -446,7 +446,7 @@ model ShootRescheduleRequest {
   originalDate  DateTime
   requestedDate DateTime
   reason        String?
-  status        String    @default("pending") // "pending" | "accepted" | "declined"
+  status        String    @default("pending") // "pending" | "accepted" | "declined" | "closed"
   responseNote  String?
   resolvedAt    DateTime?
   resolvedById  String?

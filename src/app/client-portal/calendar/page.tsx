@@ -10,6 +10,8 @@ interface RescheduleRequest {
   originalDate: string;
   requestedDate: string;
   reason: string | null;
+  status: "pending" | "accepted" | "declined";
+  responseNote: string | null;
 }
 
 interface Shoot {
@@ -283,6 +285,24 @@ export default function ClientCalendarPage() {
                     <p className="text-sm bg-amber-50 text-amber-800 rounded-xl px-3 py-2">
                       Reschedule requested for {formatDate(shoot.rescheduleRequest.requestedDate)}.
                       Your team will confirm the new date.
+                    </p>
+                  )}
+
+                  {!shoot.rescheduleOpen && shoot.rescheduleRequest?.status === "accepted" && (
+                    <p className="text-sm bg-[#9FE870]/20 text-[#163300] rounded-xl px-3 py-2">
+                      Request accepted. Your team moved this shoot to{" "}
+                      {formatDate(shoot.rescheduleRequest.requestedDate)}.
+                      {shoot.rescheduleRequest.responseNote
+                        ? ` ${shoot.rescheduleRequest.responseNote}`
+                        : ""}
+                    </p>
+                  )}
+                  {!shoot.rescheduleOpen && shoot.rescheduleRequest?.status === "declined" && (
+                    <p className="text-sm bg-red-50 text-red-700 rounded-xl px-3 py-2">
+                      Request declined
+                      {shoot.rescheduleRequest.responseNote
+                        ? `: ${shoot.rescheduleRequest.responseNote}`
+                        : "."}
                     </p>
                   )}
 

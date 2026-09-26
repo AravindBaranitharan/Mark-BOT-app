@@ -36,18 +36,23 @@ export async function GET() {
             originalDate: true,
             requestedDate: true,
             reason: true,
+            status: true,
+            responseNote: true,
+            resolvedAt: true,
             createdAt: true,
           },
         },
       },
     });
 
-    // A request is open only while the shoot is still scheduled on the original date;
-    // after staff postpone, cancel or complete it, it counts as handled.
+    // A request is open only while it is pending and the shoot is still scheduled on the
+    // original date; once staff answer it or postpone, cancel or complete the shoot it
+    // counts as handled. status/responseNote let the client see the outcome.
     const data = shoots.map(({ rescheduleRequests, ...shoot }) => {
       const latest = rescheduleRequests[0] ?? null;
       const isOpen =
         !!latest &&
+        latest.status === "pending" &&
         shoot.status === "scheduled" &&
         latest.originalDate.getTime() === shoot.date.getTime();
       return { ...shoot, rescheduleRequest: latest, rescheduleOpen: isOpen };

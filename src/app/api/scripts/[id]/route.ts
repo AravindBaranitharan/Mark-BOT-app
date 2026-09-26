@@ -29,9 +29,21 @@ export async function PATCH(
       return NextResponse.json({ success: false, error: "Script not found" }, { status: 404 });
     }
 
+    // The client already reviewed this script and the text has since changed:
+    // clear their decision so it is sent for review again
+    const contentChanged =
+      typeof content === "string" && content.trim() && content.trim() !== existing.content;
+    const resetApproval =
+      !!existing.sharedWithClientAt && !!existing.clientApprovalStatus && !!contentChanged;
+
     const script = await scriptModel.update({
       where: { id },
       data: {
+        ...(resetApproval && {
+          clientApprovalStatus: null,
+          clientApprovalNote: null,
+          clientApprovedAt: null,
+        }),
         ...(title?.trim() && { title: title.trim() }),
         ...(clientName?.trim() && { clientName: clientName.trim() }),
         ...(content?.trim() && { content: content.trim() }),
@@ -54,6 +66,10 @@ export async function PATCH(
         version: true,
         clientId: true,
         shootId: true,
+        sharedWithClientAt: true,
+        clientApprovalStatus: true,
+        clientApprovalNote: true,
+        clientApprovedAt: true,
         client: { select: { id: true, name: true, company: true } },
         shoot: {
           select: {

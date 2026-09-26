@@ -22,8 +22,11 @@ export async function GET(request: NextRequest) {
     const type = searchParams.get("type");
     const status = searchParams.get("status");
     const search = searchParams.get("search");
+    const source = searchParams.get("source");
 
     const where: any = {};
+    // source=client -> only files uploaded by clients through the portal
+    if (source === "client") where.clientCategory = { not: null };
     if (clientId) where.clientId = clientId;
     if (shootId) where.shootId = shootId;
     if (type && type !== "all") where.type = type;

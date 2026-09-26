@@ -1,6 +1,7 @@
 "use client";
 
 import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import { logger } from "@/lib/logger";
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { Bell } from "lucide-react";
@@ -22,6 +23,7 @@ export interface Notification {
   type: string;
   isRead: boolean;
   createdAt: string;
+  link?: string | null;
 }
 
 /** Payload from Ably channel notifications:user:{userId} (must match server publish shape). */
@@ -33,11 +35,13 @@ interface AblyNotificationPayload {
     type: string;
     isRead?: boolean;
     createdAt: string;
+    link?: string | null;
   };
 }
 
 export function NotificationBell() {
   const { data: session } = useSession();
+  const router = useRouter();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.isRead).length,
@@ -106,6 +110,7 @@ export function NotificationBell() {
         message: n.message ?? "",
         type: n.type ?? "",
         isRead: n.isRead ?? false,
+        link: n.link ?? null,
         createdAt:
           typeof n.createdAt === "string"
             ? n.createdAt
@@ -198,6 +203,16 @@ export function NotificationBell() {
     }
   };
 
+  // Click-through: mark as read, close the popover and open the linked page.
+  const handleOpenLink = async (notification: Notification) => {
+    if (!notification.link) return;
+    if (!notification.isRead) {
+      void handleMarkAsRead(notification.id);
+    }
+    setOpen(false);
+    router.push(notification.link);
+  };
+
   const handleMarkAllAsRead = async () => {
     try {
       const response = await fetch("/api/notifications/read-all", {
@@ -261,6 +276,7 @@ export function NotificationBell() {
           notifications={notifications}
           loading={loading}
           onMarkAsRead={handleMarkAsRead}
+          onOpenLink={handleOpenLink}
           onMarkAllAsRead={handleMarkAllAsRead}
           onRefresh={fetchNotifications}
           onDelete={handleDelete}

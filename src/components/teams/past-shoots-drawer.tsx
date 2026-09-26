@@ -87,6 +87,12 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import { SOCIAL_MEDIA_TEAM_ID } from "@/lib/constants/social-media";
+import {
+  ClientApprovalBadge,
+  ClientApprovalNote,
+  confirmPostingReel,
+  type ClientApprovalStatus,
+} from "@/components/teams/client-approval-badge";
 
 export interface TeamMember {
   id: string;
@@ -136,6 +142,8 @@ interface Reel {
   postedBy?: string;
   postedDate?: string;
   link?: string;
+  clientApprovalStatus?: ClientApprovalStatus;
+  clientApprovalNote?: string | null;
 }
 
 interface Shoot {
@@ -1020,6 +1028,17 @@ export function PastShootsDrawer({
     field: string,
     value: string
   ) => {
+    // Warn before posting a video the client asked changes on (UI-only gate)
+    if (field === "videoStatus" && value === "posted") {
+      const target = allReels.find((r) => r.id === rowId);
+      if (
+        target?.videoStatus !== "posted" &&
+        !confirmPostingReel(target?.clientApprovalStatus)
+      ) {
+        return;
+      }
+    }
+
     // Preserve scroll position before any state updates
     const scrollContainer = scrollContainerRef.current;
     if (scrollContainer) {
@@ -1815,6 +1834,14 @@ export function PastShootsDrawer({
                                   )}
                                 </div>
                               )}
+                              <ClientApprovalBadge
+                                status={reel.clientApprovalStatus}
+                                note={reel.clientApprovalNote}
+                              />
+                              <ClientApprovalNote
+                                status={reel.clientApprovalStatus}
+                                note={reel.clientApprovalNote}
+                              />
                             </TableCell>
 
                             {/* Writer */}

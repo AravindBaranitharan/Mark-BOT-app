@@ -62,6 +62,12 @@ export async function PATCH(
       data.paidDate = new Date();
     }
 
+    // A (re)sent invoice starts a fresh reminder cycle
+    if (status?.toUpperCase() === "SENT") {
+      data.reminderSentAt = null;
+      data.overdueNotifiedAt = null;
+    }
+
     const invoice = await prisma.invoice.update({
       where: { id },
       data,
@@ -71,11 +77,16 @@ export async function PATCH(
     // Alert the client in-app when the invoice is sent (or turns overdue)
     const newStatus = status?.toUpperCase();
     if (newStatus === "SENT" || newStatus === "OVERDUE") {
-      await notifyClient(invoice.clientId, {
-        type: newStatus === "SENT" ? "INVOICE_RAISED" : "INVOICE_DUE",
-        title: newStatus === "SENT" ? "New invoice" : "Invoice overdue",
-        message: `Invoice ${invoice.number} for ${Number(invoice.amount).toLocaleString("en-IN")} ${newStatus === "SENT" ? "is due on" : "was due on"} ${new Date(invoice.dueDate).toLocaleDateString("en-GB")}`,
-      });
+      try {
+        await notifyClient(invoice.clientId, {
+          type: newStatus === "SENT" ? "INVOICE_RAISED" : "INVOICE_DUE",
+          title: newStatus === "SENT" ? "New invoice" : "Invoice overdue",
+          message: `Invoice ${invoice.number} for ${Number(invoice.amount).toLocaleString("en-IN")} ${newStatus === "SENT" ? "is due on" : "was due on"} ${new Date(invoice.dueDate).toLocaleDateString("en-GB")}`,
+          link: "/client-portal/invoices",
+        });
+      } catch (notifyError) {
+        console.error("[invoice notify]", notifyError);
+      }
     }
 
     // Email client when invoice is marked as SENT

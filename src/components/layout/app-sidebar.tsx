@@ -28,6 +28,7 @@ import {
   ChevronDown,
   CheckCircle2,
   Upload,
+  Inbox,
 } from "lucide-react";
 import {
   Sidebar,
@@ -68,7 +69,7 @@ interface NavigationItem {
 }
 
 const DEFAULT_ORDER = {
-  Production: ["dashboard", "shoots", "assets", "scripts", "content-pipeline", "calendar", "client-overview", "client-content", "client-approvals", "client-calendar", "client-invoices", "client-uploads", "client-assets"],
+  Production: ["dashboard", "shoots", "assets", "scripts", "content-pipeline", "client-requests", "calendar", "client-overview", "client-content", "client-approvals", "client-calendar", "client-invoices", "client-uploads", "client-assets"],
   Management: ["peoples", "attendance", "check-in", "billing", "salary", "reports", "logs"],
 };
 
@@ -105,6 +106,7 @@ const ITEM_ID_MAP: Record<string, NavigationItem> = {
   "client-assets": { name: "Deliverables", href: "/client-portal/assets", icon: Package },
   salary: { name: "Salary", href: "/salary", icon: Banknote },
   "content-pipeline": { name: "Content Flow", href: "/content-pipeline", icon: GitBranch },
+  "client-requests": { name: "Client Requests", href: "/client-requests", icon: Inbox },
 };
 
 export function AppSidebar() {
@@ -123,6 +125,35 @@ export function AppSidebar() {
     pathname.startsWith("/teams/");
 
   const [peoplesOpen, setPeoplesOpen] = useState(isPeoplesActive);
+
+  // Pending client requests (badge on the "Client Requests" item)
+  const [pendingRequests, setPendingRequests] = useState(0);
+  const sessionRole = session?.user?.role as UserRole | undefined;
+  const canSeeClientRequests =
+    !!sessionRole && canAccessRoute(sessionRole, "/client-requests");
+
+  const fetchPendingRequests = useCallback(() => {
+    if (!canSeeClientRequests) return;
+    fetch("/api/client-requests/count")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success) setPendingRequests(d.data?.pending ?? 0);
+      })
+      .catch(() => {
+        // badge is best-effort
+      });
+  }, [canSeeClientRequests]);
+
+  // Refetch on navigation, and when the Client Requests page reports a change
+  useEffect(() => {
+    fetchPendingRequests();
+  }, [fetchPendingRequests, pathname]);
+
+  useEffect(() => {
+    window.addEventListener("client-requests-updated", fetchPendingRequests);
+    return () =>
+      window.removeEventListener("client-requests-updated", fetchPendingRequests);
+  }, [fetchPendingRequests]);
 
   useEffect(() => {
     if (isPeoplesActive) {
@@ -609,6 +640,8 @@ export function AppSidebar() {
                   }
 
                   const active = isActive(item.href);
+                  const badgeCount =
+                    item.itemId === "client-requests" ? pendingRequests : 0;
                   return (
                     <Link
                       key={uniqueKey}
@@ -642,6 +675,20 @@ export function AppSidebar() {
                       >
                         {item.name || "Untitled"}
                       </span>
+                      {badgeCount > 0 &&
+                        (state === "collapsed" ? (
+                          <span
+                            className="absolute top-1.5 right-2 z-20 h-2 w-2 rounded-full bg-[#9FE870] ring-2 ring-sidebar"
+                            aria-label={`${badgeCount} pending`}
+                          />
+                        ) : (
+                          <span
+                            className="ml-auto min-w-5 rounded-full bg-[#163300] px-1.5 text-center text-[10px] font-semibold leading-5 text-white"
+                            aria-label={`${badgeCount} pending`}
+                          >
+                            {badgeCount > 99 ? "99+" : badgeCount}
+                          </span>
+                        ))}
                     </Link>
                   );
                 })}

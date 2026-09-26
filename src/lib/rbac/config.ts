@@ -24,6 +24,7 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     "/check-in",
     "/leave-balance",
     "/content-pipeline",
+    "/client-requests",
   ],
   [UserRole.PROJECT_MANAGER]: [
     "/dashboard",
@@ -43,6 +44,7 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     "/check-in",
     "/leave-balance",
     "/content-pipeline",
+    "/client-requests",
   ],
   [UserRole.TEAM_MANAGER]: [
     "/dashboard",
@@ -54,6 +56,7 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     "/check-in",
     "/leave-balance",
     "/content-pipeline",
+    "/client-requests",
   ],
   [UserRole.TEAM_MEMBER]: [
     "/dashboard",
@@ -361,6 +364,15 @@ export const ACTION_PERMISSIONS = {
     UserRole.TEAM_MANAGER,
   ],
   DELETE_ASSET: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
+  ],
+
+  // Client Requests inbox (approvals, reschedules, comments, uploads from the
+  // client portal). TEAM_MANAGER is further limited to their teams clients at
+  // the route level.
+  VIEW_CLIENT_REQUESTS: [
     UserRole.DIRECTOR,
     UserRole.PROJECT_MANAGER,
     UserRole.TEAM_MANAGER,

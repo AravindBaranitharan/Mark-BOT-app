@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requirePermission } from "@/lib/rbac/guard";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
+import { notifyClient } from "@/lib/notifications/notify";
 import {
   getCachedReels,
   cacheReels,
@@ -65,6 +66,39 @@ const statusLabelMap: Record<string, string> = {
 
 const getStatusLabel = (status?: string | null) =>
   status ? statusLabelMap[status] || status : "Not set";
+
+// Statuses at which a video is ready for the client to review
+const CLIENT_REVIEW_STATUSES = new Set([
+  "in_qc",
+  "stashed",
+  "completed",
+  "delivered",
+]);
+
+const isClientReviewStatus = (status?: string | null) =>
+  !!status && CLIENT_REVIEW_STATUSES.has(status);
+
+/** Tell the client a video is ready for review. Never throws. */
+async function notifyClientReelReady(reel: {
+  id: string;
+  clientId: string | null;
+  topics?: string | null;
+}) {
+  if (!reel.clientId) return;
+  try {
+    const topic = reel.topics?.trim();
+    await notifyClient(reel.clientId, {
+      type: "APPROVAL_REQUESTED",
+      title: "Video ready for review",
+      message: topic
+        ? `"${topic}" is ready for your review.`
+        : "A new video is ready for your review.",
+      link: `/client-portal/content/${reel.id}`,
+    });
+  } catch (error) {
+    logger.error("Failed to notify client about reel ready:", error);
+  }
+}
 
 async function syncClientInventory(clientId: string) {
   const stashedCount = await prisma.reel.count({
@@ -209,6 +243,13 @@ export async function POST(request: NextRequest) {
 
     await invalidateReelCache(shoot.clientId, shootId);
 
+    // Reels created directly in a review-ready status are ready for the client
+    for (const reel of createdReels) {
+      if (isClientReviewStatus(reel.videoStatus)) {
+        await notifyClientReelReady(reel);
+      }
+    }
+
     // Publish events for SSE
     try {
       for (const reel of createdReels) {
@@ -342,6 +383,8 @@ export async function PUT(request: NextRequest) {
             shootId: true,
             clientId: true,
             postedDate: true,
+            link: true,
+            clientApprovalStatus: true,
           },
         });
         return { reelId, data: existing };
@@ -368,6 +411,7 @@ export async function PUT(request: NextRequest) {
       existingReelsData.map(({ reelId, data }) => [reelId, data]),
     );
 
+    const resetApprovalReelIds = new Set<string>();
     const updatesArray = Object.values(updatesByReel).map((updateData: any) => {
       if (
         updateData.videoStatus === "posted" &&
@@ -377,6 +421,24 @@ export async function PUT(request: NextRequest) {
         if (!existing?.postedDate) {
           updateData.postedDate = new Date();
         }
+      }
+
+      // The client had asked for changes and the reel is now back with them for
+      // review (moved into a review status, or the video link changed): reset
+      // approval so they are asked again. Intermediate moves such as
+      // in_editing keep the client's note so the editor can still read it.
+      const existing = existingDataMap.get(updateData.id);
+      if (
+        existing?.clientApprovalStatus === "changes_requested" &&
+        ((updateData.videoStatus !== undefined &&
+          updateData.videoStatus !== existing.videoStatus &&
+          isClientReviewStatus(updateData.videoStatus)) ||
+          (updateData.link !== undefined && updateData.link !== existing.link))
+      ) {
+        updateData.clientApprovalStatus = null;
+        updateData.clientApprovalNote = null;
+        updateData.clientApprovedAt = null;
+        resetApprovalReelIds.add(updateData.id);
       }
       return updateData;
     });
@@ -475,6 +537,22 @@ export async function PUT(request: NextRequest) {
 
     for (const reel of updatedReels) {
       await invalidateReelCache(reel.clientId, reel.shootId);
+    }
+
+    // Notify the client when a video newly becomes ready for review (only on
+    // a status transition, or when their earlier change request was reset)
+    for (const reel of updatedReels) {
+      if (!isClientReviewStatus(reel.videoStatus)) continue;
+      const previousStatus = existingDataMap.get(reel.id)?.videoStatus;
+      // Notify on the first move into review (not between review statuses,
+      // e.g. in_qc -> stashed) and never for a reel the client already approved.
+      const newlyInReview =
+        !isClientReviewStatus(previousStatus) &&
+        previousStatus !== reel.videoStatus &&
+        reel.clientApprovalStatus !== "approved";
+      if (newlyInReview || resetApprovalReelIds.has(reel.id)) {
+        await notifyClientReelReady(reel);
+      }
     }
 
     // Publish events for SSE

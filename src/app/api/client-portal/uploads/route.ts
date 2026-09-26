@@ -150,6 +150,7 @@ export async function POST(req: NextRequest) {
       type: "APPROVAL_REQUESTED",
       title: "New file from client",
       message: `${account.client.name} shared ${category === "brand_asset" ? "a brand asset" : "a reference"}: "${asset.name}"${note ? ` (${note})` : ""}`,
+      link: "/client-requests?tab=uploads",
     });
 
     return NextResponse.json({ upload: asset }, { status: 201 });

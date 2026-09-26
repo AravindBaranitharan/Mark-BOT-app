@@ -32,10 +32,26 @@ export async function GET() {
         dueDate: true,
         paidDate: true,
         createdAt: true,
+        viewedByClientAt: true,
       },
     });
 
-    return NextResponse.json({ invoices });
+    // Best-effort "viewed by client" tracking for staff
+    const unviewedIds = invoices.filter((i) => !i.viewedByClientAt).map((i) => i.id);
+    if (unviewedIds.length > 0) {
+      try {
+        await prisma.invoice.updateMany({
+          where: { id: { in: unviewedIds }, clientId: account.clientId, viewedByClientAt: null },
+          data: { viewedByClientAt: new Date() },
+        });
+      } catch (viewError) {
+        console.error("[client-portal/invoices view tracking]", viewError);
+      }
+    }
+
+    return NextResponse.json({
+      invoices: invoices.map(({ viewedByClientAt: _viewed, ...rest }) => rest),
+    });
   } catch (error) {
     console.error("[client-portal/invoices GET]", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

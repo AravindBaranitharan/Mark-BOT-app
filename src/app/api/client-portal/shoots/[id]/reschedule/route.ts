@@ -49,7 +49,11 @@ export async function POST(
       return NextResponse.json({ error: "This shoot has already started" }, { status: 400 });
     }
     const latest = shoot.rescheduleRequests[0];
-    if (latest && latest.originalDate.getTime() === shoot.date.getTime()) {
+    if (
+      latest &&
+      latest.status === "pending" &&
+      latest.originalDate.getTime() === shoot.date.getTime()
+    ) {
       return NextResponse.json(
         { error: "A reschedule request is already open for this shoot" },
         { status: 409 },
@@ -73,6 +77,7 @@ export async function POST(
       type: "CALENDAR_CHANGE",
       title: "Reschedule requested",
       message: `${account.client.name} asked to move "${shoot.title}" from ${fmt(shoot.date)} to ${fmt(requested)}${cleanReason ? `: ${cleanReason}` : ""}`,
+      link: "/client-requests?tab=reschedules",
     });
 
     return NextResponse.json({ request }, { status: 201 });

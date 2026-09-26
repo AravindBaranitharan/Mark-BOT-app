@@ -92,6 +92,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { SOCIAL_MEDIA_TEAM_ID } from "@/lib/constants/social-media";
+import {
+  ClientApprovalBadge,
+  ClientApprovalNote,
+  confirmPostingReel,
+  type ClientApprovalStatus,
+} from "@/components/teams/client-approval-badge";
 
 interface ClientShootDrawerProps {
   open: boolean;
@@ -149,6 +155,16 @@ interface DrawerReel {
   link?: string | null;
   displayOrder?: number | null;
   createdAt?: string | null;
+  clientApprovalStatus?: ClientApprovalStatus;
+  clientApprovalNote?: string | null;
+}
+
+interface DrawerTopic {
+  id: string;
+  name: string;
+  shootId: string;
+  clientApprovalStatus?: ClientApprovalStatus;
+  clientApprovalNote?: string | null;
 }
 
 type VideoStatus =
@@ -326,7 +342,7 @@ export function ClientShootDrawer({
   const [socialMediaManagers, setSocialMediaManagers] = useState<TeamMember[]>(
     []
   );
-  const [shootTopicsList, setShootTopicsList] = useState<{ id: string; name: string; shootId: string }[]>([]);
+  const [shootTopicsList, setShootTopicsList] = useState<DrawerTopic[]>([]);
   const [autoSaveTimeout, setAutoSaveTimeout] = useState<NodeJS.Timeout | null>(
     null
   );
@@ -479,7 +495,7 @@ export function ClientShootDrawer({
         const reelsJson = await reelsRes.json();
         const topicsJson = topicsRes.ok ? await topicsRes.json().catch(() => null) : null;
         const topicsData = topicsJson?.success && Array.isArray(topicsJson?.data)
-          ? topicsJson.data.map((t: { id: string; name: string; shootId: string }) => ({ id: t.id, name: t.name, shootId: t.shootId }))
+          ? topicsJson.data.map((t: DrawerTopic) => ({ id: t.id, name: t.name, shootId: t.shootId, clientApprovalStatus: t.clientApprovalStatus ?? null, clientApprovalNote: t.clientApprovalNote ?? null }))
           : [];
 
         let deadlinesData: DrawerDeadline[] = [];
@@ -871,6 +887,8 @@ export function ClientShootDrawer({
       link: raw.link ?? null,
       displayOrder: raw.displayOrder ?? null,
       createdAt: raw.createdAt ?? null,
+      clientApprovalStatus: raw.clientApprovalStatus ?? null,
+      clientApprovalNote: raw.clientApprovalNote ?? null,
     };
   }, []);
 
@@ -941,7 +959,7 @@ export function ClientShootDrawer({
       const res = await fetch(`/api/topics?shootId=${shootId}`);
       const data = await res.json();
       if (data?.success && Array.isArray(data.data)) {
-        setShootTopicsList(data.data.map((t: { id: string; name: string; shootId: string }) => ({ id: t.id, name: t.name, shootId: t.shootId })));
+        setShootTopicsList(data.data.map((t: DrawerTopic) => ({ id: t.id, name: t.name, shootId: t.shootId, clientApprovalStatus: t.clientApprovalStatus ?? null, clientApprovalNote: t.clientApprovalNote ?? null })));
       }
     } catch (err) {
       logger.error("Failed to refetch shoot topics:", err);
@@ -1092,6 +1110,17 @@ export function ClientShootDrawer({
     field: string,
     value: string
   ) => {
+    // Warn before posting a video the client asked changes on (UI-only gate)
+    if (field === "videoStatus" && value === "posted") {
+      const target = allReels.find((r) => r.id === rowId);
+      if (
+        target?.videoStatus !== "posted" &&
+        !confirmPostingReel(target?.clientApprovalStatus)
+      ) {
+        return;
+      }
+    }
+
     // Preserve scroll position before any state updates
     const scrollContainer = scrollContainerRef.current;
     if (scrollContainer) {
@@ -1508,9 +1537,13 @@ export function ClientShootDrawer({
               </div>
               <div className="px-4 py-2 flex flex-wrap gap-2">
                 {shootTopicsList.map((t) => (
-                  <Badge key={t.id} variant="secondary">
-                    {t.name}
-                  </Badge>
+                  <span key={t.id} className="inline-flex items-center gap-1">
+                    <Badge variant="secondary">{t.name}</Badge>
+                    <ClientApprovalBadge
+                      status={t.clientApprovalStatus}
+                      note={t.clientApprovalNote}
+                    />
+                  </span>
                 ))}
               </div>
             </div>
@@ -1709,6 +1742,14 @@ export function ClientShootDrawer({
                                   {topicsValue || "Double-click to edit"}
                                 </div>
                               )}
+                              <ClientApprovalBadge
+                                status={reel.clientApprovalStatus}
+                                note={reel.clientApprovalNote}
+                              />
+                              <ClientApprovalNote
+                                status={reel.clientApprovalStatus}
+                                note={reel.clientApprovalNote}
+                              />
                       </TableCell>
                             <TableCell className="w-40">
                               <Select
