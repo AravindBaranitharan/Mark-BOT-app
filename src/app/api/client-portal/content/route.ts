@@ -23,6 +23,7 @@ export async function GET() {
       include: {
         topic: true,
         shoot: { select: { id: true, title: true, date: true, location: true } },
+        videoAsset: { select: { id: true, name: true } },
         contentComments: {
           orderBy: { createdAt: "desc" },
           take: 1,

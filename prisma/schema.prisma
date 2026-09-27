@@ -617,6 +617,7 @@ model Asset {
   approvedBy   User?        @relation("AssetApprover", fields: [approvedById], references: [id])
   fileUploads  FileUpload[]
   approvals    Approval[]
+  reelVideoFor Reel?        @relation("ReelVideoAsset")
 
   @@index([clientId])
   @@index([shootId])
@@ -983,7 +984,7 @@ model Reel {
   deliveredDate DateTime?
   postedBy      String? // Social media manager who posted the reel
   postedDate    DateTime?
-  link          String? // Instagram/social media link
+  link          String? // Legacy: manually-pasted URL, kept for reels created before video upload existed
   displayOrder  Int? // Display order for drag-and-drop reordering
 
   createdAt DateTime @default(now())
@@ -994,6 +995,11 @@ model Reel {
   client   Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
   shootId  String?
   shoot    Shoot?  @relation(fields: [shootId], references: [id], onDelete: SetNull)
+
+  // The uploaded video file for this reel (replaces manually pasting a link).
+  // onDelete: SetNull on this side so deleting the Asset never deletes the Reel.
+  videoAssetId String? @unique
+  videoAsset   Asset?  @relation("ReelVideoAsset", fields: [videoAssetId], references: [id], onDelete: SetNull)
 
   // Client approval (null = not yet reviewed): "approved" | "changes_requested"
   clientApprovalStatus String?

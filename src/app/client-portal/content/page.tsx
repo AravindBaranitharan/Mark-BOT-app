@@ -15,6 +15,7 @@ interface Reel {
   postedBy: string | null;
   postedDate: string | null;
   link: string | null;
+  videoAssetId: string | null;
   shootDate: string | null;
   shoot: { id: string; title: string; date: string; location: string } | null;
   contentComments: Array<{
@@ -167,7 +168,9 @@ export default function ClientContentPage() {
                       )}
                     </div>
                     <div className="col-span-1" onClick={(e) => e.stopPropagation()}>
-                      {reel.link ? (
+                      {reel.videoAssetId ? (
+                        <Video className="w-3.5 h-3.5 text-[#163300]" />
+                      ) : reel.link ? (
                         <a
                           href={reel.link}
                           target="_blank"

@@ -16,7 +16,9 @@ import {
   Clock,
   Film,
   Star,
+  Play,
 } from "lucide-react";
+import { toast } from "sonner";
 
 interface Comment {
   id: string;
@@ -41,6 +43,7 @@ interface ReelDetail {
   deliveredDate: string | null;
   completedDate: string | null;
   link: string | null;
+  videoAssetId: string | null;
   shootDate: string | null;
   shoot: { id: string; title: string; date: string; location: string } | null;
   contentComments: Comment[];
@@ -115,6 +118,23 @@ export default function ReelDetailPage() {
       .catch(console.error)
       .finally(() => setLoading(false));
   }, [reelId]);
+
+  const handleWatchVideo = async () => {
+    if (!reelId) return;
+    try {
+      const res = await fetch(`/api/client-portal/content/${reelId}/video`, {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.url) {
+        toast.error("Could not open the video");
+        return;
+      }
+      window.open(data.url, "_blank", "noopener,noreferrer");
+    } catch {
+      toast.error("Could not open the video");
+    }
+  };
 
   const handleSubmitComment = async () => {
     if (!commentText.trim() || submitting) return;
@@ -248,15 +268,24 @@ export default function ReelDetailPage() {
                 </div>
               ) : null
             )}
-            {reel?.link && (
-              <a
-                href={reel.link}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2 text-sm font-medium text-[#163300] bg-[#9FE870] hover:bg-[#8DD860] px-3 py-2 rounded-xl transition-colors mt-2"
+            {reel?.videoAssetId ? (
+              <button
+                onClick={handleWatchVideo}
+                className="flex items-center gap-2 text-sm font-medium text-[#163300] bg-[#9FE870] hover:bg-[#8DD860] px-3 py-2 rounded-xl transition-colors mt-2 w-full justify-center"
               >
-                <ExternalLink className="w-3.5 h-3.5" /> View on Instagram
-              </a>
+                <Play className="w-3.5 h-3.5" /> Watch video
+              </button>
+            ) : (
+              reel?.link && (
+                <a
+                  href={reel.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-2 text-sm font-medium text-[#163300] bg-[#9FE870] hover:bg-[#8DD860] px-3 py-2 rounded-xl transition-colors mt-2"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" /> View on Instagram
+                </a>
+              )
             )}
           </div>
 

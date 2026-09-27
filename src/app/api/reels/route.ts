@@ -834,6 +834,11 @@ export async function GET(request: NextRequest) {
         { createdAt: "asc" }, // Fallback to creation order
       ],
       take: 1000,
+      include: {
+        videoAsset: {
+          select: { id: true, name: true, fileSize: true, mimeType: true, createdAt: true },
+        },
+      },
     });
 
     await cacheReels(reels, shootId);

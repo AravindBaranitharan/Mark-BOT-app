@@ -27,6 +27,7 @@ interface Reel extends ApprovalState {
   topic: { name: string } | null;
   videoStatus: string | null;
   link: string | null;
+  videoAssetId: string | null;
 }
 
 type Tab = "reel" | "script" | "topic";
@@ -128,15 +129,24 @@ export default function ClientApprovalsPage() {
                     >
                       {reel.topic?.name || reel.topics || "Untitled video"}
                     </Link>
-                    {reel.link && (
-                      <a
-                        href={reel.link}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                    {reel.videoAssetId ? (
+                      <Link
+                        href={`/client-portal/content/${reel.id}`}
                         className="text-sm text-[#163300] underline shrink-0"
                       >
                         Watch
-                      </a>
+                      </Link>
+                    ) : (
+                      reel.link && (
+                        <a
+                          href={reel.link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-sm text-[#163300] underline shrink-0"
+                        >
+                          Watch
+                        </a>
+                      )
                     )}
                   </div>
                   <ApprovalActions

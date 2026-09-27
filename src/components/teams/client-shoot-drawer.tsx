@@ -21,7 +21,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -79,6 +78,9 @@ import {
   Plus,
   Edit,
   Trash2,
+  Upload,
+  Play,
+  Video as VideoIcon,
   GripVertical,
   Check,
   X,
@@ -157,6 +159,13 @@ interface DrawerReel {
   createdAt?: string | null;
   clientApprovalStatus?: ClientApprovalStatus;
   clientApprovalNote?: string | null;
+  videoAssetId?: string | null;
+  videoAsset?: {
+    id: string;
+    name: string;
+    fileSize: number;
+    mimeType: string;
+  } | null;
 }
 
 interface DrawerTopic {
@@ -328,6 +337,8 @@ export function ClientShootDrawer({
   const [activeReelId, setActiveReelId] = useState<string | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [reelToDelete, setReelToDelete] = useState<string | null>(null);
+  const [uploadingReelId, setUploadingReelId] = useState<string | null>(null);
+  const videoInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [videoEditorsList, setVideoEditorsList] = useState<StaffForDropdown[]>(
     []
@@ -874,6 +885,8 @@ export function ClientShootDrawer({
       createdAt: raw.createdAt ?? null,
       clientApprovalStatus: raw.clientApprovalStatus ?? null,
       clientApprovalNote: raw.clientApprovalNote ?? null,
+      videoAssetId: raw.videoAssetId ?? null,
+      videoAsset: raw.videoAsset ?? null,
     };
   }, []);
 
@@ -1227,6 +1240,78 @@ export function ClientShootDrawer({
     handleValueChange(rowId, field, date ? format(date, "yyyy-MM-dd") : "");
   };
 
+  const applyReelPatch = (reelId: string, patch: Partial<DrawerReel>) => {
+    setAllReels((prev) =>
+      prev.map((r) => (r.id === reelId ? { ...r, ...patch } : r)),
+    );
+    setReels((prev) =>
+      prev.map((r) => (r.id === reelId ? { ...r, ...patch } : r)),
+    );
+  };
+
+  const handleUploadVideo = async (reelId: string, file: File) => {
+    setUploadingReelId(reelId);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch(`/api/reels/${reelId}/video`, {
+        method: "POST",
+        body: formData,
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success) {
+        toast.error(result.error || "Failed to upload video");
+        return;
+      }
+      applyReelPatch(reelId, {
+        videoAssetId: result.data.videoAssetId,
+        videoAsset: result.data.videoAsset,
+      });
+      toast.success("Video uploaded");
+    } catch (error) {
+      logger.error("Failed to upload reel video:", error);
+      toast.error("Failed to upload video");
+    } finally {
+      setUploadingReelId(null);
+    }
+  };
+
+  const handleRemoveVideo = async (reelId: string) => {
+    setUploadingReelId(reelId);
+    try {
+      const res = await fetch(`/api/reels/${reelId}/video`, { method: "DELETE" });
+      const result = await res.json();
+      if (!res.ok || !result.success) {
+        toast.error(result.error || "Failed to remove video");
+        return;
+      }
+      applyReelPatch(reelId, { videoAssetId: null, videoAsset: null });
+      toast.success("Video removed");
+    } catch (error) {
+      logger.error("Failed to remove reel video:", error);
+      toast.error("Failed to remove video");
+    } finally {
+      setUploadingReelId(null);
+    }
+  };
+
+  const handlePlayVideo = async (assetId: string) => {
+    try {
+      const res = await fetch(`/api/assets/${assetId}/download?inline=true&t=${Date.now()}`, {
+        cache: "no-store",
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success || !result.url) {
+        toast.error("Failed to open video");
+        return;
+      }
+      window.open(result.url, "_blank", "noopener,noreferrer");
+    } catch (error) {
+      logger.error("Failed to open reel video:", error);
+      toast.error("Failed to open video");
+    }
+  };
+
   const handleDeleteRow = (reelId: string) => {
     setReelToDelete(reelId);
     setDeleteConfirmOpen(true);
@@ -1547,7 +1632,7 @@ export function ClientShootDrawer({
                       </TableHead>
                       <TableHead className="text-center">Posted By</TableHead>
                       <TableHead className="text-center">Posted Date</TableHead>
-                      <TableHead className="text-center">Link</TableHead>
+                      <TableHead className="text-center">Video</TableHead>
                       <TableHead className="text-center">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -1896,24 +1981,81 @@ export function ClientShootDrawer({
                               </Popover>
                             </TableCell>
                             <TableCell className="w-48">
-                              <Textarea
-                                value={linkValue || ""}
-                                onChange={(e) =>
-                                  handleValueChange(
-                                    reel.id,
-                                    "link",
-                                    e.target.value
-                                  )
-                                }
-                                className="!min-h-0 h-8 text-sm resize-none overflow-x-auto overflow-y-hidden whitespace-nowrap px-3 py-1.5 leading-tight"
-                                placeholder="Enter link"
-                                rows={1}
-                                style={{
-                                  scrollbarWidth: "thin",
-                                  scrollbarColor: "#cbd5e1 #f1f5f9",
-                                  height: "2rem",
+                              <input
+                                type="file"
+                                accept="video/*"
+                                className="hidden"
+                                ref={(el) => {
+                                  videoInputRefs.current[reel.id] = el;
+                                }}
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  e.target.value = "";
+                                  if (file) handleUploadVideo(reel.id, file);
                                 }}
                               />
+                              {uploadingReelId === reel.id ? (
+                                <div className="flex items-center gap-2 text-sm text-muted-foreground h-8">
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                  Uploading...
+                                </div>
+                              ) : reel.videoAssetId ? (
+                                <div className="flex items-center gap-1">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handlePlayVideo(reel.videoAssetId!)}
+                                    title={reel.videoAsset?.name || "Play video"}
+                                    className="h-8 flex-1 justify-start gap-1.5 text-sm font-normal truncate"
+                                  >
+                                    <Play className="h-3.5 w-3.5 flex-shrink-0 text-primary" />
+                                    <span className="truncate">
+                                      {reel.videoAsset?.name || "Video"}
+                                    </span>
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    title="Replace video"
+                                    className="h-8 w-8 p-0 flex-shrink-0"
+                                    onClick={() => videoInputRefs.current[reel.id]?.click()}
+                                  >
+                                    <Upload className="h-3.5 w-3.5" />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    title="Remove video"
+                                    className="h-8 w-8 p-0 flex-shrink-0 text-red-600 hover:text-red-700 hover:bg-red-50"
+                                    onClick={() => handleRemoveVideo(reel.id)}
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </Button>
+                                </div>
+                              ) : (
+                                <div className="space-y-1">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-8 gap-1.5 text-sm"
+                                    onClick={() => videoInputRefs.current[reel.id]?.click()}
+                                  >
+                                    <Upload className="h-3.5 w-3.5" />
+                                    Upload
+                                  </Button>
+                                  {linkValue && (
+                                    <a
+                                      href={linkValue}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="block text-xs text-muted-foreground truncate hover:underline"
+                                      title={linkValue}
+                                    >
+                                      Legacy link
+                                    </a>
+                                  )}
+                                </div>
+                              )}
                             </TableCell>
                             <TableCell className="w-40">
                               <Button
@@ -1975,11 +2117,6 @@ export function ClientShootDrawer({
                           activeReel.id,
                           "postedBy",
                           activeReel.postedBy
-                        );
-                        const linkValue = getDisplayValue(
-                          activeReel.id,
-                          "link",
-                          activeReel.link
                         );
                         const completedDateValue = getDisplayValue(
                           activeReel.id,
@@ -2073,8 +2210,15 @@ export function ClientShootDrawer({
                                       : "—"}
                                   </TableCell>
                                   <TableCell className="w-48">
-                                    <div className="text-sm truncate max-w-[200px]">
-                                      {linkValue || "—"}
+                                    <div className="text-sm truncate max-w-[200px] flex items-center gap-1.5">
+                                      {activeReel.videoAssetId ? (
+                                        <>
+                                          <VideoIcon className="h-3.5 w-3.5 flex-shrink-0 text-primary" />
+                                          {activeReel.videoAsset?.name || "Video"}
+                                        </>
+                                      ) : (
+                                        "—"
+                                      )}
                                     </div>
                                   </TableCell>
                                   <TableCell className="w-40">

@@ -73,6 +73,7 @@ export async function GET() {
           topic: { select: { name: true } },
           videoStatus: true,
           link: true,
+          videoAssetId: true,
           clientApprovalStatus: true,
           clientApprovalNote: true,
           clientApprovedAt: true,
