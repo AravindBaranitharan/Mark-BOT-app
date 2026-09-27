@@ -904,12 +904,14 @@ export function BookShootDialog({
                         <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                         Loading videographers...
                       </div>
-                    ) : videographers.length === 0 ? (
+                    ) : videographers.filter((staff) => staff.name).length === 0 ? (
                       <div className="px-3 py-6 text-sm text-muted-foreground">
                         No videographers available
                       </div>
                     ) : (
-                      videographers.map((staff) => (
+                      videographers
+                        .filter((staff) => staff.name)
+                        .map((staff) => (
                         <SelectItem key={staff.id} value={staff.name}>
                           <div className="flex flex-col">
                             <span className="font-medium">{staff.name}</span>

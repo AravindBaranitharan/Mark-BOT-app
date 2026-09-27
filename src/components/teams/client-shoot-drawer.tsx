@@ -1766,14 +1766,16 @@ export function ClientShootDrawer({
                                   <SelectValue placeholder="Select writer" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {writersList.map((member) => (
-                                    <SelectItem
-                                      key={member.id}
-                                      value={member.name}
-                                    >
-                                      {member.name}
-                                    </SelectItem>
-                                  ))}
+                                  {writersList
+                                    .filter((member) => member.name)
+                                    .map((member) => (
+                                      <SelectItem
+                                        key={member.id}
+                                        value={member.name}
+                                      >
+                                        {member.name}
+                                      </SelectItem>
+                                    ))}
                                 </SelectContent>
                               </Select>
                       </TableCell>
@@ -1792,14 +1794,16 @@ export function ClientShootDrawer({
                                   <SelectValue placeholder="Select editor" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {videoEditorsList.map((member) => (
-                                    <SelectItem
-                                      key={member.id}
-                                      value={member.name}
-                                    >
-                                      {member.name}
-                                    </SelectItem>
-                                  ))}
+                                  {videoEditorsList
+                                    .filter((member) => member.name)
+                                    .map((member) => (
+                                      <SelectItem
+                                        key={member.id}
+                                        value={member.name}
+                                      >
+                                        {member.name}
+                                      </SelectItem>
+                                    ))}
                                   <SelectItem value="Freelancer">
                                     Freelancer
                                   </SelectItem>
@@ -1941,21 +1945,26 @@ export function ClientShootDrawer({
                                   <SelectValue placeholder="Select manager" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {socialMediaManagers &&
-                                  socialMediaManagers.length > 0 ? (
-                                    socialMediaManagers.map((manager) => (
-                                      <SelectItem
-                                        key={manager.id}
-                                        value={manager.name || ""}
-                                      >
-                                        {manager.name}
+                                  {(() => {
+                                    // A manager with no name can't be a valid
+                                    // Select.Item value (Radix rejects "");
+                                    // postedBy is stored as a name, so such an
+                                    // account can't be selected anyway.
+                                    const named = (socialMediaManagers || []).filter(
+                                      (manager) => manager.name,
+                                    );
+                                    return named.length > 0 ? (
+                                      named.map((manager) => (
+                                        <SelectItem key={manager.id} value={manager.name}>
+                                          {manager.name}
+                                        </SelectItem>
+                                      ))
+                                    ) : (
+                                      <SelectItem value="__no_managers" disabled>
+                                        No managers available
                                       </SelectItem>
-                                    ))
-                                  ) : (
-                                    <SelectItem value="__no_managers" disabled>
-                                      No managers available
-                                    </SelectItem>
-                                  )}
+                                    );
+                                  })()}
                                 </SelectContent>
                               </Select>
                       </TableCell>

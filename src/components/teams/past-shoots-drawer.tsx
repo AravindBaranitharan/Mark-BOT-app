@@ -1861,14 +1861,16 @@ export function PastShootsDrawer({
                                   <SelectValue placeholder="Select writer" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {writersList.map((member) => (
-                                    <SelectItem
-                                      key={member.id}
-                                      value={member.name}
-                                    >
-                                      {member.name}
-                                    </SelectItem>
-                                  ))}
+                                  {writersList
+                                    .filter((member) => member.name)
+                                    .map((member) => (
+                                      <SelectItem
+                                        key={member.id}
+                                        value={member.name}
+                                      >
+                                        {member.name}
+                                      </SelectItem>
+                                    ))}
                                 </SelectContent>
                               </Select>
                             </TableCell>
@@ -1890,14 +1892,16 @@ export function PastShootsDrawer({
                                   <SelectValue placeholder="Select editor" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {videoEditorsList.map((member) => (
-                                    <SelectItem
-                                      key={member.id}
-                                      value={member.name}
-                                    >
-                                      {member.name}
-                                    </SelectItem>
-                                  ))}
+                                  {videoEditorsList
+                                    .filter((member) => member.name)
+                                    .map((member) => (
+                                      <SelectItem
+                                        key={member.id}
+                                        value={member.name}
+                                      >
+                                        {member.name}
+                                      </SelectItem>
+                                    ))}
                                   <SelectItem value="Freelancer">
                                     Freelancer
                                   </SelectItem>
@@ -2056,7 +2060,9 @@ export function PastShootsDrawer({
                                   <SelectValue placeholder="Select manager" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {socialMediaManagers.map((manager) => (
+                                  {socialMediaManagers
+                                    .filter((manager) => manager.name)
+                                    .map((manager) => (
                                     <SelectItem
                                       key={manager.id}
                                       value={manager.name}
