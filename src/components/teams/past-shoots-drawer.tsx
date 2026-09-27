@@ -102,12 +102,6 @@ export interface TeamMember {
   isActive?: boolean;
 }
 
-/** Positions used for Writer dropdown – fetch all active staff with these titles. */
-const WRITER_POSITIONS = [
-  "Senior Creative Content Director",
-  "Executive Creative Content Director",
-] as const;
-
 /** Positions used for Video Editor dropdown – fetch all active staff with these titles. */
 const VIDEO_EDITOR_POSITIONS = [
   "Video Editing Head",
@@ -575,7 +569,6 @@ export function PastShootsDrawer({
     socialMediaManagersOverride ?? []
   );
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
-  const [writersList, setWritersList] = useState<StaffForDropdown[]>([]);
   const [videoEditorsList, setVideoEditorsList] = useState<StaffForDropdown[]>(
     []
   );
@@ -624,13 +617,12 @@ export function PastShootsDrawer({
     }
   }, [open, teamId]);
 
-  // Load writers and video editors from all staff (not team-specific)
+  // Load video editors from all staff (not team-specific)
   useEffect(() => {
     const loadWriterAndEditorStaff = async () => {
       try {
         const response = await fetch("/api/staff");
         if (!response.ok) {
-          setWritersList([]);
           setVideoEditorsList([]);
           return;
         }
@@ -638,17 +630,12 @@ export function PastShootsDrawer({
         const staff: StaffForDropdown[] = result.data ?? [];
         const active = staff.filter((s: StaffForDropdown) => s.isActive !== false);
         const pos = (p: string) => (p || "").trim().toLowerCase();
-        const writers = active.filter((s) =>
-          WRITER_POSITIONS.some((title) => pos(s.position) === pos(title))
-        );
         const editors = active.filter((s) =>
           VIDEO_EDITOR_POSITIONS.some((title) => pos(s.position) === pos(title))
         );
-        setWritersList(writers);
         setVideoEditorsList(editors);
       } catch (error) {
         logger.error("Failed to load writer/editor staff:", error);
-        setWritersList([]);
         setVideoEditorsList([]);
       }
     };
@@ -1635,7 +1622,7 @@ export function PastShootsDrawer({
                     disabled={isLoading || isAutoSaving}
                   >
                     <Plus className="h-4 w-4 mr-2" />
-                    Add Row
+                    Add Reel
                   </Button>
                   <Button
                     onClick={() => setIsEditMode(!isEditMode)}
@@ -1666,7 +1653,6 @@ export function PastShootsDrawer({
                       <TableHead className="text-center">Shoot ID</TableHead>
                       <TableHead className="text-center">Shoot Date</TableHead>
                       <TableHead className="text-center">Topics</TableHead>
-                      <TableHead className="text-center">Writer</TableHead>
                       <TableHead className="text-center">
                         Video Editor
                       </TableHead>
@@ -1701,11 +1687,6 @@ export function PastShootsDrawer({
                           reel.id,
                           "topics",
                           reel.topics
-                        );
-                        const writersNameValue = getDisplayValue(
-                          reel.id,
-                          "writersName",
-                          reel.writersName
                         );
                         const videoEditorValue = getDisplayValue(
                           reel.id,
@@ -1842,37 +1823,6 @@ export function PastShootsDrawer({
                                 status={reel.clientApprovalStatus}
                                 note={reel.clientApprovalNote}
                               />
-                            </TableCell>
-
-                            {/* Writer */}
-                            <TableCell className="w-40">
-                              <Select
-                                value={writersNameValue || ""}
-                                onValueChange={(value) =>
-                                  handleValueChange(
-                                    reel.id,
-                                    "writersName",
-                                    value
-                                  )
-                                }
-                                disabled={isEditMode}
-                              >
-                                <SelectTrigger className="h-8 text-sm">
-                                  <SelectValue placeholder="Select writer" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {writersList
-                                    .filter((member) => member.name)
-                                    .map((member) => (
-                                      <SelectItem
-                                        key={member.id}
-                                        value={member.name}
-                                      >
-                                        {member.name}
-                                      </SelectItem>
-                                    ))}
-                                </SelectContent>
-                              </Select>
                             </TableCell>
 
                             {/* Video Editor */}
@@ -2175,11 +2125,6 @@ export function PastShootsDrawer({
                           "topics",
                           activeReel.topics
                         );
-                        const writersNameValue = getDisplayValue(
-                          activeReel.id,
-                          "writersName",
-                          activeReel.writersName
-                        );
                         const videoEditorValue = getDisplayValue(
                           activeReel.id,
                           "videoEditor",
@@ -2266,9 +2211,6 @@ export function PastShootsDrawer({
                                     <div className="p-1 rounded min-h-[2rem] flex items-center">
                                       {topicsValue || "—"}
                                     </div>
-                                  </TableCell>
-                                  <TableCell className="w-40">
-                                    {writersNameValue || "—"}
                                   </TableCell>
                                   <TableCell className="w-40">
                                     {videoEditorValue || "—"}
