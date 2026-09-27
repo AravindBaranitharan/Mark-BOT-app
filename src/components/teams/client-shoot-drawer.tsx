@@ -1952,7 +1952,7 @@ export function ClientShootDrawer({
                                       </SelectItem>
                                     ))
                                   ) : (
-                                    <SelectItem value="" disabled>
+                                    <SelectItem value="__no_managers" disabled>
                                       No managers available
                                     </SelectItem>
                                   )}
