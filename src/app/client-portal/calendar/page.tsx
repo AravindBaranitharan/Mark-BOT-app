@@ -4,6 +4,28 @@ import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, MapPin, Clock } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 interface RescheduleRequest {
   id: string;
@@ -28,8 +50,6 @@ interface Shoot {
   rescheduleOpen: boolean;
 }
 
-type Tab = "upcoming" | "past";
-
 const STATUS_STYLE: Record<string, string> = {
   scheduled: "bg-blue-100 text-blue-700",
   completed: "bg-[#9FE870] text-[#163300]",
@@ -41,7 +61,6 @@ const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const formatDate = (d: string | Date) =>
   new Date(d).toLocaleDateString("en-IN", {
-    weekday: "short",
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -52,7 +71,6 @@ const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 export default function ClientCalendarPage() {
   const [shoots, setShoots] = useState<Shoot[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<Tab>("upcoming");
   const [month, setMonth] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -145,9 +163,86 @@ export default function ClientCalendarPage() {
     }
   };
 
-  const list = tab === "upcoming" ? upcoming : past;
   const minDate = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
   const todayKey = dayKey(new Date());
+
+  const renderTable = (list: Shoot[], emptyLabel: string, upcomingTab: boolean) =>
+    list.length === 0 ? (
+      <div className="py-16 text-center text-sm text-[#6A6C6A]">{emptyLabel}</div>
+    ) : (
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Shoot</TableHead>
+            <TableHead>Date</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Details</TableHead>
+            <TableHead className="text-right">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {list.map((shoot) => {
+            const canRequest =
+              upcomingTab && shoot.status === "scheduled" && !shoot.rescheduleOpen;
+            return (
+              <TableRow key={shoot.id}>
+                <TableCell className="font-medium">{shoot.title}</TableCell>
+                <TableCell className="text-muted-foreground">{formatDate(shoot.date)}</TableCell>
+                <TableCell>
+                  <Badge className={`${STATUS_STYLE[shoot.status] || "bg-gray-100 text-gray-600"} border-0 capitalize`}>
+                    {shoot.status}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#6A6C6A]">
+                    {shoot.location && (
+                      <span className="flex items-center gap-1">
+                        <MapPin className="w-3 h-3" /> {shoot.location}
+                      </span>
+                    )}
+                    <span className="flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      {shoot.duration === "half"
+                        ? `Half day${shoot.timeSlot ? ` (${shoot.timeSlot})` : ""}`
+                        : "Full day"}
+                    </span>
+                    {shoot.team && <span>{shoot.team.name}</span>}
+                  </div>
+                  {shoot.rescheduleOpen && shoot.rescheduleRequest && (
+                    <p className="text-xs bg-amber-50 text-amber-800 rounded-lg px-2 py-1 mt-1.5 inline-block">
+                      Reschedule requested for {formatDate(shoot.rescheduleRequest.requestedDate)}
+                    </p>
+                  )}
+                  {!shoot.rescheduleOpen && shoot.rescheduleRequest?.status === "accepted" && (
+                    <p className="text-xs bg-[#9FE870]/20 text-[#163300] rounded-lg px-2 py-1 mt-1.5 inline-block">
+                      Moved to {formatDate(shoot.rescheduleRequest.requestedDate)}
+                      {shoot.rescheduleRequest.responseNote
+                        ? ` — ${shoot.rescheduleRequest.responseNote}`
+                        : ""}
+                    </p>
+                  )}
+                  {!shoot.rescheduleOpen && shoot.rescheduleRequest?.status === "declined" && (
+                    <p className="text-xs bg-red-50 text-red-700 rounded-lg px-2 py-1 mt-1.5 inline-block">
+                      Request declined
+                      {shoot.rescheduleRequest.responseNote
+                        ? `: ${shoot.rescheduleRequest.responseNote}`
+                        : "."}
+                    </p>
+                  )}
+                </TableCell>
+                <TableCell className="text-right">
+                  {canRequest && (
+                    <Button variant="outline" size="sm" onClick={() => openReschedule(shoot)}>
+                      Request reschedule
+                    </Button>
+                  )}
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    );
 
   return (
     <DashboardLayout loading={loading}>
@@ -220,169 +315,66 @@ export default function ClientCalendarPage() {
           </div>
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-2">
-          {(["upcoming", "past"] as Tab[]).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`text-sm font-semibold px-4 py-1.5 rounded-full transition-colors ${
-                tab === t
-                  ? "bg-[#163300] text-white"
-                  : "bg-white border border-[rgba(14,15,12,0.15)] text-[#0E0F0C] hover:bg-gray-50"
-              }`}
-            >
-              {t === "upcoming" ? `Upcoming (${upcoming.length})` : `Past (${past.length})`}
-            </button>
-          ))}
-        </div>
-
-        {list.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.12)] p-10 text-center text-sm text-[#6A6C6A]">
-            {tab === "upcoming" ? "No upcoming shoots." : "No past shoots yet."}
+        <Tabs defaultValue="upcoming">
+          <TabsList>
+            <TabsTrigger value="upcoming">Upcoming ({upcoming.length})</TabsTrigger>
+            <TabsTrigger value="past">Past ({past.length})</TabsTrigger>
+          </TabsList>
+          <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.12)] overflow-hidden mt-4">
+            <TabsContent value="upcoming" className="mt-0">
+              {renderTable(upcoming, "No upcoming shoots.", true)}
+            </TabsContent>
+            <TabsContent value="past" className="mt-0">
+              {renderTable(past, "No past shoots yet.", false)}
+            </TabsContent>
           </div>
-        ) : (
-          <div className="space-y-3">
-            {list.map((shoot) => {
-              const canRequest =
-                tab === "upcoming" && shoot.status === "scheduled" && !shoot.rescheduleOpen;
-              return (
-                <div
-                  key={shoot.id}
-                  className="bg-white rounded-2xl border border-[rgba(14,15,12,0.12)] p-4 space-y-2"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="font-semibold text-[#0E0F0C]">{shoot.title}</p>
-                      <p className="text-sm text-[#6A6C6A]">{formatDate(shoot.date)}</p>
-                    </div>
-                    <span
-                      className={`text-xs font-medium px-2.5 py-1 rounded-full capitalize ${
-                        STATUS_STYLE[shoot.status] || "bg-gray-100 text-gray-600"
-                      }`}
-                    >
-                      {shoot.status}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#6A6C6A]">
-                    {shoot.location && (
-                      <span className="flex items-center gap-1">
-                        <MapPin className="w-3 h-3" /> {shoot.location}
-                      </span>
-                    )}
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
-                      {shoot.duration === "half"
-                        ? `Half day${shoot.timeSlot ? ` (${shoot.timeSlot})` : ""}`
-                        : "Full day"}
-                      {" · "}
-                      {shoot.shootType}
-                    </span>
-                    {shoot.team && <span>Team: {shoot.team.name}</span>}
-                  </div>
-
-                  {shoot.rescheduleOpen && shoot.rescheduleRequest && (
-                    <p className="text-sm bg-amber-50 text-amber-800 rounded-xl px-3 py-2">
-                      Reschedule requested for {formatDate(shoot.rescheduleRequest.requestedDate)}.
-                      Your team will confirm the new date.
-                    </p>
-                  )}
-
-                  {!shoot.rescheduleOpen && shoot.rescheduleRequest?.status === "accepted" && (
-                    <p className="text-sm bg-[#9FE870]/20 text-[#163300] rounded-xl px-3 py-2">
-                      Request accepted. Your team moved this shoot to{" "}
-                      {formatDate(shoot.rescheduleRequest.requestedDate)}.
-                      {shoot.rescheduleRequest.responseNote
-                        ? ` ${shoot.rescheduleRequest.responseNote}`
-                        : ""}
-                    </p>
-                  )}
-                  {!shoot.rescheduleOpen && shoot.rescheduleRequest?.status === "declined" && (
-                    <p className="text-sm bg-red-50 text-red-700 rounded-xl px-3 py-2">
-                      Request declined
-                      {shoot.rescheduleRequest.responseNote
-                        ? `: ${shoot.rescheduleRequest.responseNote}`
-                        : "."}
-                    </p>
-                  )}
-
-                  {canRequest && (
-                    <button
-                      onClick={() => openReschedule(shoot)}
-                      className="text-sm font-semibold px-4 py-1.5 rounded-full border border-[rgba(14,15,12,0.15)] hover:bg-gray-50 transition-colors"
-                    >
-                      Request reschedule
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+        </Tabs>
       </div>
 
       {/* Reschedule dialog */}
-      {target && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
-          onClick={() => !submitting && setTarget(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="bg-white rounded-2xl p-6 w-full max-w-md space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div>
-              <h2 className="text-lg font-bold text-[#0E0F0C]">Request reschedule</h2>
-              <p className="text-sm text-[#6A6C6A]">
-                {target.title}, currently {formatDate(target.date)}
-              </p>
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="preferred-date" className="text-sm font-medium text-[#0E0F0C]">
-                Preferred date
-              </label>
-              <input
+      <Dialog open={!!target} onOpenChange={(open) => !open && !submitting && setTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Request reschedule</DialogTitle>
+            <DialogDescription>
+              {target ? `${target.title}, currently ${formatDate(target.date)}` : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="preferred-date">Preferred date</Label>
+              <Input
                 id="preferred-date"
                 type="date"
                 min={minDate}
                 value={requestedDate}
                 onChange={(e) => setRequestedDate(e.target.value)}
-                className="w-full text-sm rounded-xl border border-[rgba(14,15,12,0.15)] p-2.5 focus:outline-none focus:ring-2 focus:ring-[#9FE870]"
               />
             </div>
-            <div className="space-y-1">
-              <label htmlFor="reschedule-reason" className="text-sm font-medium text-[#0E0F0C]">
-                Reason (optional)
-              </label>
-              <textarea
+            <div className="space-y-1.5">
+              <Label htmlFor="reschedule-reason">Reason (optional)</Label>
+              <Textarea
                 id="reschedule-reason"
                 rows={3}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                className="w-full text-sm rounded-xl border border-[rgba(14,15,12,0.15)] p-2.5 focus:outline-none focus:ring-2 focus:ring-[#9FE870]"
               />
             </div>
-            <div className="flex justify-end gap-2">
-              <button
-                disabled={submitting}
-                onClick={() => setTarget(null)}
-                className="text-sm font-semibold px-4 py-1.5 rounded-full border border-[rgba(14,15,12,0.15)] hover:bg-gray-50 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                disabled={submitting || !requestedDate}
-                onClick={submitReschedule}
-                className="text-sm font-semibold px-4 py-1.5 rounded-full bg-[#9FE870] text-[#163300] hover:bg-[#8DD860] disabled:opacity-50"
-              >
-                {submitting ? "Sending…" : "Send request"}
-              </button>
-            </div>
           </div>
-        </div>
-      )}
+          <DialogFooter>
+            <Button variant="outline" disabled={submitting} onClick={() => setTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={submitting || !requestedDate}
+              onClick={submitReschedule}
+              className="bg-[#9FE870] hover:bg-[#8DD860] text-[#163300]"
+            >
+              {submitting ? "Sending…" : "Send request"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </DashboardLayout>
   );
 }

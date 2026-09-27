@@ -4,6 +4,15 @@ import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { FileText, Image as ImageIcon, Music, Trash2, Upload, Video } from "lucide-react";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
 
 interface UploadItem {
   id: string;
@@ -178,48 +187,72 @@ export default function ClientUploadsPage() {
           <h2 className="text-sm font-semibold text-[#0E0F0C]">
             Your uploads ({uploads.length})
           </h2>
-          {uploads.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.12)] p-10 text-center text-sm text-[#6A6C6A]">
-              You have not uploaded anything yet.
-            </div>
-          ) : (
-            uploads.map((u) => {
-              const Icon = TYPE_ICON[u.type] || FileText;
-              return (
-                <div
-                  key={u.id}
-                  className="bg-white rounded-2xl border border-[rgba(14,15,12,0.12)] p-4 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Icon className="w-5 h-5 text-[#163300] shrink-0" />
-                    <div className="min-w-0">
-                      <p className="font-medium text-[#0E0F0C] truncate">{u.name}</p>
-                      <p className="text-xs text-[#6A6C6A]">
-                        {u.clientCategory ? CATEGORY_LABEL[u.clientCategory] : "File"} ·{" "}
-                        {formatSize(u.fileSize)} ·{" "}
-                        {new Date(u.createdAt).toLocaleDateString("en-IN", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        })}
-                      </p>
-                      {u.description && (
-                        <p className="text-xs text-[#6A6C6A] mt-0.5 truncate">{u.description}</p>
-                      )}
-                    </div>
-                  </div>
-                  <button
-                    aria-label={`Remove ${u.name}`}
-                    onClick={() => remove(u.id)}
-                    disabled={deleting === u.id}
-                    className="p-2 rounded-full text-[#6A6C6A] hover:text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors shrink-0"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              );
-            })
-          )}
+          <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.12)] overflow-hidden">
+            {uploads.length === 0 ? (
+              <div className="py-16 text-center text-sm text-[#6A6C6A]">
+                You have not uploaded anything yet.
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>File</TableHead>
+                    <TableHead>Category</TableHead>
+                    <TableHead>Size</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {uploads.map((u) => {
+                    const Icon = TYPE_ICON[u.type] || FileText;
+                    return (
+                      <TableRow key={u.id}>
+                        <TableCell>
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Icon className="w-4 h-4 text-[#163300] shrink-0" />
+                            <div className="min-w-0">
+                              <p className="font-medium truncate">{u.name}</p>
+                              {u.description && (
+                                <p className="text-xs text-muted-foreground truncate">
+                                  {u.description}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {u.clientCategory ? CATEGORY_LABEL[u.clientCategory] : "File"}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {formatSize(u.fileSize)}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {new Date(u.createdAt).toLocaleDateString("en-IN", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Remove ${u.name}`}
+                            onClick={() => remove(u.id)}
+                            disabled={deleting === u.id}
+                            className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
+          </div>
         </div>
       </div>
     </DashboardLayout>

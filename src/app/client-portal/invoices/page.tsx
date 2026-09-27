@@ -4,6 +4,17 @@ import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Download, Receipt } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 interface Invoice {
   id: string;
@@ -14,8 +25,6 @@ interface Invoice {
   paidDate: string | null;
   createdAt: string;
 }
-
-type Tab = "pending" | "paid";
 
 const STATUS_STYLE: Record<Invoice["status"], { label: string; color: string }> = {
   SENT: { label: "Due", color: "bg-blue-100 text-blue-700" },
@@ -31,7 +40,6 @@ const formatAmount = (v: number) => `₹${v.toLocaleString("en-IN")}`;
 export default function ClientInvoicesPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<Tab>("pending");
   const [downloading, setDownloading] = useState<string | null>(null);
 
   useEffect(() => {
@@ -50,7 +58,6 @@ export default function ClientInvoicesPage() {
 
   const total = (list: Invoice[]) => list.reduce((s, i) => s + parseFloat(i.amount), 0);
   const overdue = pending.filter((i) => i.status === "OVERDUE");
-  const shown = tab === "pending" ? pending : paid;
 
   const download = async (inv: Invoice) => {
     setDownloading(inv.id);
@@ -70,6 +77,60 @@ export default function ClientInvoicesPage() {
       setDownloading(null);
     }
   };
+
+  const renderTable = (list: Invoice[], emptyLabel: string) =>
+    list.length === 0 ? (
+      <div className="py-16 text-center text-sm text-[#6A6C6A]">
+        <Receipt className="w-8 h-8 mx-auto mb-2 opacity-40" />
+        {emptyLabel}
+      </div>
+    ) : (
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Invoice #</TableHead>
+            <TableHead>Date</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead className="text-right">Amount</TableHead>
+            <TableHead className="text-right">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {list.map((inv) => {
+            const style = STATUS_STYLE[inv.status];
+            const isLate = inv.status === "OVERDUE";
+            return (
+              <TableRow key={inv.id} className={isLate ? "bg-red-50/60 hover:bg-red-50" : ""}>
+                <TableCell className="font-medium">{inv.number}</TableCell>
+                <TableCell className={isLate ? "text-red-600" : "text-muted-foreground"}>
+                  {inv.status === "PAID" && inv.paidDate
+                    ? `Paid ${formatDate(inv.paidDate)}`
+                    : `Due ${formatDate(inv.dueDate)}`}
+                </TableCell>
+                <TableCell>
+                  <Badge className={`${style.color} border-0`}>{style.label}</Badge>
+                </TableCell>
+                <TableCell className="text-right font-semibold">
+                  {formatAmount(parseFloat(inv.amount))}
+                </TableCell>
+                <TableCell className="text-right">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={downloading === inv.id}
+                    onClick={() => download(inv)}
+                    className="gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    PDF
+                  </Button>
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    );
 
   return (
     <DashboardLayout loading={loading}>
@@ -99,64 +160,20 @@ export default function ClientInvoicesPage() {
           </div>
         </div>
 
-        <div className="flex gap-2">
-          {(["pending", "paid"] as Tab[]).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`text-sm font-semibold px-4 py-1.5 rounded-full transition-colors ${
-                tab === t
-                  ? "bg-[#163300] text-white"
-                  : "bg-white border border-[rgba(14,15,12,0.15)] text-[#0E0F0C] hover:bg-gray-50"
-              }`}
-            >
-              {t === "pending" ? `Pending (${pending.length})` : `Paid (${paid.length})`}
-            </button>
-          ))}
-        </div>
-
-        {shown.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.12)] p-10 text-center text-sm text-[#6A6C6A]">
-            <Receipt className="w-8 h-8 mx-auto mb-2 opacity-40" />
-            {tab === "pending" ? "You have no pending invoices." : "No paid invoices yet."}
+        <Tabs defaultValue="pending">
+          <TabsList>
+            <TabsTrigger value="pending">Pending ({pending.length})</TabsTrigger>
+            <TabsTrigger value="paid">Paid ({paid.length})</TabsTrigger>
+          </TabsList>
+          <div className="bg-white rounded-2xl border border-[rgba(14,15,12,0.12)] overflow-hidden mt-4">
+            <TabsContent value="pending" className="mt-0">
+              {renderTable(pending, "You have no pending invoices.")}
+            </TabsContent>
+            <TabsContent value="paid" className="mt-0">
+              {renderTable(paid, "No paid invoices yet.")}
+            </TabsContent>
           </div>
-        ) : (
-          <div className="space-y-3">
-            {shown.map((inv) => {
-              const style = STATUS_STYLE[inv.status];
-              const isLate = inv.status === "OVERDUE";
-              return (
-                <div
-                  key={inv.id}
-                  className="bg-white rounded-2xl border border-[rgba(14,15,12,0.12)] p-4 flex flex-wrap items-center justify-between gap-3"
-                >
-                  <div>
-                    <p className="font-semibold text-[#0E0F0C]">{inv.number}</p>
-                    <p className={`text-xs ${isLate ? "text-red-600" : "text-[#6A6C6A]"}`}>
-                      {inv.status === "PAID" && inv.paidDate
-                        ? `Paid on ${formatDate(inv.paidDate)}`
-                        : `Due ${formatDate(inv.dueDate)}`}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${style.color}`}>
-                      {style.label}
-                    </span>
-                    <p className="font-bold text-[#0E0F0C]">{formatAmount(parseFloat(inv.amount))}</p>
-                    <button
-                      onClick={() => download(inv)}
-                      disabled={downloading === inv.id}
-                      className="flex items-center gap-1.5 text-sm font-semibold px-3 py-1.5 rounded-full border border-[rgba(14,15,12,0.15)] hover:bg-gray-50 disabled:opacity-50 transition-colors"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      PDF
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        </Tabs>
       </div>
     </DashboardLayout>
   );

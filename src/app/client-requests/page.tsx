@@ -21,6 +21,15 @@ import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   Dialog,
   DialogContent,
@@ -110,13 +119,12 @@ interface UploadItem {
   uploadedBy: { id: string; name: string };
 }
 
-const card = "bg-white rounded-2xl border border-[rgba(14,15,12,0.08)]";
+const card = "bg-white rounded-2xl border border-[rgba(14,15,12,0.08)] overflow-hidden";
 
 // Requested dates come from a date-only picker (stored as UTC midnight), so they
 // are shown and sent in UTC to avoid an off-by-one day.
 const fmtRequested = (d: string) =>
   new Date(d).toLocaleDateString("en-IN", {
-    weekday: "short",
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -124,7 +132,6 @@ const fmtRequested = (d: string) =>
   });
 const fmtDate = (d: string) =>
   new Date(d).toLocaleDateString("en-IN", {
-    weekday: "short",
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -161,7 +168,7 @@ function FileTypeIcon({ type }: { type: string }) {
 
 function EmptyState({ icon: Icon, title, hint }: { icon: typeof Inbox; title: string; hint: string }) {
   return (
-    <div className={`${card} p-14 text-center`}>
+    <div className="p-14 text-center">
       <Icon className="h-9 w-9 mx-auto mb-3 text-[#454745]" />
       <p className="text-[#0E0F0C] font-medium">{title}</p>
       <p className="text-sm text-[#454745] mt-1">{hint}</p>
@@ -210,7 +217,7 @@ function ClientRequestsContent() {
     window.dispatchEvent(new Event("client-requests-updated"));
   }, [load, tab]);
 
-  const selectTab = (t: Tab) => {
+  const selectTab = (t: string) => {
     if (t === tab) return;
     router.replace(`/client-requests?tab=${t}`, { scroll: false });
   };
@@ -227,56 +234,53 @@ function ClientRequestsContent() {
           </p>
         </div>
 
-        <div role="tablist" className="flex flex-wrap gap-2">
-          {TABS.map(({ id, label, icon: Icon }) => {
-            const n = counts[id];
-            const active = tab === id;
-            return (
-              <button
-                key={id}
-                role="tab"
-                aria-selected={active}
-                onClick={() => selectTab(id)}
-                className={`flex items-center gap-2 text-sm font-medium px-4 h-9 rounded-full transition-colors ${
-                  active
-                    ? "bg-[#163300] text-white"
-                    : "bg-white border border-[rgba(14,15,12,0.15)] text-[#0E0F0C] hover:bg-gray-50"
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-                {n > 0 && (
-                  <span
-                    className={`min-w-5 rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 ${
-                      active ? "bg-[#9FE870] text-[#163300]" : "bg-[#163300] text-white"
-                    }`}
-                  >
-                    {n > 99 ? "99+" : n}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <Tabs value={tab} onValueChange={selectTab}>
+          <TabsList>
+            {TABS.map(({ id, label, icon: Icon }) => {
+              const n = counts[id];
+              return (
+                <TabsTrigger key={id} value={id} className="gap-2">
+                  <Icon className="h-4 w-4" />
+                  {label}
+                  {n > 0 && (
+                    <span className="min-w-5 rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 bg-[#9FE870] text-[#163300] data-[state=inactive]:bg-[#163300] data-[state=inactive]:text-white">
+                      {n > 99 ? "99+" : n}
+                    </span>
+                  )}
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
 
-        {error && (
-          <div className="rounded-2xl border border-red-200 bg-red-50 text-red-700 text-sm px-4 py-3">
-            {error}
+          <div className="mt-4 space-y-6">
+            {error && (
+              <div className="rounded-2xl border border-red-200 bg-red-50 text-red-700 text-sm px-4 py-3">
+                {error}
+              </div>
+            )}
+
+            {!ready && !error && (
+              <div className={`${card} p-14 text-center text-sm text-[#454745]`}>Loading…</div>
+            )}
+
+            {ready && (
+              <>
+                <TabsContent value="reschedules" className="mt-0">
+                  <ReschedulesTab pending={data.pending} resolved={data.resolved} onChanged={refresh} />
+                </TabsContent>
+                <TabsContent value="approvals" className="mt-0">
+                  <ApprovalsTab changesRequested={data.changesRequested} approved={data.approved} />
+                </TabsContent>
+                <TabsContent value="comments" className="mt-0">
+                  <CommentsTab threads={data.threads} onChanged={refresh} />
+                </TabsContent>
+                <TabsContent value="uploads" className="mt-0">
+                  <UploadsTab uploads={data.uploads} />
+                </TabsContent>
+              </>
+            )}
           </div>
-        )}
-
-        {!ready && !error && (
-          <div className={`${card} p-14 text-center text-sm text-[#454745]`}>Loading…</div>
-        )}
-
-        {ready && tab === "reschedules" && (
-          <ReschedulesTab pending={data.pending} resolved={data.resolved} onChanged={refresh} />
-        )}
-        {ready && tab === "approvals" && (
-          <ApprovalsTab changesRequested={data.changesRequested} approved={data.approved} />
-        )}
-        {ready && tab === "comments" && <CommentsTab threads={data.threads} onChanged={refresh} />}
-        {ready && tab === "uploads" && <UploadsTab uploads={data.uploads} />}
+        </Tabs>
       </div>
     </DashboardLayout>
   );
@@ -355,99 +359,113 @@ function ReschedulesTab({
   return (
     <div className="space-y-8">
       <section className="space-y-3">
-        {pending.length === 0 ? (
-          <EmptyState
-            icon={CalendarClock}
-            title="No pending reschedule requests"
-            hint="When a client asks to move a shoot, it will show up here"
-          />
-        ) : (
-          pending.map((r) => (
-            <div key={r.id} className={`${card} p-5 space-y-4`}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="font-semibold text-[#0E0F0C]">{r.shoot.title}</p>
-                  <p className="text-sm text-[#454745]">
-                    {r.client.name}
-                    {r.client.company ? ` · ${r.client.company}` : ""}
-                  </p>
-                </div>
-                <span className="text-xs text-[#454745]">Requested {timeAgo(r.createdAt)}</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="rounded-xl bg-[rgba(14,15,12,0.03)] px-3 py-2">
-                  <p className="text-xs text-[#454745]">Current date</p>
-                  <p className="text-sm font-medium text-[#0E0F0C]">{fmtDate(r.shoot.date)}</p>
-                </div>
-                <div className="rounded-xl bg-[#9FE870]/15 px-3 py-2">
-                  <p className="text-xs text-[#454745]">Requested date</p>
-                  <p className="text-sm font-medium text-[#163300]">{fmtRequested(r.requestedDate)}</p>
-                </div>
-              </div>
-              {r.reason && (
-                <p className="text-sm text-[#454745]">
-                  <span className="font-medium text-[#0E0F0C]">Reason: </span>
-                  {r.reason}
-                </p>
-              )}
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  onClick={() => open(r, "accept")}
-                  className="rounded-xl bg-[#163300] hover:bg-[#163300]/90 text-white"
-                >
-                  Accept &amp; reschedule
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => open(r, "decline")}
-                  className="rounded-xl border-red-200 text-red-600 hover:bg-red-50"
-                >
-                  Decline
-                </Button>
-              </div>
-            </div>
-          ))
-        )}
+        <h2 className="text-lg font-semibold text-[#0E0F0C]">Pending</h2>
+        <div className={card}>
+          {pending.length === 0 ? (
+            <EmptyState
+              icon={CalendarClock}
+              title="No pending reschedule requests"
+              hint="When a client asks to move a shoot, it will show up here"
+            />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Shoot</TableHead>
+                  <TableHead>Client</TableHead>
+                  <TableHead>Current date</TableHead>
+                  <TableHead>Requested date</TableHead>
+                  <TableHead>Reason</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {pending.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell className="font-medium">{r.shoot.title}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {r.client.name}
+                      {r.client.company ? ` · ${r.client.company}` : ""}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">{fmtDate(r.shoot.date)}</TableCell>
+                    <TableCell className="font-medium text-[#163300]">
+                      {fmtRequested(r.requestedDate)}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground max-w-[220px] truncate" title={r.reason || ""}>
+                      {r.reason || "—"}
+                    </TableCell>
+                    <TableCell className="text-right whitespace-nowrap">
+                      <div className="flex justify-end gap-2">
+                        <Button size="sm" onClick={() => open(r, "accept")}>
+                          Accept &amp; reschedule
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => open(r, "decline")}
+                          className="border-red-200 text-red-600 hover:bg-red-50"
+                        >
+                          Decline
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-[#0E0F0C]">Resolved</h2>
-        {resolved.length === 0 ? (
-          <p className="text-sm text-[#454745]">Nothing resolved yet.</p>
-        ) : (
-          <div className={`${card} divide-y divide-[rgba(14,15,12,0.06)]`}>
-            {resolved.map((r) => (
-              <div key={r.id} className="px-4 py-3 flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-[#0E0F0C] truncate">
-                    {r.shoot.title} <span className="text-[#454745] font-normal">· {r.client.name}</span>
-                  </p>
-                  <p className="text-xs text-[#454745]">
-                    {fmtDate(r.originalDate)} to {fmtRequested(r.requestedDate)}
-                    {r.responseNote ? ` · "${r.responseNote}"` : ""}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 text-xs text-[#454745]">
-                  {r.resolvedAt && (
-                    <span>
-                      {fmtDateTime(r.resolvedAt)}
+        <div className={card}>
+          {resolved.length === 0 ? (
+            <p className="text-sm text-[#454745] p-5">Nothing resolved yet.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Shoot</TableHead>
+                  <TableHead>Client</TableHead>
+                  <TableHead>Moved</TableHead>
+                  <TableHead>Note</TableHead>
+                  <TableHead>Resolved</TableHead>
+                  <TableHead className="text-right">Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {resolved.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell className="font-medium">{r.shoot.title}</TableCell>
+                    <TableCell className="text-muted-foreground">{r.client.name}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {fmtDate(r.originalDate)} → {fmtRequested(r.requestedDate)}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground max-w-[200px] truncate" title={r.responseNote || ""}>
+                      {r.responseNote || "—"}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {r.resolvedAt ? fmtDateTime(r.resolvedAt) : "—"}
                       {r.resolvedByName ? ` by ${r.resolvedByName}` : ""}
-                    </span>
-                  )}
-                  <Badge
-                    className={`border-0 text-xs ${
-                      r.status === "accepted"
-                        ? "bg-[#9FE870]/30 text-[#163300]"
-                        : "bg-red-100 text-red-700"
-                    }`}
-                  >
-                    {r.status === "accepted" ? "Accepted" : "Declined"}
-                  </Badge>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Badge
+                        className={`border-0 text-xs ${
+                          r.status === "accepted"
+                            ? "bg-[#9FE870]/30 text-[#163300]"
+                            : "bg-red-100 text-red-700"
+                        }`}
+                      >
+                        {r.status === "accepted" ? "Accepted" : "Declined"}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
       </section>
 
       <Dialog open={!!target} onOpenChange={(o) => !o && !busy && setTarget(null)}>
@@ -528,66 +546,97 @@ function ApprovalsTab({
     <div className="space-y-8">
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-[#0E0F0C]">Changes requested</h2>
-        {changesRequested.length === 0 ? (
-          <EmptyState
-            icon={CheckCircle2}
-            title="No changes requested"
-            hint="Feedback from clients on reels, scripts and topics appears here"
-          />
-        ) : (
-          changesRequested.map((i) => (
-            <div key={`${i.kind}-${i.id}`} className={`${card} p-5 space-y-3`}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
-                    <Badge className="bg-amber-100 text-amber-700 border-0 text-xs">{KIND_LABEL[i.kind]}</Badge>
-                    <span className="text-xs text-[#454745]">{i.clientName}</span>
-                  </div>
-                  <p className="font-semibold text-[#0E0F0C] break-words">{i.title}</p>
-                </div>
-                {i.at && <span className="text-xs text-[#454745]">{timeAgo(i.at)}</span>}
-              </div>
-              {i.note ? (
-                <p className="text-sm text-[#0E0F0C] bg-amber-50 rounded-xl px-3 py-2 whitespace-pre-wrap">
-                  {i.note}
-                </p>
-              ) : (
-                <p className="text-sm text-[#454745]">No note left by the client.</p>
-              )}
-              <Button asChild variant="outline" size="sm" className="rounded-xl">
-                <Link href={i.href}>
-                  <ExternalLink className="h-4 w-4 mr-1.5" />
-                  {actionLabel(i)}
-                </Link>
-              </Button>
-            </div>
-          ))
-        )}
+        <div className={card}>
+          {changesRequested.length === 0 ? (
+            <EmptyState
+              icon={CheckCircle2}
+              title="No changes requested"
+              hint="Feedback from clients on reels, scripts and topics appears here"
+            />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Kind</TableHead>
+                  <TableHead>Item</TableHead>
+                  <TableHead>Client</TableHead>
+                  <TableHead>Note</TableHead>
+                  <TableHead>When</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {changesRequested.map((i) => (
+                  <TableRow key={`${i.kind}-${i.id}`}>
+                    <TableCell>
+                      <Badge className="bg-amber-100 text-amber-700 border-0 text-xs">
+                        {KIND_LABEL[i.kind]}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="font-medium max-w-[220px] truncate" title={i.title}>
+                      {i.title}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">{i.clientName}</TableCell>
+                    <TableCell className="text-muted-foreground max-w-[240px] truncate" title={i.note || ""}>
+                      {i.note || "No note left by the client."}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">{i.at ? timeAgo(i.at) : "—"}</TableCell>
+                    <TableCell className="text-right">
+                      <Button asChild variant="outline" size="sm">
+                        <Link href={i.href}>
+                          <ExternalLink className="h-4 w-4 mr-1.5" />
+                          {actionLabel(i)}
+                        </Link>
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-[#0E0F0C]">Recently approved</h2>
-        {approved.length === 0 ? (
-          <p className="text-sm text-[#454745]">Nothing approved yet.</p>
-        ) : (
-          <div className={`${card} divide-y divide-[rgba(14,15,12,0.06)]`}>
-            {approved.map((i) => (
-              <div key={`${i.kind}-${i.id}`} className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="min-w-0 flex items-center gap-2">
-                  <Badge className="bg-[#9FE870]/30 text-[#163300] border-0 text-xs">{KIND_LABEL[i.kind]}</Badge>
-                  <span className="text-sm font-medium text-[#0E0F0C] truncate">{i.title}</span>
-                  <span className="text-xs text-[#454745] truncate">{i.clientName}</span>
-                </div>
-                <div className="flex items-center gap-3 text-xs text-[#454745]">
-                  {i.at && <span>{fmtDate(i.at)}</span>}
-                  <Link href={i.href} className="text-[#163300] font-medium hover:underline">
-                    {actionLabel(i)}
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <div className={card}>
+          {approved.length === 0 ? (
+            <p className="text-sm text-[#454745] p-5">Nothing approved yet.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Kind</TableHead>
+                  <TableHead>Item</TableHead>
+                  <TableHead>Client</TableHead>
+                  <TableHead>When</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {approved.map((i) => (
+                  <TableRow key={`${i.kind}-${i.id}`}>
+                    <TableCell>
+                      <Badge className="bg-[#9FE870]/30 text-[#163300] border-0 text-xs">
+                        {KIND_LABEL[i.kind]}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="font-medium max-w-[240px] truncate" title={i.title}>
+                      {i.title}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">{i.clientName}</TableCell>
+                    <TableCell className="text-muted-foreground">{i.at ? fmtDate(i.at) : "—"}</TableCell>
+                    <TableCell className="text-right">
+                      <Link href={i.href} className="text-sm text-[#163300] font-medium hover:underline">
+                        {actionLabel(i)}
+                      </Link>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
       </section>
     </div>
   );
@@ -656,89 +705,98 @@ function CommentsTab({
 
   if (threads.length === 0) {
     return (
-      <EmptyState
-        icon={MessageSquare}
-        title="No unread client comments"
-        hint="New comments on reels will show up here until you reply or mark them seen"
-      />
+      <div className={card}>
+        <EmptyState
+          icon={MessageSquare}
+          title="No unread client comments"
+          hint="New comments on reels will show up here until you reply or mark them seen"
+        />
+      </div>
     );
   }
 
   return (
-    <div className="space-y-4">
-      {threads.map((t) => (
-        <div key={t.reelId} className={`${card} p-5 space-y-4`}>
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
+    <Table className={card}>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="w-[220px]">Reel</TableHead>
+          <TableHead>Conversation</TableHead>
+          <TableHead className="w-[280px] text-right">Reply</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {threads.map((t) => (
+          <TableRow key={t.reelId} className="align-top">
+            <TableCell>
               <p className="text-xs text-[#454745]">{t.clientName}</p>
-              <p className="font-semibold text-[#0E0F0C] break-words">{t.reelTitle}</p>
-            </div>
-            <Button asChild variant="ghost" size="sm" className="rounded-xl text-[#163300]">
-              <Link href={`/clients/${t.clientId}`}>
-                <ExternalLink className="h-4 w-4 mr-1.5" />
-                Open client
-              </Link>
-            </Button>
-          </div>
-
-          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-            {t.comments.map((c) => {
-              const unseen = c.isClientComment && !c.staffSeenAt;
-              return (
-                <div
-                  key={c.id}
-                  className={`rounded-xl px-3 py-2 text-sm ${
-                    c.isClientComment
-                      ? unseen
-                        ? "bg-[#9FE870]/20 border border-[#9FE870]/50"
-                        : "bg-[rgba(14,15,12,0.04)]"
-                      : "bg-blue-50 ml-6"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-0.5">
-                    <span className="text-xs font-medium text-[#0E0F0C]">
-                      {c.isClientComment ? c.author.name || t.clientName : `${c.author.name} (staff)`}
-                    </span>
-                    <span className="text-[11px] text-[#454745]">{fmtDateTime(c.createdAt)}</span>
-                  </div>
-                  <p className="text-[#0E0F0C] whitespace-pre-wrap break-words">{c.content}</p>
+              <p className="font-medium text-[#0E0F0C] break-words">{t.reelTitle}</p>
+              <Button asChild variant="ghost" size="sm" className="mt-1 -ml-2 text-[#163300]">
+                <Link href={`/clients/${t.clientId}`}>
+                  <ExternalLink className="h-4 w-4 mr-1.5" />
+                  Open client
+                </Link>
+              </Button>
+            </TableCell>
+            <TableCell>
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                {t.comments.map((c) => {
+                  const unseen = c.isClientComment && !c.staffSeenAt;
+                  return (
+                    <div
+                      key={c.id}
+                      className={`rounded-xl px-3 py-2 text-sm ${
+                        c.isClientComment
+                          ? unseen
+                            ? "bg-[#9FE870]/20 border border-[#9FE870]/50"
+                            : "bg-[rgba(14,15,12,0.04)]"
+                          : "bg-blue-50 ml-6"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-0.5">
+                        <span className="text-xs font-medium text-[#0E0F0C]">
+                          {c.isClientComment ? c.author.name || t.clientName : `${c.author.name} (staff)`}
+                        </span>
+                        <span className="text-[11px] text-[#454745]">{fmtDateTime(c.createdAt)}</span>
+                      </div>
+                      <p className="text-[#0E0F0C] whitespace-pre-wrap break-words">{c.content}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </TableCell>
+            <TableCell>
+              <div className="space-y-2">
+                <Textarea
+                  rows={2}
+                  placeholder="Write a reply..."
+                  value={drafts[t.reelId] || ""}
+                  onChange={(e) => setDrafts((d) => ({ ...d, [t.reelId]: e.target.value }))}
+                  disabled={busyReel === t.reelId}
+                  className="rounded-xl resize-none"
+                />
+                <div className="flex flex-wrap gap-2 justify-end">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busyReel === t.reelId}
+                    onClick={() => handleSeen(t.reelId)}
+                  >
+                    Mark as seen
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={busyReel === t.reelId || !(drafts[t.reelId] || "").trim()}
+                    onClick={() => handleReply(t.reelId)}
+                  >
+                    Send reply
+                  </Button>
                 </div>
-              );
-            })}
-          </div>
-
-          <div className="space-y-2">
-            <Textarea
-              rows={2}
-              placeholder="Write a reply..."
-              value={drafts[t.reelId] || ""}
-              onChange={(e) => setDrafts((d) => ({ ...d, [t.reelId]: e.target.value }))}
-              disabled={busyReel === t.reelId}
-              className="rounded-xl resize-none"
-            />
-            <div className="flex flex-wrap gap-2 justify-end">
-              <Button
-                variant="outline"
-                size="sm"
-                className="rounded-xl"
-                disabled={busyReel === t.reelId}
-                onClick={() => handleSeen(t.reelId)}
-              >
-                Mark as seen
-              </Button>
-              <Button
-                size="sm"
-                className="rounded-xl bg-[#163300] hover:bg-[#163300]/90 text-white"
-                disabled={busyReel === t.reelId || !(drafts[t.reelId] || "").trim()}
-                onClick={() => handleReply(t.reelId)}
-              >
-                Send reply
-              </Button>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
+              </div>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 
@@ -764,45 +822,61 @@ function UploadsTab({ uploads }: { uploads: UploadItem[] }) {
     }
   }
 
-  if (uploads.length === 0) {
-    return (
-      <EmptyState
-        icon={Upload}
-        title="No client uploads yet"
-        hint="Brand assets and references your clients upload will appear here"
-      />
-    );
-  }
-
   return (
-    <div className="space-y-3">
-      {uploads.map((u) => (
-        <div key={u.id} className={`${card} p-4 flex items-start gap-3`}>
-          <div className="mt-0.5">
-            <FileTypeIcon type={u.type} />
-          </div>
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="font-medium text-sm text-[#0E0F0C] truncate">{u.name}</p>
-              <Badge className="bg-blue-50 text-blue-700 border-0 text-[10px] font-semibold">
-                {u.clientCategory === "brand_asset" ? "Brand asset" : "Reference"}
-              </Badge>
-            </div>
-            <p className="text-xs text-[#454745]">
-              {u.client?.name || "Unknown client"} · {formatBytes(u.fileSize)} · {fmtDateTime(u.createdAt)}
-            </p>
-            {u.description && (
-              <p className="text-sm text-[#0E0F0C] bg-[rgba(14,15,12,0.04)] rounded-xl px-3 py-2 whitespace-pre-wrap">
-                {u.description}
-              </p>
-            )}
-          </div>
-          <Button variant="outline" size="sm" className="rounded-xl shrink-0" onClick={() => download(u.id)}>
-            <Download className="h-4 w-4 mr-1.5" />
-            Download
-          </Button>
-        </div>
-      ))}
+    <div className={card}>
+      {uploads.length === 0 ? (
+        <EmptyState
+          icon={Upload}
+          title="No client uploads yet"
+          hint="Brand assets and references your clients upload will appear here"
+        />
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>File</TableHead>
+              <TableHead>Category</TableHead>
+              <TableHead>Client</TableHead>
+              <TableHead>Size</TableHead>
+              <TableHead>Date</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {uploads.map((u) => (
+              <TableRow key={u.id}>
+                <TableCell>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <FileTypeIcon type={u.type} />
+                    <div className="min-w-0">
+                      <p className="font-medium truncate">{u.name}</p>
+                      {u.description && (
+                        <p className="text-xs text-muted-foreground truncate" title={u.description}>
+                          {u.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <Badge className="bg-blue-50 text-blue-700 border-0 text-[10px] font-semibold">
+                    {u.clientCategory === "brand_asset" ? "Brand asset" : "Reference"}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-muted-foreground">{u.client?.name || "Unknown client"}</TableCell>
+                <TableCell className="text-muted-foreground">{formatBytes(u.fileSize)}</TableCell>
+                <TableCell className="text-muted-foreground">{fmtDateTime(u.createdAt)}</TableCell>
+                <TableCell className="text-right">
+                  <Button variant="outline" size="sm" onClick={() => download(u.id)}>
+                    <Download className="h-4 w-4 mr-1.5" />
+                    Download
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
     </div>
   );
 }
