@@ -955,6 +955,25 @@ export function ClientShootDrawer({
     refetchShootTopics,
   );
 
+  // Refetch the shoot (its pipeline stages in particular) when the API
+  // publishes shoots:${shootId} — e.g. adding a reel moves the Editing stage.
+  const refetchShootStages = useCallback(async () => {
+    if (!shootId) return;
+    try {
+      const res = await fetch(`/api/shoots/${shootId}`);
+      const data = await res.json();
+      if (data?.success && data.data) {
+        setShoot(data.data);
+      }
+    } catch (err) {
+      logger.error("Failed to refetch shoot stages:", err);
+    }
+  }, [shootId]);
+  useAblyChannel(
+    open && shootId ? `shoots:${shootId}` : "",
+    refetchShootStages,
+  );
+
   // Initialize reel order only once when reels are first loaded
   useEffect(() => {
     if (allReels.length > 0 && reelOrder.length === 0) {
@@ -1078,6 +1097,10 @@ export function ClientShootDrawer({
         }
         setTopicInput("");
         toast.success("Row added successfully");
+        // Adding a reel moves the shoot's Editing pipeline stage; pull the
+        // updated stage list in for this viewer immediately (realtime
+        // subscribers get it via the shoots:${shootId} publish too).
+        refetchShootStages();
       } else {
         const errorData = await createResponse.json();
         toast.error(errorData.error || "Failed to add row");

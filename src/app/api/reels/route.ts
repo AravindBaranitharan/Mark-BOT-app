@@ -12,6 +12,7 @@ import {
   cacheReels,
   invalidateReelCache,
 } from "@/lib/cache/reels";
+import { invalidateShootCache } from "@/lib/cache/shoots";
 
 const VIDEO_STATUS_VALUES = [
   "not_started",
@@ -97,6 +98,54 @@ async function notifyClientReelReady(reel: {
     });
   } catch (error) {
     logger.error("Failed to notify client about reel ready:", error);
+  }
+}
+
+/**
+ * Adding a reel to a shoot means editing work has started, so move (or
+ * create) that shoot's "editing" pipeline stage to in_progress. Mirrors the
+ * single-in-progress-stage invariant enforced by the manual stage PATCH
+ * endpoint (src/app/api/shoots/[id]/stages/[stageId]/route.ts). Never
+ * completed/blocked stages are downgraded, and a stage already in_progress
+ * is left alone. Never throws — this is a side effect, not the main action.
+ */
+async function advanceEditingStageOnReelCreate(shootId: string) {
+  try {
+    const existing = await prisma.shootStage.findFirst({
+      where: { shootId, stage: "editing" },
+    });
+
+    if (existing) {
+      if (existing.status !== "not_started") return;
+      await prisma.$transaction([
+        prisma.shootStage.updateMany({
+          where: { shootId, id: { not: existing.id }, status: "in_progress" },
+          data: { status: "not_started", completedAt: null },
+        }),
+        prisma.shootStage.update({
+          where: { id: existing.id },
+          data: { status: "in_progress", completedAt: null },
+        }),
+      ]);
+      return;
+    }
+
+    await prisma.$transaction([
+      prisma.shootStage.updateMany({
+        where: { shootId, status: "in_progress" },
+        data: { status: "not_started", completedAt: null },
+      }),
+      prisma.shootStage.create({
+        data: {
+          shootId,
+          stage: "editing",
+          status: "in_progress",
+          dueDate: new Date(),
+        },
+      }),
+    ]);
+  } catch (error) {
+    logger.error("Failed to advance editing stage on reel create:", error);
   }
 }
 
@@ -242,6 +291,17 @@ export async function POST(request: NextRequest) {
     await syncClientInventory(shoot.clientId);
 
     await invalidateReelCache(shoot.clientId, shootId);
+
+    await advanceEditingStageOnReelCreate(shootId);
+    try {
+      await invalidateShootCache(undefined, shootId);
+      await publish(`shoots:${shootId}`, {
+        type: "stages_updated",
+        shootId,
+      });
+    } catch (error) {
+      logger.error("Failed to publish stage update after reel create:", error);
+    }
 
     // Reels created directly in a review-ready status are ready for the client
     for (const reel of createdReels) {
