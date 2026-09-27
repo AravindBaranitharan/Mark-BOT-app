@@ -5,12 +5,19 @@ import { logger } from "@/lib/logger";
 import { fetchJson } from "@/lib/fetch-json";
 import { safeParseJson } from "@/lib/safe-parse-json";
 import { useRouter, usePathname } from "next/navigation";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAblyChannel } from "@/contexts/ably-provider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   Building,
   Search,
@@ -692,161 +699,150 @@ export default function ClientsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
-          {filteredClients.map((client) => (
-            <Card
-              key={client.id}
-              className={`relative hover:shadow-lg transition-all flex flex-col ${
-                client.isClosed ? "opacity-50 bg-gray-50" : ""
-              }`}
-            >
-              <CardContent className="px-4 py-0 relative flex flex-col flex-1">
-                {/* Action Menu Button - Top Right */}
-                <div className="absolute top-0 right-3 flex-shrink-0 z-10">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      asChild
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="flex-shrink-0 h-8 w-8"
-                        disabled={actionLoading}
-                      >
-                        <MoreVertical className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      align="end"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onClick={() => handleEditClient(client.id)}
-                      >
-                        <Pencil className="h-4 w-4 mr-2" />
-                        Edit Client
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => handleAssignTeam(client.id)}
-                      >
-                        <UsersIcon className="h-4 w-4 mr-2" />
-                        Assign Team
-                      </DropdownMenuItem>
-                      {!client.isClosed ? (
-                        <DropdownMenuItem
-                          onClick={() => handleCloseClient(client.id)}
-                        >
-                          <Archive className="h-4 w-4 mr-2" />
-                          Close Client
-                        </DropdownMenuItem>
-                      ) : (
-                        <DropdownMenuItem
-                          onClick={() => handleReopenClient(client.id)}
-                        >
-                          <ArchiveRestore className="h-4 w-4 mr-2" />
-                          Reopen Client
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onClick={() => handleRemoveClient(client)}
-                        className="text-destructive focus:text-destructive"
-                      >
-                        <UserX className="h-4 w-4 mr-2" />
-                        Remove Client
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-
-                <Link
-                  href={`/clients/${client.id}`}
-                  className="cursor-pointer block flex-1"
-                  onClick={(e) => {
-                    // Store referrer for back navigation
-                    if (typeof window !== "undefined") {
-                      sessionStorage.setItem(
-                        "client-detail-referrer",
-                        "/clients"
-                      );
-                    }
-                  }}
+        <div className="bg-white dark:bg-card rounded-2xl border overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Client</TableHead>
+                <TableHead>Team</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Portal account</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredClients.map((client) => (
+                <TableRow
+                  key={client.id}
+                  className={`cursor-pointer ${client.isClosed ? "opacity-50" : ""}`}
+                  onClick={() => handleClientClick(client.id)}
                 >
-                  <div className="flex items-start gap-3 pr-8">
-                    <Avatar className="h-12 w-12 flex-shrink-0">
-                      <AvatarFallback className="bg-primary text-primary-foreground">
-                        {client.name?.charAt(0).toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="text-sm sm:text-base font-semibold break-words leading-tight">
-                        {client.name}
-                      </h3>
-                      <p className="text-xs sm:text-sm text-muted-foreground break-words leading-tight mt-1">
-                        {client.email}
-                      </p>
-                      <div className="flex items-center gap-2 mt-2 flex-wrap">
-                        {client.team && (
-                          <Badge
-                            variant="secondary"
-                            className="text-xs break-words max-w-full"
-                          >
-                            {client.team.name}
-                          </Badge>
-                        )}
-                        {client.isClosed && (
-                          <Badge variant="outline" className="text-xs">
-                            Closed
-                          </Badge>
-                        )}
+                  <TableCell>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Avatar className="h-9 w-9 flex-shrink-0">
+                        <AvatarFallback className="bg-primary text-primary-foreground text-sm">
+                          {client.name?.charAt(0).toUpperCase()}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <p className="font-medium truncate">{client.name}</p>
+                        <p className="text-xs text-muted-foreground truncate">{client.email}</p>
                       </div>
                     </div>
-                  </div>
-                </Link>
-
-                {/* Account Management Buttons - Positioned at bottom */}
-                <div className="mt-auto pt-4">
-                  {clientAccounts[client.id] ? (
-                    <div className="flex gap-2 sm:gap-3">
+                  </TableCell>
+                  <TableCell>
+                    {client.team ? (
+                      <Badge variant="secondary" className="text-xs">
+                        {client.team.name}
+                      </Badge>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {client.isClosed ? (
+                      <Badge variant="outline" className="text-xs">
+                        Closed
+                      </Badge>
+                    ) : (
+                      <Badge className="text-xs bg-[#9FE870]/30 text-[#163300] border-0">
+                        Active
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell onClick={(e) => e.stopPropagation()}>
+                    {clientAccounts[client.id] ? (
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-xs whitespace-nowrap"
+                          onClick={() => handleResetPassword(client.id)}
+                          disabled={actionLoading}
+                        >
+                          <KeyRound className="h-3.5 w-3.5 mr-1 flex-shrink-0" />
+                          Reset Password
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-xs whitespace-nowrap"
+                          onClick={() => handleDeactivateAccount(client.id)}
+                          disabled={actionLoading}
+                        >
+                          <UserX className="h-3.5 w-3.5 mr-1 flex-shrink-0" />
+                          Deactivate
+                        </Button>
+                      </div>
+                    ) : (
                       <Button
                         size="sm"
-                        variant="outline"
-                        className="flex-1 text-xs sm:text-sm whitespace-nowrap min-w-0"
-                        onClick={() => handleResetPassword(client.id)}
+                        className="text-xs whitespace-nowrap"
+                        onClick={() => handleCreateAccount(client.id)}
                         disabled={actionLoading}
                       >
-                        <KeyRound className="h-3 w-3 sm:h-4 sm:w-4 mr-1 flex-shrink-0" />
-                        <span className="truncate">Reset Password</span>
+                        <KeyRound className="h-3.5 w-3.5 mr-1 flex-shrink-0" />
+                        Create Account
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="flex-1 text-xs sm:text-sm whitespace-nowrap min-w-0"
-                        onClick={() => handleDeactivateAccount(client.id)}
-                        disabled={actionLoading}
-                      >
-                        <UserX className="h-3 w-3 sm:h-4 sm:w-4 mr-1 flex-shrink-0" />
-                        <span className="truncate">Deactivate</span>
-                      </Button>
-                    </div>
-                  ) : (
-                    <Button
-                      size="sm"
-                      className="w-full mx-auto text-xs sm:text-sm whitespace-nowrap"
-                      onClick={() => handleCreateAccount(client.id)}
-                      disabled={actionLoading}
-                    >
-                      <KeyRound className="h-3 w-3 sm:h-4 sm:w-4 mr-1 flex-shrink-0" />
-                      <span>Create Account</span>
-                    </Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          disabled={actionLoading}
+                        >
+                          <MoreVertical className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onClick={() => handleEditClient(client.id)}
+                        >
+                          <Pencil className="h-4 w-4 mr-2" />
+                          Edit Client
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => handleAssignTeam(client.id)}
+                        >
+                          <UsersIcon className="h-4 w-4 mr-2" />
+                          Assign Team
+                        </DropdownMenuItem>
+                        {!client.isClosed ? (
+                          <DropdownMenuItem
+                            onClick={() => handleCloseClient(client.id)}
+                          >
+                            <Archive className="h-4 w-4 mr-2" />
+                            Close Client
+                          </DropdownMenuItem>
+                        ) : (
+                          <DropdownMenuItem
+                            onClick={() => handleReopenClient(client.id)}
+                          >
+                            <ArchiveRestore className="h-4 w-4 mr-2" />
+                            Reopen Client
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onClick={() => handleRemoveClient(client)}
+                          className="text-destructive focus:text-destructive"
+                        >
+                          <UserX className="h-4 w-4 mr-2" />
+                          Remove Client
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </div>
       )}
 
