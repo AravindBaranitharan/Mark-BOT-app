@@ -1142,72 +1142,6 @@ export function PastShootsDrawer({
     // Auto-save is already triggered by handleValueChange
   };
 
-  // Fields are already auto-saved as they're changed; this is an explicit,
-  // visible confirmation that everything currently shown for the row (including
-  // an in-progress topic edit that hasn't been blurred/committed yet) is saved.
-  const handleSaveRow = async (rowId: string) => {
-    const currentReel = allReels.find((r) => r.id === rowId);
-    if (!currentReel) return;
-
-    const pendingTopic =
-      editingTopicId === rowId ? editingTopicValue : undefined;
-    const fields = [
-      "topics",
-      "videoEditor",
-      "videoStatus",
-      "qc",
-      "postedBy",
-      "link",
-      "completedDate",
-      "deliveredDate",
-      "postedDate",
-    ] as const;
-
-    const updateData: Record<string, unknown> = { id: rowId };
-    fields.forEach((field) => {
-      const value =
-        field === "topics" && pendingTopic !== undefined
-          ? pendingTopic
-          : getDisplayValue(rowId, field, (currentReel as any)[field]);
-      updateData[field] = value === "" ? null : value;
-    });
-
-    try {
-      setIsAutoSaving(true);
-      const response = await fetch(`/api/reels`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          reels: [updateData],
-          teamId: teamId || shoot?.team?.id || undefined,
-        }),
-      });
-      const result = await response.json();
-      if (!response.ok || !result.success) {
-        toast.error(result.error || "Failed to save reel");
-        return;
-      }
-      if (pendingTopic !== undefined) {
-        setAllReels((prev) =>
-          prev.map((r) => (r.id === rowId ? { ...r, topics: pendingTopic } : r)),
-        );
-        setEditingTopicId(null);
-        setEditingTopicValue("");
-      }
-      setEditedData((prev) => {
-        const updated = { ...prev };
-        fields.forEach((field) => delete updated[`${rowId}_${field}`]);
-        return updated;
-      });
-      toast.success("Reel saved");
-    } catch (error) {
-      logger.error("Failed to save reel:", error);
-      toast.error("Failed to save reel");
-    } finally {
-      setIsAutoSaving(false);
-    }
-  };
-
   const handleSaveAll = async () => {
     try {
       setIsLoading(true);
@@ -2157,27 +2091,14 @@ export function PastShootsDrawer({
 
                             {/* Actions */}
                             <TableCell>
-                              <div className="flex items-center gap-1">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleSaveRow(reel.id)}
-                                  disabled={isAutoSaving}
-                                  title="Save reel"
-                                  className="h-8 w-8 p-0 text-primary hover:text-primary hover:bg-primary/10"
-                                >
-                                  <Save className="h-4 w-4" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleDeleteRow(reel.id)}
-                                  title="Delete reel"
-                                  className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
-                              </div>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleDeleteRow(reel.id)}
+                                className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
                             </TableCell>
                           </SortableReelRow>
                         );
