@@ -79,6 +79,7 @@ import {
   Plus,
   Edit,
   Trash2,
+  Save,
   GripVertical,
   Check,
   X,
@@ -1204,6 +1205,72 @@ export function ClientShootDrawer({
     handleValueChange(rowId, field, date ? format(date, "yyyy-MM-dd") : "");
   };
 
+  // Fields are already auto-saved as they're changed; this is an explicit,
+  // visible confirmation that everything currently shown for the row (including
+  // an in-progress topic edit that hasn't been blurred/committed yet) is saved.
+  const handleSaveRow = async (rowId: string) => {
+    const currentReel = allReels.find((r) => r.id === rowId);
+    if (!currentReel) return;
+
+    const pendingTopic =
+      editingTopicId === rowId ? editingTopicValue : undefined;
+    const fields = [
+      "topics",
+      "videoEditor",
+      "videoStatus",
+      "qc",
+      "postedBy",
+      "link",
+      "completedDate",
+      "deliveredDate",
+      "postedDate",
+    ] as const;
+
+    const updateData: Record<string, unknown> = { id: rowId };
+    fields.forEach((field) => {
+      const value =
+        field === "topics" && pendingTopic !== undefined
+          ? pendingTopic
+          : getDisplayValue(rowId, field, (currentReel as any)[field]);
+      updateData[field] = value === "" ? null : value;
+    });
+
+    try {
+      setIsAutoSaving(true);
+      const response = await fetch(`/api/reels`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reels: [updateData],
+          teamId: shoot?.team?.id || undefined,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        toast.error(result.error || "Failed to save reel");
+        return;
+      }
+      if (pendingTopic !== undefined) {
+        setAllReels((prev) =>
+          prev.map((r) => (r.id === rowId ? { ...r, topics: pendingTopic } : r)),
+        );
+        setEditingTopicId(null);
+        setEditingTopicValue("");
+      }
+      setEditedData((prev) => {
+        const updated = { ...prev };
+        fields.forEach((field) => delete updated[`${rowId}_${field}`]);
+        return updated;
+      });
+      toast.success("Reel saved");
+    } catch (error) {
+      logger.error("Failed to save reel:", error);
+      toast.error("Failed to save reel");
+    } finally {
+      setIsAutoSaving(false);
+    }
+  };
+
   const handleDeleteRow = (reelId: string) => {
     setReelToDelete(reelId);
     setDeleteConfirmOpen(true);
@@ -1450,91 +1517,6 @@ export function ClientShootDrawer({
 
     return (
       <div className="space-y-8 pr-4">
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)]">
-          <div className="rounded-lg border bg-muted/30 p-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {summaryDetails.map(({ label, value, icon: Icon, badge }) => (
-                <div key={label} className="space-y-1">
-                  <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    {Icon ? <Icon className="h-3.5 w-3.5" /> : null}
-                    {label}
-                  </div>
-                  <div className="text-base font-semibold">
-                    {badge ? (
-                      <Badge className={getStatusBadgeClass(value)}>
-                        {value}
-                      </Badge>
-                    ) : (
-                      value
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="rounded-lg border bg-background">
-            <div className="flex items-center gap-2 px-4 py-3 border-b">
-              <Layers className="h-4 w-4 text-primary" />
-              <span className="text-sm font-semibold">Pipeline</span>
-            </div>
-            <div className="divide-y">
-              {pipelineStages.map((entry) => {
-                const statusLabel = formatStatusLabel(entry.status);
-                const isCurrent = entry.key === currentStageKey;
-                return (
-                  <div
-                    key={entry.key}
-                    className={`flex items-center gap-3 px-4 py-3 ${
-                      isCurrent ? "bg-primary/5" : ""
-                    }`}
-                  >
-                    <entry.icon className="h-5 w-5 flex-shrink-0" />
-                    <div className="flex-1">
-                      <p className="font-semibold text-sm">{entry.label}</p>
-                      <div className="text-xs text-muted-foreground space-y-0.5">
-                        <p>
-                          {entry.dueDate
-                            ? `Due ${formatDateValue(entry.dueDate)}`
-                            : "No due date"}
-                        </p>
-                        {entry.completedAt && (
-                          <p>Completed {formatDateValue(entry.completedAt)}</p>
-                        )}
-                      </div>
-                    </div>
-                    <Badge
-                      className={getStatusBadgeClass(statusLabel)}
-                      variant="secondary"
-                    >
-                      {statusLabel}
-                    </Badge>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {shootTopicsList.length > 0 && (
-            <div className="rounded-lg border bg-background">
-              <div className="flex items-center gap-2 px-4 py-3 border-b">
-                <span className="text-sm font-semibold">Shoot topics</span>
-              </div>
-              <div className="px-4 py-2 flex flex-wrap gap-2">
-                {shootTopicsList.map((t) => (
-                  <span key={t.id} className="inline-flex items-center gap-1">
-                    <Badge variant="secondary">{t.name}</Badge>
-                    <ClientApprovalBadge
-                      status={t.clientApprovalStatus}
-                      note={t.clientApprovalNote}
-                    />
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
         <div className="space-y-3">
           <div className="flex items-center justify-between">
           <div className="text-sm font-semibold">Reels</div>
@@ -1978,14 +1960,27 @@ export function ClientShootDrawer({
                               />
                             </TableCell>
                             <TableCell className="w-40">
-                              <Button
-                                onClick={() => handleDeleteRow(reel.id)}
-                                variant="ghost"
-                                size="sm"
-                                className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
+                              <div className="flex items-center gap-1">
+                                <Button
+                                  onClick={() => handleSaveRow(reel.id)}
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={isAutoSaving}
+                                  title="Save reel"
+                                  className="h-8 w-8 p-0 text-primary hover:text-primary hover:bg-primary/10"
+                                >
+                                  <Save className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  onClick={() => handleDeleteRow(reel.id)}
+                                  variant="ghost"
+                                  size="sm"
+                                  title="Delete reel"
+                                  className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
                             </TableCell>
                           </SortableReelRow>
                         );
@@ -2157,6 +2152,91 @@ export function ClientShootDrawer({
               </div>
             )}
           </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)]">
+          <div className="rounded-lg border bg-muted/30 p-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {summaryDetails.map(({ label, value, icon: Icon, badge }) => (
+                <div key={label} className="space-y-1">
+                  <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    {Icon ? <Icon className="h-3.5 w-3.5" /> : null}
+                    {label}
+                  </div>
+                  <div className="text-base font-semibold">
+                    {badge ? (
+                      <Badge className={getStatusBadgeClass(value)}>
+                        {value}
+                      </Badge>
+                    ) : (
+                      value
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-lg border bg-background">
+            <div className="flex items-center gap-2 px-4 py-3 border-b">
+              <Layers className="h-4 w-4 text-primary" />
+              <span className="text-sm font-semibold">Pipeline</span>
+            </div>
+            <div className="divide-y">
+              {pipelineStages.map((entry) => {
+                const statusLabel = formatStatusLabel(entry.status);
+                const isCurrent = entry.key === currentStageKey;
+                return (
+                  <div
+                    key={entry.key}
+                    className={`flex items-center gap-3 px-4 py-3 ${
+                      isCurrent ? "bg-primary/5" : ""
+                    }`}
+                  >
+                    <entry.icon className="h-5 w-5 flex-shrink-0" />
+                    <div className="flex-1">
+                      <p className="font-semibold text-sm">{entry.label}</p>
+                      <div className="text-xs text-muted-foreground space-y-0.5">
+                        <p>
+                          {entry.dueDate
+                            ? `Due ${formatDateValue(entry.dueDate)}`
+                            : "No due date"}
+                        </p>
+                        {entry.completedAt && (
+                          <p>Completed {formatDateValue(entry.completedAt)}</p>
+                        )}
+                      </div>
+                    </div>
+                    <Badge
+                      className={getStatusBadgeClass(statusLabel)}
+                      variant="secondary"
+                    >
+                      {statusLabel}
+                    </Badge>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {shootTopicsList.length > 0 && (
+            <div className="rounded-lg border bg-background">
+              <div className="flex items-center gap-2 px-4 py-3 border-b">
+                <span className="text-sm font-semibold">Shoot topics</span>
+              </div>
+              <div className="px-4 py-2 flex flex-wrap gap-2">
+                {shootTopicsList.map((t) => (
+                  <span key={t.id} className="inline-flex items-center gap-1">
+                    <Badge variant="secondary">{t.name}</Badge>
+                    <ClientApprovalBadge
+                      status={t.clientApprovalStatus}
+                      note={t.clientApprovalNote}
+                    />
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
