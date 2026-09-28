@@ -72,7 +72,6 @@ import {
   Calendar,
   CalendarIcon,
   Clock,
-  Layers,
   Loader2,
   MapPin,
   Plus,
@@ -84,14 +83,6 @@ import {
   GripVertical,
   Check,
   X,
-  Lightbulb,
-  MessageCircleQuestion,
-  PenLine,
-  FileText,
-  Clapperboard,
-  Scissors,
-  Send,
-  type LucideIcon,
 } from "lucide-react";
 import { SOCIAL_MEDIA_TEAM_ID } from "@/lib/constants/social-media";
 import {
@@ -224,21 +215,6 @@ const normalizeVideoStatusValue = (
   return undefined;
 };
 
-interface DrawerDeadline {
-  id?: string;
-  title?: string | null;
-  type?: string | null;
-  dueDate?: string | Date | null;
-  status?: string | null;
-  shootId?: string | null;
-  teamId?: string | null;
-  clientId?: string | null;
-  metadata?: Record<string, any> | null;
-  shoot?: {
-    id?: string | null;
-  } | null;
-}
-
 const formatDateValue = (value?: string | null) => {
   if (!value) return "—";
   const date = new Date(value);
@@ -286,36 +262,6 @@ const getStatusBadgeClass = (status: string) => {
   }
 };
 
-const PIPELINE_STAGE_ORDER = [
-  "topics_planning",
-  "client_approval_topics",
-  "script_writing",
-  "client_approval_script",
-  "shooting",
-  "editing",
-  "delivery",
-] as const;
-
-const PIPELINE_STAGE_CONFIG: Record<
-  (typeof PIPELINE_STAGE_ORDER)[number],
-  { label: string; icon: LucideIcon }
-> = {
-  topics_planning: { label: "Topics Planning", icon: Lightbulb },
-  client_approval_topics: { label: "Topics Approval", icon: MessageCircleQuestion },
-  script_writing: { label: "Script Writing", icon: PenLine },
-  client_approval_script: { label: "Script Approval", icon: FileText },
-  shooting: { label: "Shoot", icon: Clapperboard },
-  editing: { label: "Editing", icon: Scissors },
-  delivery: { label: "Delivery", icon: Send },
-};
-
-const STATUS_PRIORITY = {
-  blocked: 0,
-  not_started: 1,
-  in_progress: 2,
-  completed: 3,
-} as const;
-
 export function ClientShootDrawer({
   open,
   onOpenChange,
@@ -324,7 +270,6 @@ export function ClientShootDrawer({
   const [shoot, setShoot] = useState<DrawerShoot | null>(null);
   const [reels, setReels] = useState<DrawerReel[]>([]);
   const [allReels, setAllReels] = useState<DrawerReel[]>([]);
-  const [deadlines, setDeadlines] = useState<DrawerDeadline[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [topicInput, setTopicInput] = useState<string>("");
@@ -452,7 +397,6 @@ export function ClientShootDrawer({
       setShoot(null);
       setReels([]);
       setAllReels([]);
-      setDeadlines([]);
       setShootTopicsList([]);
       setError(null);
       setLoading(false);
@@ -494,43 +438,11 @@ export function ClientShootDrawer({
           ? topicsJson.data.map((t: DrawerTopic) => ({ id: t.id, name: t.name, shootId: t.shootId, clientApprovalStatus: t.clientApprovalStatus ?? null, clientApprovalNote: t.clientApprovalNote ?? null }))
           : [];
 
-        let deadlinesData: DrawerDeadline[] = [];
-        if (shootJson?.data?.teamId) {
-          const deadlinesRes = await fetch(
-            `/api/deadlines?teamId=${shootJson.data.teamId}`
-          );
-          if (deadlinesRes.ok) {
-            const deadlinesJson = await deadlinesRes.json();
-            deadlinesData = (deadlinesJson?.data ?? []).filter(
-              (deadline: DrawerDeadline) => {
-                if (!deadline) return false;
-                if (deadline.shootId && String(deadline.shootId) === shootId) {
-                  return true;
-                }
-                if (
-                  deadline.metadata?.shootId &&
-                  String(deadline.metadata.shootId) === shootId
-                ) {
-                  return true;
-                }
-                if (
-                  deadline.shoot?.id &&
-                  String(deadline.shoot.id) === shootId
-                ) {
-                  return true;
-                }
-                return false;
-              }
-            );
-          }
-        }
-
         if (!cancelled) {
           setShoot(shootJson.data);
           const reelsData = reelsJson?.data ?? [];
           setReels(reelsData);
           setAllReels(reelsData);
-          setDeadlines(deadlinesData);
           setShootTopicsList(topicsData);
         }
       } catch (err) {
@@ -541,7 +453,6 @@ export function ClientShootDrawer({
           setShoot(null);
           setReels([]);
           setAllReels([]);
-          setDeadlines([]);
           setShootTopicsList([]);
         }
       } finally {
@@ -591,210 +502,6 @@ export function ClientShootDrawer({
     ],
     [shoot]
   );
-
-  const normalizeStageKey = (value?: string | null) => {
-    if (!value) return "";
-    const normalized = value
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/_+/g, "_")
-      .replace(/^_|_$/g, "");
-
-    if (
-      normalized.includes("client") &&
-      normalized.includes("topic") &&
-      normalized.includes("approval")
-    ) {
-      return "client_approval_topics";
-    }
-
-    if (
-      normalized.includes("client") &&
-      normalized.includes("script") &&
-      normalized.includes("approval")
-    ) {
-      return "client_approval_script";
-    }
-
-    if (normalized.includes("topic")) {
-      return "topics_planning";
-    }
-
-    if (normalized.includes("script")) {
-      return "script_writing";
-    }
-
-    if (normalized.includes("shoot")) {
-      return "shooting";
-    }
-
-    if (normalized.includes("edit")) {
-      return "editing";
-    }
-
-    if (normalized.includes("deliver")) {
-      return "delivery";
-    }
-
-    return normalized;
-  };
-
-  const normalizeDeadlineType = (deadline: DrawerDeadline | undefined) => {
-    if (!deadline) return "";
-    const combined = `${deadline.type ?? ""} ${deadline.title ?? ""}`
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/_+/g, "_")
-      .replace(/^_|_$/g, "");
-
-    if (
-      combined.includes("client") &&
-      combined.includes("topic") &&
-      combined.includes("approval")
-    ) {
-      return "client_approval_topics";
-    }
-
-    if (
-      combined.includes("client") &&
-      combined.includes("script") &&
-      combined.includes("approval")
-    ) {
-      return "client_approval_script";
-    }
-
-    if (combined.includes("topic")) {
-      return "topics_planning";
-    }
-
-    if (combined.includes("script")) {
-      return "script_writing";
-    }
-
-    if (combined.includes("shoot")) {
-      return "shooting";
-    }
-
-    if (combined.includes("edit")) {
-      return "editing";
-    }
-
-    if (combined.includes("deliver")) {
-      return "delivery";
-    }
-
-    return combined;
-  };
-
-  const getDeadlineTime = (deadline: DrawerDeadline) => {
-    const dueDate = deadline.dueDate ? new Date(deadline.dueDate) : undefined;
-    return dueDate?.getTime() ?? Number.POSITIVE_INFINITY;
-  };
-
-  const toIsoString = (value?: string | Date | null) => {
-    if (!value) return undefined;
-    const date = typeof value === "string" ? new Date(value) : value;
-    if (Number.isNaN(date.getTime())) return undefined;
-    // Use local timezone (IST) instead of UTC
-    return toLocalISOString(date);
-  };
-
-  const deadlinesByStage = useMemo(() => {
-    const map = new Map<string, string>();
-    deadlines.forEach((deadline) => {
-      const stageKey = normalizeDeadlineType(deadline);
-      if (!stageKey) return;
-      const dueDateIso = toIsoString(deadline.dueDate);
-      if (!dueDateIso) return;
-      const time = getDeadlineTime(deadline);
-      const existing = map.get(stageKey);
-      if (!existing) {
-        map.set(stageKey, dueDateIso);
-        return;
-      }
-      const existingTime = new Date(existing).getTime();
-      if (time < existingTime) {
-        map.set(stageKey, dueDateIso);
-      }
-    });
-    return map;
-  }, [deadlines]);
-
-  const normalizeStageStatus = (status?: string | null) => {
-    const value = (status || "").toLowerCase();
-    if (
-      value === "in-progress" ||
-      value === "in_progress" ||
-      value === "in progress"
-    )
-      return "in_progress";
-    if (value === "completed") return "completed";
-    if (value === "blocked") return "blocked";
-    if (value === "not_started" || value === "not started")
-      return "not_started";
-    return "not_started";
-  };
-
-  const pipelineStages = useMemo(() => {
-    const stageMap = new Map<string, DrawerStage>();
-    const shootIdForStage = shoot?.id ?? "unknown-shoot";
-
-    (shoot?.shootStages ?? []).forEach((stage, index) => {
-      const key = normalizeStageKey(stage.stage);
-      if (!key) return;
-
-      const normalizedStage: DrawerStage = {
-        ...stage,
-        id: stage.id ?? `${shootIdForStage}-${key}-${index}`,
-        stage: key,
-        status: stage?.status ?? "not_started",
-        dueDate: toIsoString(stage?.dueDate),
-        completedAt: toIsoString(stage?.completedAt),
-      };
-
-      const normalizedStatus = normalizeStageStatus(normalizedStage.status);
-      normalizedStage.status = normalizedStatus;
-
-      const existing = stageMap.get(key);
-      if (!existing) {
-        stageMap.set(key, normalizedStage);
-        return;
-      }
-
-      const existingStatus = normalizeStageStatus(existing.status);
-
-      if (
-        STATUS_PRIORITY[normalizedStatus as keyof typeof STATUS_PRIORITY] >=
-          STATUS_PRIORITY[existingStatus as keyof typeof STATUS_PRIORITY]
-      ) {
-        stageMap.set(key, {
-          ...normalizedStage,
-          status: normalizedStatus,
-        });
-      }
-    });
-
-    return PIPELINE_STAGE_ORDER.map((key) => {
-      const stage = stageMap.get(key);
-      const config = PIPELINE_STAGE_CONFIG[key];
-      return {
-        key,
-        stage,
-        label: config.label,
-        icon: config.icon,
-        status: normalizeStageStatus(stage?.status),
-        dueDate: stage?.dueDate || deadlinesByStage.get(key),
-        completedAt: stage?.completedAt,
-      };
-    });
-  }, [shoot?.shootStages, shoot?.id, deadlinesByStage]);
-
-  const currentStageKey = useMemo(() => {
-    const active =
-      pipelineStages.find((stage) => stage.status === "in_progress") ??
-      pipelineStages.find((stage) => stage.status !== "completed");
-    return active?.key ?? pipelineStages[pipelineStages.length - 1]?.key;
-  }, [pipelineStages]);
 
   // Restore scroll position after state updates - use useLayoutEffect for synchronous restoration
   useLayoutEffect(() => {
@@ -2261,48 +1968,6 @@ export function ClientShootDrawer({
                   </div>
                 </div>
               ))}
-            </div>
-          </div>
-
-          <div className="rounded-lg border bg-background">
-            <div className="flex items-center gap-2 px-4 py-3 border-b">
-              <Layers className="h-4 w-4 text-primary" />
-              <span className="text-sm font-semibold">Pipeline</span>
-            </div>
-            <div className="divide-y">
-              {pipelineStages.map((entry) => {
-                const statusLabel = formatStatusLabel(entry.status);
-                const isCurrent = entry.key === currentStageKey;
-                return (
-                  <div
-                    key={entry.key}
-                    className={`flex items-center gap-3 px-4 py-3 ${
-                      isCurrent ? "bg-primary/5" : ""
-                    }`}
-                  >
-                    <entry.icon className="h-5 w-5 flex-shrink-0" />
-                    <div className="flex-1">
-                      <p className="font-semibold text-sm">{entry.label}</p>
-                      <div className="text-xs text-muted-foreground space-y-0.5">
-                        <p>
-                          {entry.dueDate
-                            ? `Due ${formatDateValue(entry.dueDate)}`
-                            : "No due date"}
-                        </p>
-                        {entry.completedAt && (
-                          <p>Completed {formatDateValue(entry.completedAt)}</p>
-                        )}
-                      </div>
-                    </div>
-                    <Badge
-                      className={getStatusBadgeClass(statusLabel)}
-                      variant="secondary"
-                    >
-                      {statusLabel}
-                    </Badge>
-                  </div>
-                );
-              })}
             </div>
           </div>
 
