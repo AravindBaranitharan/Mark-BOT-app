@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { InvoiceStatus } from "@prisma/client";
 import { hasPermission } from "@/lib/rbac/guard";
+import { getInvoiceRecipientOptions, resolveRecipientEmails } from "@/lib/invoices/recipients";
 
 export async function GET(req: NextRequest) {
   try {
@@ -74,6 +75,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "clientId, amount, and dueDate are required" }, { status: 400 });
     }
 
+    // Empty / missing recipient means "all contacts". A specific address must belong to this client.
+    let recipientEmail: string | null = null;
+    if (typeof body.recipientEmail === "string" && body.recipientEmail.trim()) {
+      const options = await getInvoiceRecipientOptions(clientId);
+      if (!options) return NextResponse.json({ error: "Client not found" }, { status: 404 });
+      const [match] = resolveRecipientEmails(options, body.recipientEmail);
+      if (!match) {
+        return NextResponse.json(
+          { error: "That email is not one of this client's contacts" },
+          { status: 400 },
+        );
+      }
+      recipientEmail = match;
+    }
+
     // Generate invoice number: INV-YYYY-NNNN
     const count = await prisma.invoice.count();
     const year = new Date().getFullYear();
@@ -87,6 +103,7 @@ export async function POST(req: NextRequest) {
         dueDate: new Date(dueDate),
         status: InvoiceStatus.DRAFT,
         creatorId: session.user.id,
+        recipientEmail,
       },
       include: { client: { select: { id: true, name: true, email: true } } },
     });

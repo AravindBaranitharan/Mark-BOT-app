@@ -9,6 +9,7 @@ import { publishToAbly } from "@/lib/realtime";
 import { scopeChannel } from "@/lib/realtime/channel-scope";
 import { isCacheAvailable } from "@/lib/cache";
 import { logger } from "@/lib/logger";
+import { invoiceTargetsPortalUser } from "@/lib/invoices/recipients";
 
 export const dynamic = "force-dynamic";
 
@@ -67,12 +68,17 @@ async function createNotification(
   }
 }
 
-async function getClientUserId(clientId: string): Promise<string | null> {
+/** Portal login to alert for this invoice, or null when none exists or it was addressed to another contact. */
+async function getClientUserId(
+  clientId: string,
+  recipientEmail: string | null,
+): Promise<string | null> {
   const account = await prismaUnscoped.clientAccount.findFirst({
     where: { clientId },
-    select: { userId: true },
+    select: { userId: true, email: true },
   });
-  return account?.userId ?? null;
+  if (!account?.userId || !invoiceTargetsPortalUser(recipientEmail, account.email)) return null;
+  return account.userId;
 }
 
 function formatAmount(amount: unknown): string {
@@ -111,7 +117,7 @@ async function run() {
       const organizationId = invoice.organizationId ?? invoice.client?.organizationId ?? null;
       const dueLabel = new Date(invoice.dueDate).toLocaleDateString("en-GB");
 
-      const clientUserId = await getClientUserId(invoice.clientId);
+      const clientUserId = await getClientUserId(invoice.clientId, invoice.recipientEmail);
       if (clientUserId) {
         const ok = await createNotification(clientUserId, organizationId, {
           type: "INVOICE_DUE",
@@ -166,7 +172,7 @@ async function run() {
       });
       if (claimed.count === 0) continue;
 
-      const clientUserId = await getClientUserId(invoice.clientId);
+      const clientUserId = await getClientUserId(invoice.clientId, invoice.recipientEmail);
       if (!clientUserId) continue;
       const organizationId = invoice.organizationId ?? invoice.client?.organizationId ?? null;
       const ok = await createNotification(clientUserId, organizationId, {

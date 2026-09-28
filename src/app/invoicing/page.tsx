@@ -28,15 +28,20 @@ interface Invoice {
   dueDate: string;
   paidDate?: string | null;
   viewedByClientAt?: string | null;
+  recipientEmail?: string | null;
   createdAt: string;
   client: InvoiceClient;
   creator?: { name: string };
 }
+interface RecipientOption { email: string; label: string }
 interface InvoiceItem {
   id: string;
   description: string;
   amount: string;
 }
+
+// Radix Select rejects empty-string item values, so "everyone" gets a sentinel
+const ALL_RECIPIENTS = "__all__";
 
 const STATUS_STYLES: Record<string, string> = {
   PAID:      "bg-[#9FE870] text-[#163300]",
@@ -61,7 +66,9 @@ export default function InvoicingPage() {
   // Create dialog
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState({ clientId: "", amount: "", dueDate: "" });
+  const [form, setForm] = useState({ clientId: "", amount: "", dueDate: "", recipientEmail: ALL_RECIPIENTS });
+  const [recipients, setRecipients] = useState<RecipientOption[]>([]);
+  const [recipientsLoading, setRecipientsLoading] = useState(false);
 
   // Status update dialog
   const [editInvoice, setEditInvoice] = useState<Invoice | null>(null);
@@ -97,6 +104,20 @@ export default function InvoicingPage() {
       .then((d) => setClients(d.data || d.clients || []));
   }, []);
 
+  // Load the client's contact emails for the "Send to" dropdown
+  useEffect(() => {
+    setRecipients([]);
+    if (!form.clientId) return;
+    let cancelled = false;
+    setRecipientsLoading(true);
+    fetch(`/api/invoices/recipients?clientId=${encodeURIComponent(form.clientId)}`)
+      .then((r) => (r.ok ? r.json() : { recipients: [] }))
+      .then((d) => { if (!cancelled) setRecipients(d.recipients || []); })
+      .catch(() => { if (!cancelled) setRecipients([]); })
+      .finally(() => { if (!cancelled) setRecipientsLoading(false); });
+    return () => { cancelled = true; };
+  }, [form.clientId]);
+
   const handleCreate = async () => {
     if (!form.clientId || !form.amount || !form.dueDate) {
       toast.error("All fields are required");
@@ -107,12 +128,15 @@ export default function InvoicingPage() {
       const res = await fetch("/api/invoices", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          recipientEmail: form.recipientEmail === ALL_RECIPIENTS ? null : form.recipientEmail,
+        }),
       });
       if (res.ok) {
         toast.success("Invoice created");
         setShowCreate(false);
-        setForm({ clientId: "", amount: "", dueDate: "" });
+        setForm({ clientId: "", amount: "", dueDate: "", recipientEmail: ALL_RECIPIENTS });
         fetchInvoices();
       } else {
         const e = await res.json();
@@ -322,7 +346,9 @@ export default function InvoicingPage() {
                   </div>
                   <div className="col-span-3">
                     <p className="text-sm font-medium text-[#0E0F0C] truncate">{inv.client.name}</p>
-                    <p className="text-xs text-[#6A6C6A] truncate">{inv.client.email}</p>
+                    <p className="text-xs text-[#6A6C6A] truncate" title={inv.recipientEmail || undefined}>
+                      To: {inv.recipientEmail || "all contacts"}
+                    </p>
                   </div>
                   <div className="col-span-2">
                     <p className="text-sm font-bold text-[#0E0F0C]">₹{parseFloat(inv.amount).toLocaleString("en-IN")}</p>
@@ -392,7 +418,7 @@ export default function InvoicingPage() {
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-[#454745]">Client</label>
-              <Select value={form.clientId} onValueChange={(v) => setForm((f) => ({ ...f, clientId: v }))}>
+              <Select value={form.clientId} onValueChange={(v) => setForm((f) => ({ ...f, clientId: v, recipientEmail: ALL_RECIPIENTS }))}>
                 <SelectTrigger className="h-11 rounded-xl border-[rgba(14,15,12,0.15)]">
                   <SelectValue placeholder="Select a client…" />
                 </SelectTrigger>
@@ -402,6 +428,31 @@ export default function InvoicingPage() {
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-[#454745]">Send to</label>
+              <Select
+                value={form.recipientEmail}
+                onValueChange={(v) => setForm((f) => ({ ...f, recipientEmail: v }))}
+                disabled={!form.clientId || recipientsLoading}
+              >
+                <SelectTrigger className="h-11 rounded-xl border-[rgba(14,15,12,0.15)]">
+                  <SelectValue placeholder={form.clientId ? "Select recipient…" : "Select a client first"} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_RECIPIENTS}>
+                    All contacts{recipients.length > 0 ? ` (${recipients.length})` : ""}
+                  </SelectItem>
+                  {recipients.map((r) => (
+                    <SelectItem key={r.email} value={r.email}>
+                      {r.email} — {r.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-[#6A6C6A]">
+                Who receives the invoice email and the in-app alert when it is sent.
+              </p>
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-[#454745]">Amount (₹)</label>

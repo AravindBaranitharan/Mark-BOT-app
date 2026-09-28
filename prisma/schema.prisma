@@ -637,6 +637,7 @@ model Invoice {
   viewedByClientAt  DateTime? // first time the client opened it in the portal
   reminderSentAt    DateTime? // due-soon reminder sent
   overdueNotifiedAt DateTime? // overdue alert sent
+  recipientEmail    String? // null = send to every contact of the client; otherwise one address
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
