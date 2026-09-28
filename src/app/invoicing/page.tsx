@@ -134,7 +134,7 @@ export default function InvoicingPage() {
         }),
       });
       if (res.ok) {
-        toast.success("Invoice created");
+        toast.success("Invoice created and sent");
         setShowCreate(false);
         setForm({ clientId: "", amount: "", dueDate: "", recipientEmail: ALL_RECIPIENTS });
         fetchInvoices();
@@ -477,7 +477,7 @@ export default function InvoicingPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowCreate(false)} className="rounded-xl">Cancel</Button>
             <Button onClick={handleCreate} disabled={creating} className="bg-[#9FE870] hover:bg-[#8DD860] text-[#163300] rounded-xl font-semibold">
-              {creating ? "Creating…" : "Create Invoice"}
+              {creating ? "Sending…" : "Create & Send Invoice"}
             </Button>
           </DialogFooter>
         </DialogContent>

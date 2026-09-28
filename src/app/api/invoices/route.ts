@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { InvoiceStatus } from "@prisma/client";
 import { hasPermission } from "@/lib/rbac/guard";
+import { dispatchInvoiceAlerts } from "@/lib/invoices/dispatch";
 import { getInvoiceRecipientOptions, resolveRecipientEmails } from "@/lib/invoices/recipients";
 
 export async function GET(req: NextRequest) {
@@ -101,12 +102,15 @@ export async function POST(req: NextRequest) {
         clientId,
         amount: parseFloat(amount),
         dueDate: new Date(dueDate),
-        status: InvoiceStatus.DRAFT,
+        // Invoices go out immediately; there is no draft step on creation
+        status: InvoiceStatus.SENT,
         creatorId: session.user.id,
         recipientEmail,
       },
       include: { client: { select: { id: true, name: true, email: true } } },
     });
+
+    await dispatchInvoiceAlerts(invoice, "SENT");
 
     return NextResponse.json({ invoice }, { status: 201 });
   } catch (error) {
