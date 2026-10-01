@@ -62,11 +62,9 @@ export function AssignTeamDialog({
       const response = await fetch("/api/teams");
       if (response.ok) {
         const result = await response.json();
-        // Filter for Content Creation Teams only
-        const contentTeams = (result.data || []).filter(
-          (team: Team) => team.teamTypeId === "content-creation"
-        );
-        setTeams(contentTeams);
+        // Same list the add/edit client dialogs use; the assign-team API
+        // does not restrict by team type either.
+        setTeams(result.data || []);
       } else {
         const errorData = await response.json();
         logger.error("Failed to fetch teams:", errorData);
