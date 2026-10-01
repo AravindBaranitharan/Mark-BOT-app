@@ -71,6 +71,7 @@ interface TeamMember {
   email: string;
   avatar?: string;
   role: "manager" | "member";
+  title?: string | null;
   teamId: string; // Required for compatibility with dialog
 }
 

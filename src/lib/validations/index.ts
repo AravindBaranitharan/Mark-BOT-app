@@ -32,6 +32,8 @@ export const createTeamSchema = z.object({
   description: z.string().optional(),
   teamTypeId: z.string().min(1, "Team type is required"),
   showInSidebar: z.boolean().optional().default(false),
+  // Optional: a PROJECT_MANAGER or TEAM_MANAGER who leads the team
+  leadId: z.string().optional(),
 });
 
 export const updateTeamSchema = z.object({
@@ -51,6 +53,19 @@ export const editTeamSchema = z.object({
 export const addTeamMemberSchema = z.object({
   userId: z.string().min(1, "User ID is required"),
   role: z.enum(["manager", "member"]),
+});
+
+// Job role within a team: preset or custom text; empty means "not set"
+export const teamRoleTitleSchema = z
+  .string()
+  .trim()
+  .max(50, "Team role must be 50 characters or fewer");
+
+// Adding an existing user to a team by email (Add Member dialog)
+export const addTeamMemberByEmailSchema = z.object({
+  email: z.string().email("Invalid email address"),
+  role: z.enum(["manager", "member"]),
+  title: teamRoleTitleSchema.optional(),
 });
 
 export const addMemberSchema = z.object({

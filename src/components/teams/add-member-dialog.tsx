@@ -17,6 +17,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -31,8 +32,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { UserPlus, Loader2 } from "lucide-react";
-import { addMemberSchema } from "@/lib/validations";
+import { addTeamMemberByEmailSchema } from "@/lib/validations";
 import { toast } from "sonner";
+import { TeamRoleField } from "./team-role-field";
 
 interface AddMemberDialogProps {
   teamId: string;
@@ -51,10 +53,11 @@ export function AddMemberDialog({
   const [loading, setLoading] = useState(false);
 
   const form = useForm({
-    resolver: zodResolver(addMemberSchema),
+    resolver: zodResolver(addTeamMemberByEmailSchema),
     defaultValues: {
       email: "",
       role: "member",
+      title: "",
     },
   });
 
@@ -147,6 +150,25 @@ export function AddMemberDialog({
                       <SelectItem value="manager">Manager</SelectItem>
                     </SelectContent>
                   </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="title"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Team Role (Optional)</FormLabel>
+                  <TeamRoleField
+                    value={field.value ?? ""}
+                    onChange={field.onChange}
+                    disabled={loading}
+                  />
+                  <FormDescription>
+                    Their job within this team, e.g. Video Editor.
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}

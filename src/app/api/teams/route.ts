@@ -12,6 +12,7 @@ import {
 } from "@/lib/cache/teams";
 import { publish } from "@/lib/pubsub";
 import { hasPermission } from "@/lib/rbac/guard";
+import { prisma } from "@/lib/db";
 
 export async function GET(request: NextRequest) {
   try {
@@ -88,12 +89,58 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const validatedData = createTeamSchema.parse(body);
 
+    // Validate the lead before creating anything. prisma.user is tenant-scoped,
+    // so a user from another organization simply won't be found.
+    let lead: { id: string; name: string | null; email: string } | null = null;
+    if (validatedData.leadId) {
+      const candidate = await prisma.user.findUnique({
+        where: { id: validatedData.leadId },
+        select: { id: true, name: true, email: true, role: true, isActive: true },
+      });
+      if (
+        !candidate ||
+        !candidate.isActive ||
+        !["PROJECT_MANAGER", "TEAM_MANAGER"].includes(candidate.role)
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Team lead must be an active Project Manager or Team Manager",
+          },
+          { status: 400 }
+        );
+      }
+      lead = candidate;
+    }
+
     const team = await teamService.create({
       name: validatedData.name,
       description: validatedData.description,
       teamTypeId: validatedData.teamTypeId,
       showInSidebar: validatedData.showInSidebar,
     });
+
+    // The lead is stored as the team's "manager" membership; everyone else
+    // added later joins as "member" and reports to them.
+    if (lead) {
+      await teamService.addMember(team.id, lead.id, "manager");
+      await createActivityLog({
+        userId: session.user.id,
+        action: "member_added",
+        entityType: "team",
+        entityId: team.id,
+        description: `Assigned "${lead.name || lead.email}" (${lead.email}) as team lead of "${team.name}"`,
+        metadata: {
+          teamId: team.id,
+          memberId: lead.id,
+          memberName: lead.name,
+          memberEmail: lead.email,
+          role: "manager",
+        },
+        newValues: { memberId: lead.id, role: "manager" },
+        teamId: team.id,
+      });
+    }
 
     // Log the activity
     await createActivityLog({

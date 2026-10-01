@@ -38,6 +38,7 @@ import {
   Calendar,
 } from "lucide-react";
 import { AddMemberDialog } from "./add-member-dialog";
+import { EditTeamRoleDialog } from "./edit-team-role-dialog";
 
 interface TeamMember {
   id: string;
@@ -45,6 +46,7 @@ interface TeamMember {
   email: string;
   avatar?: string;
   role: "manager" | "member";
+  title?: string | null;
   joinedAt?: string;
   isActive: boolean;
   lastActive?: string;
@@ -71,6 +73,8 @@ export function TeamMembersList({
 }: TeamMembersListProps) {
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(false);
+  const [editingTitleMember, setEditingTitleMember] =
+    useState<TeamMember | null>(null);
 
   // Only Directors and Project Managers can manage members
   const canManageMembers = ["DIRECTOR", "PROJECT_MANAGER"].includes(userRole);
@@ -200,6 +204,7 @@ export function TeamMembersList({
               <TableRow>
                 <TableHead>Member</TableHead>
                 <TableHead>Role</TableHead>
+                <TableHead>Team Role</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Joined</TableHead>
                 <TableHead className="w-[50px]"></TableHead>
@@ -232,6 +237,13 @@ export function TeamMembersList({
                     >
                       {member.role}
                     </Badge>
+                  </TableCell>
+                  <TableCell>
+                    {member.title ? (
+                      <span className="text-sm">{member.title}</span>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">—</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Badge
@@ -279,6 +291,12 @@ export function TeamMembersList({
                               Make Member
                             </DropdownMenuItem>
                           )}
+                          <DropdownMenuItem
+                            onClick={() => setEditingTitleMember(member)}
+                          >
+                            <Edit className="h-4 w-4 mr-2" />
+                            Edit Team Role
+                          </DropdownMenuItem>
                           {canRemoveMembers && (
                             <DropdownMenuItem
                               onClick={() => handleRemoveMember(member.id)}
@@ -307,6 +325,18 @@ export function TeamMembersList({
             )}
           </div>
         )}
+
+        <EditTeamRoleDialog
+          open={editingTitleMember !== null}
+          onOpenChange={(next) => {
+            if (!next) setEditingTitleMember(null);
+          }}
+          teamId={teamId}
+          memberId={editingTitleMember?.id ?? null}
+          memberName={editingTitleMember?.name ?? ""}
+          currentTitle={editingTitleMember?.title}
+          onUpdated={onMemberUpdated}
+        />
       </CardContent>
     </Card>
   );

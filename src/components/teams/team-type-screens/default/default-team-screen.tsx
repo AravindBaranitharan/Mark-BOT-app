@@ -37,6 +37,7 @@ export function DefaultTeamScreen({
           email: m.email,
           avatar: m.avatar,
           role: m.role === "manager" ? "manager" : "member",
+          title: m.title ?? null,
           isActive: m.isActive ?? true,
         }))}
         onMemberUpdated={onRefresh}

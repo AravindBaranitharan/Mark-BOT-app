@@ -46,6 +46,20 @@ interface TeamType {
   icon?: string;
 }
 
+interface LeadCandidate {
+  id: string;
+  name: string;
+  email: string;
+  role: "PROJECT_MANAGER" | "TEAM_MANAGER";
+}
+
+const LEAD_ROLE_LABELS: Record<LeadCandidate["role"], string> = {
+  PROJECT_MANAGER: "Project Manager",
+  TEAM_MANAGER: "Team Manager",
+};
+
+const NO_LEAD = "none";
+
 interface CreateTeamDialogProps {
   onTeamCreated?: () => void;
   trigger?: React.ReactNode;
@@ -59,6 +73,7 @@ export function CreateTeamDialog({
   const [loading, setLoading] = useState(false);
   const [teamTypes, setTeamTypes] = useState<TeamType[]>([]);
   const [loadingTypes, setLoadingTypes] = useState(false);
+  const [leadCandidates, setLeadCandidates] = useState<LeadCandidate[]>([]);
 
   const form = useForm({
     resolver: zodResolver(createTeamSchema),
@@ -67,6 +82,7 @@ export function CreateTeamDialog({
       description: "",
       teamTypeId: "",
       showInSidebar: false,
+      leadId: NO_LEAD,
     },
   });
 
@@ -103,6 +119,35 @@ export function CreateTeamDialog({
     fetchTeamTypes();
   }, [fetchTeamTypes]);
 
+  // Only Project Managers and Team Managers can lead a team
+  useEffect(() => {
+    if (!open) return;
+    (async () => {
+      try {
+        const response = await fetch("/api/staff?limit=1000");
+        const result = await response.json();
+        if (result.success) {
+          setLeadCandidates(
+            result.data
+              .filter(
+                (u: any) =>
+                  u.isActive !== false &&
+                  (u.role === "PROJECT_MANAGER" || u.role === "TEAM_MANAGER"),
+              )
+              .map((u: any) => ({
+                id: u.id,
+                name: u.name,
+                email: u.email,
+                role: u.role,
+              })),
+          );
+        }
+      } catch (error) {
+        logger.error("Failed to fetch team lead candidates:", error);
+      }
+    })();
+  }, [open]);
+
   const handleTeamTypeCreated = (newTeamType: TeamType) => {
     setTeamTypes((prev) => [...prev, newTeamType]);
   };
@@ -116,7 +161,10 @@ export function CreateTeamDialog({
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+          ...data,
+          leadId: data.leadId === NO_LEAD ? undefined : data.leadId,
+        }),
       });
 
       const result = await response.json();
@@ -224,6 +272,43 @@ export function CreateTeamDialog({
                       </SelectItem>
                     </SelectContent>
                   </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="leadId"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Team Lead (Optional)</FormLabel>
+                  <Select
+                    onValueChange={field.onChange}
+                    value={field.value}
+                  >
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select team lead" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value={NO_LEAD}>No team lead</SelectItem>
+                      {leadCandidates.map((candidate) => (
+                        <SelectItem key={candidate.id} value={candidate.id}>
+                          {candidate.name}
+                          <span className="text-muted-foreground">
+                            {" "}
+                            · {LEAD_ROLE_LABELS[candidate.role]}
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormDescription>
+                    A Project Manager or Team Manager. Team members report to
+                    them.
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}

@@ -195,6 +195,7 @@ export const teamService = {
           avatar: membership.user.avatar,
           position: membership.user.position,
           role: membership.role as "manager" | "member",
+          title: membership.title ?? null,
           teamId: team.id,
           isActive: membership.user.isActive,
         }));
@@ -257,6 +258,7 @@ export const teamService = {
         avatar: membership.user.avatar,
         position: membership.user.position,
         role: membership.role as "manager" | "member",
+        title: membership.title ?? null,
         teamId: team.id,
         isActive: membership.user.isActive,
       }));
@@ -355,9 +357,14 @@ export const teamService = {
     return true;
   },
 
-  async addMember(teamId: string, userId: string, role: string) {
+  async addMember(
+    teamId: string,
+    userId: string,
+    role: string,
+    title?: string | null,
+  ) {
     return await prisma.teamMembership.create({
-      data: { teamId, userId, role },
+      data: { teamId, userId, role, title: title || null },
       include: { user: true },
     });
   },
@@ -413,6 +420,7 @@ export const teamService = {
     }
 
     const role = existingMembership.role;
+    const title = existingMembership.title;
 
     await prisma.teamMembership.deleteMany({
       where: { userId },
@@ -423,6 +431,7 @@ export const teamService = {
         userId,
         teamId: targetTeamId,
         role,
+        title,
       },
       include: { user: true, team: true },
     });

@@ -15,6 +15,7 @@ export interface Team {
     name: string;
     email: string;
     role: string;
+    title?: string | null;
     avatar?: string;
     isActive?: boolean;
   }>;

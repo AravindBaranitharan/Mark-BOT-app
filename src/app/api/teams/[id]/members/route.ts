@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { teamService, userService } from "@/lib/db/services";
-import { addMemberSchema } from "@/lib/validations";
+import { addTeamMemberByEmailSchema } from "@/lib/validations";
+import { invalidateTeamCache } from "@/lib/cache/teams";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { hasPermission } from "@/lib/rbac/guard";
@@ -70,7 +71,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
 
     const body = await request.json();
-    const validatedData = addMemberSchema.parse(body);
+    const validatedData = addTeamMemberByEmailSchema.parse(body);
 
     // Check if user exists
     const user = await userService.findByEmail(validatedData.email);
@@ -86,7 +87,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
       teamId,
       user.id,
       validatedData.role,
+      validatedData.title,
     );
+    await invalidateTeamCache(teamId);
 
     // Log the activity
     await createActivityLog({
@@ -94,17 +97,19 @@ export async function POST(request: NextRequest, context: RouteContext) {
       action: "member_added",
       entityType: "team",
       entityId: teamId,
-      description: `Added "${user.name}" (${user.email}) to team as ${validatedData.role}`,
+      description: `Added "${user.name}" (${user.email}) to team as ${validatedData.role}${validatedData.title ? ` (${validatedData.title})` : ""}`,
       metadata: {
         teamId,
         memberId: user.id,
         memberName: user.name,
         memberEmail: user.email,
         role: validatedData.role,
+        title: validatedData.title || null,
       },
       newValues: {
         memberId: user.id,
         role: validatedData.role,
+        title: validatedData.title || null,
       },
       teamId: teamId,
     });

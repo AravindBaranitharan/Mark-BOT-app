@@ -38,10 +38,26 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { UserPlus, Users } from "lucide-react";
+import {
+  ArrowRightLeft,
+  MoreVertical,
+  Pencil,
+  UserPlus,
+  UserX,
+  Users,
+} from "lucide-react";
 import { toast } from "sonner";
 import { getTeamTypeIconComponent } from "@/lib/icons/team-type-icon";
 import { Label } from "@/components/ui/label";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { TeamRoleField } from "./team-role-field";
+import { EditTeamRoleDialog } from "./edit-team-role-dialog";
 
 interface TeamMember {
   id: string;
@@ -49,6 +65,7 @@ interface TeamMember {
   email: string;
   avatar?: string;
   role: string;
+  title?: string | null;
   teamId: string;
 }
 
@@ -106,6 +123,8 @@ export function TeamDetailsDialog({
   const [selectedMember, setSelectedMember] = useState<TeamMember | null>(null);
   const [selectedTargetTeam, setSelectedTargetTeam] = useState<string>("");
   const [selectedStaffId, setSelectedStaffId] = useState<string>("");
+  const [newMemberTitle, setNewMemberTitle] = useState<string>("");
+  const [roleEditMember, setRoleEditMember] = useState<TeamMember | null>(null);
   const [selectedClientIdForAssign, setSelectedClientIdForAssign] =
     useState<string>("");
   const [showTransferClientDialog, setShowTransferClientDialog] =
@@ -121,6 +140,7 @@ export function TeamDetailsDialog({
   useEffect(() => {
     if (!showAddMember) {
       setSelectedStaffId("");
+      setNewMemberTitle("");
     }
   }, [showAddMember]);
 
@@ -214,6 +234,30 @@ export function TeamDetailsDialog({
       const result = await response.json();
 
       if (result.success) {
+        // The staff endpoint creates the membership as a plain "member"; the
+        // optional team role is saved on the membership right after.
+        let savedTitle: string | null = null;
+        const titleToSave = newMemberTitle.trim();
+        if (titleToSave) {
+          const titleResponse = await fetch(
+            `/api/teams/${team.id}/members/${memberId}`,
+            {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ title: titleToSave }),
+            }
+          );
+          const titleResult = await titleResponse.json().catch(() => null);
+          if (titleResult?.success) {
+            savedTitle = titleToSave;
+          } else {
+            toast.error(
+              titleResult?.error ||
+                "Member added, but the team role could not be saved"
+            );
+          }
+        }
+
         const staff = availableStaff.find((s) => s.id === memberId);
         if (staff) {
           const newMember: TeamMember = {
@@ -222,6 +266,7 @@ export function TeamDetailsDialog({
             email: staff.email,
             avatar: staff.avatar,
             role: "member",
+            title: savedTitle,
             teamId: team.id,
           };
           setMembers((prev) => [...prev, newMember]);
@@ -239,6 +284,42 @@ export function TeamDetailsDialog({
     } catch (error) {
       logger.error("Add member error:", error);
       toast.error("Failed to add member");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Switch a member between "member" and "manager" (access level in the team)
+  const handleChangeAccessRole = async (
+    member: TeamMember,
+    newRole: "manager" | "member"
+  ) => {
+    if (!team) return;
+
+    try {
+      setLoading(true);
+      const response = await fetch(
+        `/api/teams/${team.id}/members/${member.id}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: newRole }),
+        }
+      );
+      const result = await response.json();
+
+      if (result.success) {
+        setMembers((prev) =>
+          prev.map((m) => (m.id === member.id ? { ...m, role: newRole } : m))
+        );
+        toast.success(`${member.name} is now a ${newRole}`);
+        onTeamUpdated?.();
+      } else {
+        toast.error(result.error || "Failed to update role");
+      }
+    } catch (error) {
+      logger.error("Update member role error:", error);
+      toast.error("Failed to update role");
     } finally {
       setLoading(false);
     }
@@ -502,6 +583,7 @@ export function TeamDetailsDialog({
                     <TableRow>
                       <TableHead className="font-semibold">Name</TableHead>
                       <TableHead className="font-semibold">Role</TableHead>
+                      <TableHead className="font-semibold">Team Role</TableHead>
                       <TableHead className="font-semibold text-right">
                         Actions
                       </TableHead>
@@ -511,7 +593,7 @@ export function TeamDetailsDialog({
                     {members.length === 0 ? (
                       <TableRow>
                         <TableCell
-                          colSpan={3}
+                          colSpan={4}
                           className="text-center py-8 text-gray-500"
                         >
                           <Users className="h-8 w-8 mx-auto mb-2" />
@@ -537,29 +619,77 @@ export function TeamDetailsDialog({
                               {member.role}
                             </Badge>
                           </TableCell>
+                          <TableCell>
+                            {member.title ? (
+                              <span className="text-sm">{member.title}</span>
+                            ) : (
+                              <span className="text-sm text-muted-foreground">
+                                —
+                              </span>
+                            )}
+                          </TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-2">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setSelectedMember(member);
-                                  setShowReassignDialog(true);
-                                }}
-                              >
-                                Change Team
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setSelectedMember(member);
-                                  setShowRemoveDialog(true);
-                                }}
-                                className="text-red-600 hover:text-red-700"
-                              >
-                                Remove
-                              </Button>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    variant="outline"
+                                    size="icon"
+                                    className="h-8 w-8"
+                                    disabled={loading}
+                                    aria-label={`More options for ${member.name}`}
+                                  >
+                                    <MoreVertical className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem
+                                    onClick={() => setRoleEditMember(member)}
+                                  >
+                                    <Pencil className="h-4 w-4 mr-2" />
+                                    Edit Team Role
+                                  </DropdownMenuItem>
+                                  {member.role === "manager" ? (
+                                    <DropdownMenuItem
+                                      onClick={() =>
+                                        handleChangeAccessRole(member, "member")
+                                      }
+                                    >
+                                      <Users className="h-4 w-4 mr-2" />
+                                      Make Member
+                                    </DropdownMenuItem>
+                                  ) : (
+                                    <DropdownMenuItem
+                                      onClick={() =>
+                                        handleChangeAccessRole(member, "manager")
+                                      }
+                                    >
+                                      <Users className="h-4 w-4 mr-2" />
+                                      Make Manager
+                                    </DropdownMenuItem>
+                                  )}
+                                  <DropdownMenuItem
+                                    onClick={() => {
+                                      setSelectedMember(member);
+                                      setShowReassignDialog(true);
+                                    }}
+                                  >
+                                    <ArrowRightLeft className="h-4 w-4 mr-2" />
+                                    Change Team
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    onClick={() => {
+                                      setSelectedMember(member);
+                                      setShowRemoveDialog(true);
+                                    }}
+                                    className="text-red-600 focus:text-red-600"
+                                  >
+                                    <UserX className="h-4 w-4 mr-2" />
+                                    Remove
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             </div>
                           </TableCell>
                         </TableRow>
@@ -707,6 +837,14 @@ export function TeamDetailsDialog({
                 </SelectContent>
               </Select>
             </div>
+            <div className="space-y-2">
+              <Label>Team Role (Optional)</Label>
+              <TeamRoleField
+                value={newMemberTitle}
+                onChange={setNewMemberTitle}
+                disabled={loading}
+              />
+            </div>
             <DialogFooter>
               <Button
                 type="button"
@@ -834,6 +972,25 @@ export function TeamDetailsDialog({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Edit Team Role Dialog */}
+      <EditTeamRoleDialog
+        open={roleEditMember !== null}
+        onOpenChange={(next) => {
+          if (!next) setRoleEditMember(null);
+        }}
+        teamId={team.id}
+        memberId={roleEditMember?.id ?? null}
+        memberName={roleEditMember?.name ?? ""}
+        currentTitle={roleEditMember?.title}
+        onUpdated={(title) => {
+          const editedId = roleEditMember?.id;
+          setMembers((prev) =>
+            prev.map((m) => (m.id === editedId ? { ...m, title } : m))
+          );
+          onTeamUpdated?.();
+        }}
+      />
 
       {/* Remove Member Dialog */}
       <AlertDialog open={showRemoveDialog} onOpenChange={setShowRemoveDialog}>
