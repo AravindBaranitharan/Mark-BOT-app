@@ -25,6 +25,7 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     "/leave-balance",
     "/content-pipeline",
     "/client-requests",
+    "/tasks",
   ],
   [UserRole.PROJECT_MANAGER]: [
     "/dashboard",
@@ -45,6 +46,7 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     "/leave-balance",
     "/content-pipeline",
     "/client-requests",
+    "/tasks",
   ],
   [UserRole.TEAM_MANAGER]: [
     "/dashboard",
@@ -57,6 +59,7 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     "/leave-balance",
     "/content-pipeline",
     "/client-requests",
+    "/tasks",
   ],
   [UserRole.TEAM_MEMBER]: [
     "/dashboard",
@@ -65,6 +68,7 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     "/check-in",
     "/leave-balance",
     "/content-pipeline",
+    "/tasks",
   ],
   [UserRole.ACCOUNTANT]: [
     "/dashboard",
@@ -100,6 +104,14 @@ export const ACTION_PERMISSIONS = {
     UserRole.TEAM_MEMBER,
   ],
   MANAGE_TEAM_MEMBERS: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+  // Adding people to a team and setting their team role. A TEAM_MANAGER gets
+  // this only for teams they manage (see src/lib/teams/member-access.ts), and
+  // only for plain members who are not already on another team.
+  ADD_TEAM_MEMBER: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
+  ],
   // Assigning/unassigning a client to a team (teams/[id]/clients) — a
   // TEAM_MANAGER is allowed here even though they can't edit the team itself.
   ASSIGN_CLIENT_TO_TEAM: [
@@ -142,6 +154,9 @@ export const ACTION_PERMISSIONS = {
   // softer action than DELETE_STAFF, allowed for PROJECT_MANAGER too.
   CLOSE_STAFF: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
   CREATE_USER: [UserRole.DIRECTOR],
+  // Changing an existing user's system role (staff/[id] PUT) — DIRECTOR only,
+  // so nobody can promote themselves or someone else above their own level.
+  CHANGE_USER_ROLE: [UserRole.DIRECTOR],
 
   // Shoots Management
   CREATE_SHOOT: [

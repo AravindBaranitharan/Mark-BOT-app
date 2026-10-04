@@ -52,6 +52,9 @@ const TENANT_SCOPED_MODELS = new Set<string>([
   "ClientVoiceProfile",
   "ClientVoiceSample",
   "ShootRescheduleRequest",
+  "BoardColumn",
+  "BoardTask",
+  "BoardTaskComment",
 ]);
 
 const READ_OPS = new Set([

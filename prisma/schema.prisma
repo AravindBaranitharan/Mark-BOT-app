@@ -91,6 +91,9 @@ model Organization {
   clientVoiceProfiles     ClientVoiceProfile[]
   shootRescheduleRequests ShootRescheduleRequest[]
   clientVoiceSamples      ClientVoiceSample[]
+  boardColumns            BoardColumn[]
+  boardTasks              BoardTask[]
+  boardTaskComments       BoardTaskComment[]
 
   @@index([status])
   @@map("organizations")
@@ -102,6 +105,14 @@ enum TaskStatus {
   IN_PROGRESS
   COMPLETED
   CANCELLED
+}
+
+// Priority of a task on a client's Kanban board
+enum BoardTaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
 }
 
 // Pipeline Stage
@@ -202,6 +213,9 @@ model User {
   teamMemberships           TeamMembership[]
   assignedTasks             Task[]
   createdTasks              Task[]                         @relation("TaskCreator")
+  assignedBoardTasks        BoardTask[]                    @relation("BoardTaskAssignee")
+  createdBoardTasks         BoardTask[]                    @relation("BoardTaskCreator")
+  boardTaskComments         BoardTaskComment[]             @relation("BoardCommentAuthor")
   comments                  Comment[]
   notifications             Notification[]
   invoices                  Invoice[]                      @relation("InvoiceCreator")
@@ -268,7 +282,7 @@ model Team {
 
 // Team Membership
 model TeamMembership {
-  id     String @id @default(cuid())
+  id     String  @id @default(cuid())
   userId String
   teamId String
   role   String // "manager" or "member" (access level within the team)
@@ -324,6 +338,8 @@ model Client {
   scripts                      Script[]
   voiceProfile                 ClientVoiceProfile?
   rescheduleRequests           ShootRescheduleRequest[]
+  boardColumns                 BoardColumn[]
+  boardTasks                   BoardTask[]
 
   @@index([teamId])
   @@index([isActive, isClosed])
@@ -428,6 +444,7 @@ model Shoot {
   topics             Topic[] // Topics for this shoot
   scripts            Script[]
   rescheduleRequests ShootRescheduleRequest[]
+  boardTasks         BoardTask[]              @relation("BoardTaskShoots")
 
   @@index([date, teamId])
   @@index([clientId, date])
@@ -544,6 +561,88 @@ model Task {
 
   @@index([organizationId])
   @@map("tasks")
+}
+
+// Kanban board (Tasks page): one board per client. Columns are the status
+// lanes (custom per client); tasks sit in a column ordered by `position`.
+model BoardColumn {
+  id        String   @id @default(cuid())
+  name      String
+  color     String? // Hex accent for the column header
+  position  Int      @default(0)
+  isDone    Boolean  @default(false) // Tasks moved here are stamped completed
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Relations
+  clientId String
+  client   Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  tasks    BoardTask[]
+
+  @@unique([clientId, name])
+  @@index([clientId, position])
+  @@index([organizationId])
+  @@map("board_columns")
+}
+
+model BoardTask {
+  id          String            @id @default(cuid())
+  title       String
+  description String?           @db.Text
+  priority    BoardTaskPriority @default(MEDIUM)
+  dueDate     DateTime?
+  position    Int               @default(0)
+  completedAt DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Relations
+  columnId   String
+  column     BoardColumn        @relation(fields: [columnId], references: [id], onDelete: Cascade)
+  clientId   String
+  client     Client             @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  assigneeId String?
+  assignee   User?              @relation("BoardTaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  creatorId  String?
+  creator    User?              @relation("BoardTaskCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  comments   BoardTaskComment[]
+  shoots     Shoot[]            @relation("BoardTaskShoots") // shoots this task is tagged with
+
+  @@index([columnId, position])
+  @@index([clientId])
+  @@index([assigneeId])
+  @@index([organizationId])
+  @@map("board_tasks")
+}
+
+// Discussion thread on a board task
+model BoardTaskComment {
+  id        String   @id @default(cuid())
+  body      String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Relations
+  taskId   String
+  task     BoardTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  authorId String?
+  author   User?     @relation("BoardCommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([taskId, createdAt])
+  @@index([organizationId])
+  @@map("board_task_comments")
 }
 
 // Pipeline Model (for client-specific pipeline stages)

@@ -29,6 +29,7 @@ import {
   CheckCircle2,
   Upload,
   Inbox,
+  KanbanSquare,
 } from "lucide-react";
 import {
   Sidebar,
@@ -69,7 +70,7 @@ interface NavigationItem {
 }
 
 const DEFAULT_ORDER = {
-  Production: ["dashboard", "shoots", "assets", "scripts", "content-pipeline", "client-requests", "calendar", "client-overview", "client-content", "client-approvals", "client-calendar", "client-invoices", "client-uploads", "client-assets"],
+  Production: ["dashboard", "shoots", "assets", "scripts", "content-pipeline", "tasks", "client-requests", "calendar", "client-overview", "client-content", "client-approvals", "client-calendar", "client-invoices", "client-uploads", "client-assets"],
   Management: ["peoples", "attendance", "check-in", "billing", "salary", "reports", "logs"],
 };
 
@@ -107,6 +108,7 @@ const ITEM_ID_MAP: Record<string, NavigationItem> = {
   salary: { name: "Salary", href: "/salary", icon: Banknote },
   "content-pipeline": { name: "Content Flow", href: "/content-pipeline", icon: GitBranch },
   "client-requests": { name: "Client Requests", href: "/client-requests", icon: Inbox },
+  tasks: { name: "Tasks", href: "/tasks", icon: KanbanSquare },
 };
 
 export function AppSidebar() {
