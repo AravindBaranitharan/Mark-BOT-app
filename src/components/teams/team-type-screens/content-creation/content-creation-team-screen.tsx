@@ -24,7 +24,6 @@ import { ShootKanbanDrawer } from "@/components/teams/shoot-kanban-drawer";
 import { CalendarView } from "@/components/calendar/calendar-view";
 import { MarkDatesSheet } from "@/components/teams/mark-dates-sheet";
 import { DateDetailsDialog } from "@/components/teams/date-details-dialog";
-import { TeamWeeklyTodos } from "@/components/teams/team-weekly-todos";
 import { TeamLogsSection } from "@/components/teams/team-logs-section";
 import { ClientInlinePanel } from "@/components/teams/client-inline-panel";
 import { TeamHeader } from "@/components/teams/shared/team-header";
@@ -1557,13 +1556,6 @@ export function ContentCreationTeamScreen({
               </Card>
             )}
           </div>
-
-          {/* Weekly Team Tasks */}
-          <TeamWeeklyTodos
-            teamId={teamId}
-            teamMembers={team?.members || []}
-            shoots={allShootsForDeadlines}
-          />
 
           {/* Activity Logs Section */}
           <TeamLogsSection teamId={teamId} />
