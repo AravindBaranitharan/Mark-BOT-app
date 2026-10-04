@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 // allows a client's own uploads or approved deliverables) because a reel's
 // video is neither — it's the content the client is specifically reviewing.
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ reelId: string }> },
 ) {
   try {
@@ -38,7 +38,15 @@ export async function GET(
       return NextResponse.json({ error: "Video not found" }, { status: 404 });
     }
 
-    const url = await getPresignedDownloadUrl(reel.videoAsset.s3Key, 300, reel.videoAsset.name, true);
+    // ?download=1 asks for a save-as attachment (Deliverables page); the
+    // default stays an inline viewing URL for the review screen.
+    const inline = new URL(req.url).searchParams.get("download") !== "1";
+    const url = await getPresignedDownloadUrl(
+      reel.videoAsset.s3Key,
+      300,
+      reel.videoAsset.name,
+      inline,
+    );
     return NextResponse.json(
       { success: true, url },
       { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } },
