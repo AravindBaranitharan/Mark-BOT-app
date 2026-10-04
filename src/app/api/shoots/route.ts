@@ -58,7 +58,12 @@ export async function GET(request: NextRequest) {
     }
 
     if (teamIdParam) {
-      where.teamId = teamIdParam;
+      // A shoot belongs to the team it was booked for. Older and seeded shoots
+      // have no team of their own, so they follow their client's team.
+      where.OR = [
+        { teamId: teamIdParam },
+        { teamId: null, client: { teamId: teamIdParam } },
+      ];
     }
 
     if (clientIdParam) {
@@ -107,7 +112,7 @@ export async function GET(request: NextRequest) {
       hasDateRange ? 5000 : 1000,
     );
 
-    const [shoots, total] = await Promise.all([
+    const [rawShoots, total] = await Promise.all([
       prisma.shoot.findMany({
         where,
         take: limit,
@@ -121,6 +126,8 @@ export async function GET(request: NextRequest) {
                 email: true,
                 company: true,
                 requiresTopicsApproval: true,
+                teamId: true,
+                team: { select: { id: true, name: true, color: true } },
               },
             },
             team: {
@@ -139,6 +146,8 @@ export async function GET(request: NextRequest) {
                 email: true,
                 company: true,
                 requiresTopicsApproval: true,
+                teamId: true,
+                team: { select: { id: true, name: true, color: true } },
               },
             },
             team: {
@@ -169,6 +178,15 @@ export async function GET(request: NextRequest) {
       }),
       prisma.shoot.count({ where }),
     ]);
+
+    // Resolve each shoot's effective team: its own, else its client's team, so
+    // every screen that groups shoots by team agrees (shoots created without a
+    // team would otherwise vanish from their team's page).
+    const shoots = rawShoots.map((s) => ({
+      ...s,
+      teamId: s.teamId ?? s.client?.teamId ?? null,
+      team: s.team ?? s.client?.team ?? null,
+    }));
 
     const pagination = {
       total,

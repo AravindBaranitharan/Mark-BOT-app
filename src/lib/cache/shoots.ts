@@ -45,7 +45,7 @@ export async function getCachedShoots(
   month: number,
   teamId?: string
 ): Promise<any[] | null> {
-  const cacheKey = `shoots:calendar:${year}:${month}:${teamId || "all"}`;
+  const cacheKey = `shoots:calendar:v2:${year}:${month}:${teamId || "all"}`;
   return getCache<any[]>(cacheKey);
 }
 
@@ -58,7 +58,7 @@ export async function cacheShoots(
   month: number,
   teamId?: string
 ): Promise<void> {
-  const cacheKey = `shoots:calendar:${year}:${month}:${teamId || "all"}`;
+  const cacheKey = `shoots:calendar:v2:${year}:${month}:${teamId || "all"}`;
   await setCache(cacheKey, shoots, CACHE_TTL.SHOOTS_CALENDAR);
 }
 
@@ -76,7 +76,7 @@ export async function invalidateShootCache(
     if (shootDate) {
       const year = shootDate.getFullYear();
       const month = shootDate.getMonth() + 1;
-      const pattern = `shoots:calendar:${year}:${month}:*`;
+      const pattern = `shoots:calendar:v2:${year}:${month}:*`;
       await deleteCacheByPattern(pattern);
     } else if (shootId === undefined) {
       await deleteCacheByPattern("shoots:calendar:*");
