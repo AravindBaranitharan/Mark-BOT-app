@@ -6,20 +6,19 @@ import { useAblyChannel } from "@/contexts/ably-provider";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   User,
-  Mail,
-  Phone,
-  Calendar,
   Shield,
   Users,
   Search,
@@ -395,171 +394,119 @@ export default function StaffPage() {
         </Card>
       </div>
 
-      {/* Staff Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6">
-        {filteredStaff.map((member) => (
-          <Card
-            key={member.id}
-            className="hover:shadow-lg transition-shadow flex flex-col overflow-hidden"
-          >
-            <CardHeader className="pb-3 relative pr-10">
-              <div className="flex items-start gap-3">
-                <Avatar className="h-12 w-12 flex-shrink-0">
-                  <AvatarImage src={member.avatar || undefined} />
-                  <AvatarFallback className="bg-primary text-primary-foreground">
-                    {member.name
-                      .split(" ")
-                      .map((n) => n[0])
-                      .join("")}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex-1 min-w-0 pr-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex-1 min-w-0">
-                      <CardTitle
-                        className="text-base sm:text-lg break-words leading-tight"
-                        title={member.name}
-                      >
-                        {member.name}
-                      </CardTitle>
-                      <CardDescription
-                        className="text-xs sm:text-sm break-words leading-tight mt-1"
-                        title={member.position || member.role}
-                      >
-                        {member.position || member.role}
-                      </CardDescription>
-                    </div>
-                    {member.terminationType && member.lastDate && (
-                      <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                        <Badge
-                          variant="outline"
-                          className="text-xs bg-orange-50 text-orange-700 border-orange-200"
+      {/* Staff Table */}
+      {filteredStaff.length === 0 ? (
+        <Card>
+          <CardContent className="text-center py-12">
+            <User className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+            <h3 className="text-base sm:text-lg font-semibold mb-2">
+              {staff.length === 0
+                ? "No staff members found"
+                : `No staff members match “${searchTerm}”.`}
+            </h3>
+            {staff.length === 0 && (
+              <p className="text-sm sm:text-base text-muted-foreground">
+                Get started by adding your first team member.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="bg-card rounded-2xl border overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Staff</TableHead>
+                <TableHead>Contact</TableHead>
+                <TableHead>Hire Date</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>Team</TableHead>
+                <TableHead>Skills</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Account</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredStaff.map((member) => (
+                <TableRow key={member.id}>
+                  <TableCell>
+                    <div className="flex items-center gap-3 min-w-[200px] max-w-[280px]">
+                      <Avatar className="h-9 w-9 flex-shrink-0">
+                        <AvatarImage src={member.avatar || undefined} />
+                        <AvatarFallback className="bg-primary text-primary-foreground text-sm">
+                          {member.name
+                            .split(" ")
+                            .map((n) => n[0])
+                            .join("")}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <p className="font-medium truncate" title={member.name}>
+                          {member.name}
+                        </p>
+                        <p
+                          className="text-xs text-muted-foreground truncate"
+                          title={member.position || member.role}
                         >
-                          {member.terminationType === "FIRED"
-                            ? "Terminated"
-                            : "Resigned"}
-                        </Badge>
-                        <span className="text-xs text-muted-foreground">
-                          {format(new Date(member.lastDate), "MMM d, yyyy")}
-                        </span>
+                          {member.position || member.role}
+                        </p>
+                        {member.terminationType && member.lastDate && (
+                          <div className="mt-1 flex items-center gap-2">
+                            <Badge
+                              variant="outline"
+                              className="text-xs bg-orange-50 text-orange-700 border-orange-200"
+                            >
+                              {member.terminationType === "FIRED"
+                                ? "Terminated"
+                                : "Resigned"}
+                            </Badge>
+                            <span className="text-xs text-muted-foreground">
+                              {format(new Date(member.lastDate), "MMM d, yyyy")}
+                            </span>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <div className="absolute top-4 right-4 flex-shrink-0 z-10">
-                {(canUpdateStaff || canCloseStaff || canDeleteStaff) && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      disabled={actionLoading}
-                      className="flex-shrink-0 h-8 w-8"
-                    >
-                      <MoreVertical className="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    {canUpdateStaff && (
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setSelectedMemberId(member.id);
-                        setShowAssignTeamDialog(true);
-                      }}
-                    >
-                      <UsersIcon className="h-4 w-4 mr-1" />
-                      Assign Team
-                    </DropdownMenuItem>
-                    )}
-                    {canUpdateStaff && (
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setSelectedMember(member);
-                        setShowEditDialog(true);
-                      }}
-                    >
-                      <Edit className="h-4 w-4 mr-2" />
-                      Edit User
-                    </DropdownMenuItem>
-                    )}
-                    {(canCloseStaff || canDeleteStaff) && <DropdownMenuSeparator />}
-                    {canCloseStaff && (
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setSelectedMember(member);
-                        setShowCloseStaffDialog(true);
-                      }}
-                      className="text-orange-600 focus:text-orange-600"
-                    >
-                      <UserMinus className="h-4 w-4 mr-2" />
-                      Close Staff
-                    </DropdownMenuItem>
-                    )}
-                    {canDeleteStaff && (
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setSelectedMemberId(member.id);
-                        setShowDeleteDialog(true);
-                      }}
-                      className="text-destructive focus:text-destructive"
-                    >
-                      <Trash2 className="h-4 w-4 mr-2" />
-                      Delete Staff
-                    </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                )}
-              </div>
-            </CardHeader>
-            <CardContent className="flex-1 overflow-hidden">
-              <div className="grid grid-cols-2 gap-3 sm:gap-4 text-xs sm:text-sm text-gray-600 dark:text-gray-400">
-                <div className="min-w-0 overflow-hidden">
-                  <p className="text-xs sm:text-sm font-medium text-gray-800 dark:text-gray-200 mb-1">Email</p>
-                  <p className="truncate text-xs" title={member.email}>
-                    {member.email}
-                  </p>
-                </div>
-                <div className="min-w-0 overflow-hidden">
-                  <p className="font-medium text-gray-800 mb-1">Phone</p>
-                  <p
-                    className="truncate text-xs"
-                    title={member.phone || "Not provided"}
-                  >
-                    {member.phone || "Not provided"}
-                  </p>
-                </div>
-                <div className="min-w-0 overflow-hidden">
-                  <p className="font-medium text-gray-800 mb-1">Hire Date</p>
-                  <p className="truncate text-xs">
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="min-w-0 max-w-[220px]">
+                      <p className="truncate text-sm" title={member.email}>
+                        {member.email}
+                      </p>
+                      <p
+                        className="truncate text-xs text-muted-foreground"
+                        title={member.phone || "Not provided"}
+                      >
+                        {member.phone || "Not provided"}
+                      </p>
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-sm text-muted-foreground">
                     {member.hireDate
                       ? new Date(member.hireDate).toLocaleDateString()
                       : "Not specified"}
-                  </p>
-                </div>
-                <div className="col-span-2 space-y-2 min-w-0">
-                  <p className="font-medium text-gray-800 mb-1">
-                    Role &amp; Team
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <Badge
-                      variant="outline"
-                      className="text-xs break-words max-w-full"
-                    >
-                      {member.role}
-                    </Badge>
-                    {member.position && (
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1 max-w-[200px] whitespace-normal">
                       <Badge
-                        variant="secondary"
+                        variant="outline"
                         className="text-xs break-words max-w-full"
                       >
-                        {member.position}
+                        {member.role}
                       </Badge>
-                    )}
-                    {member.team && (
+                      {member.position && (
+                        <Badge
+                          variant="secondary"
+                          className="text-xs break-words max-w-full"
+                        >
+                          {member.position}
+                        </Badge>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    {member.team ? (
                       <Badge
                         className={`${getTeamColor(
                           member.team
@@ -568,102 +515,166 @@ export default function StaffPage() {
                       >
                         {member.team}
                       </Badge>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">—</span>
                     )}
-                    {!member.isActive && member.password && (
+                  </TableCell>
+                  <TableCell>
+                    {member.skills && member.skills.length > 0 ? (
+                      <div className="flex flex-wrap gap-1 min-w-[140px] max-w-[260px] whitespace-normal">
+                        {member.skills.map((skill, index) => (
+                          <Badge
+                            key={index}
+                            variant="outline"
+                            className="text-xs break-words max-w-full"
+                          >
+                            {skill}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {!member.isActive && member.password ? (
                       <Badge variant="destructive" className="text-xs">
                         Deactivated
                       </Badge>
+                    ) : !member.password ? (
+                      <Badge variant="outline" className="text-xs">
+                        No account
+                      </Badge>
+                    ) : (
+                      <Badge className="text-xs bg-[#9FE870]/30 text-[#163300] border-0">
+                        Active
+                      </Badge>
                     )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-3 min-w-0">
-                <p className="text-sm font-medium text-gray-700 mb-2">
-                  Skills:
-                </p>
-                <div className="flex flex-wrap gap-1">
-                  {(member.skills || []).map((skill, index) => (
-                    <Badge
-                      key={index}
-                      variant="outline"
-                      className="text-xs break-words max-w-full"
-                    >
-                      {skill}
-                    </Badge>
-                  ))}
-                </div>
-              </div>
-
-              <div className="pt-4 flex gap-2 border-t mt-4">
-                {!member.password ? (
-                  <Button
-                    onClick={() => handleCreateAccount(member.id)}
-                    className="w-full"
-                    size="sm"
-                    disabled={actionLoading}
-                  >
-                    <UserPlus className="h-3 w-3 mr-1" />
-                    Create Account
-                  </Button>
-                ) : !member.isActive ? (
-                  <Button
-                    onClick={() => handleReactivateAccount(member.id)}
-                    variant="outline"
-                    className="w-full"
-                    size="sm"
-                    disabled={actionLoading}
-                  >
-                    <UserPlus className="h-3 w-3 mr-1" />
-                    Reactivate Account
-                  </Button>
-                ) : (
-                  <>
-                    <Button
-                      onClick={() => {
-                        setSelectedMemberId(member.id);
-                        setShowDeactivateDialog(true);
-                      }}
-                      variant="outline"
-                      className="flex-1"
-                      size="sm"
-                      disabled={actionLoading}
-                    >
-                      <UserMinus className="h-3 w-3 mr-1" />
-                      Deactivate
-                    </Button>
-                    <Button
-                      onClick={() => handleResetPassword(member.id)}
-                      variant="outline"
-                      className="flex-1"
-                      size="sm"
-                      disabled={actionLoading}
-                    >
-                      <KeyRound className="h-3 w-3 mr-1" />
-                      Reset
-                    </Button>
-                  </>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-      {filteredStaff.length === 0 && staff.length > 0 && (
-        <div className="mt-10 rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-          No staff members match “{searchTerm}”.
-        </div>
-      )}
-
-      {staff.length === 0 && (
-        <div className="text-center py-12">
-          <User className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-gray-900 mb-2">
-            No staff members found
-          </h3>
-          <p className="text-gray-600">
-            Get started by adding your first team member.
-          </p>
+                  </TableCell>
+                  <TableCell>
+                    {!member.password ? (
+                      <Button
+                        onClick={() => handleCreateAccount(member.id)}
+                        size="sm"
+                        className="text-xs whitespace-nowrap"
+                        disabled={actionLoading}
+                      >
+                        <UserPlus className="h-3.5 w-3.5 mr-1 flex-shrink-0" />
+                        Create Account
+                      </Button>
+                    ) : !member.isActive ? (
+                      <Button
+                        onClick={() => handleReactivateAccount(member.id)}
+                        variant="outline"
+                        size="sm"
+                        className="text-xs whitespace-nowrap"
+                        disabled={actionLoading}
+                      >
+                        <UserPlus className="h-3.5 w-3.5 mr-1 flex-shrink-0" />
+                        Reactivate Account
+                      </Button>
+                    ) : (
+                      <div className="flex gap-2">
+                        <Button
+                          onClick={() => {
+                            setSelectedMemberId(member.id);
+                            setShowDeactivateDialog(true);
+                          }}
+                          variant="outline"
+                          size="sm"
+                          className="text-xs whitespace-nowrap"
+                          disabled={actionLoading}
+                        >
+                          <UserMinus className="h-3.5 w-3.5 mr-1 flex-shrink-0" />
+                          Deactivate
+                        </Button>
+                        <Button
+                          onClick={() => handleResetPassword(member.id)}
+                          variant="outline"
+                          size="sm"
+                          className="text-xs whitespace-nowrap"
+                          disabled={actionLoading}
+                        >
+                          <KeyRound className="h-3.5 w-3.5 mr-1 flex-shrink-0" />
+                          Reset
+                        </Button>
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {(canUpdateStaff || canCloseStaff || canDeleteStaff) && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            disabled={actionLoading}
+                            className="h-8 w-8"
+                            aria-label={`Actions for ${member.name}`}
+                          >
+                            <MoreVertical className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                          <DropdownMenuSeparator />
+                          {canUpdateStaff && (
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setSelectedMemberId(member.id);
+                                setShowAssignTeamDialog(true);
+                              }}
+                            >
+                              <UsersIcon className="h-4 w-4 mr-2" />
+                              Assign Team
+                            </DropdownMenuItem>
+                          )}
+                          {canUpdateStaff && (
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setSelectedMember(member);
+                                setShowEditDialog(true);
+                              }}
+                            >
+                              <Edit className="h-4 w-4 mr-2" />
+                              Edit User
+                            </DropdownMenuItem>
+                          )}
+                          {(canCloseStaff || canDeleteStaff) && (
+                            <DropdownMenuSeparator />
+                          )}
+                          {canCloseStaff && (
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setSelectedMember(member);
+                                setShowCloseStaffDialog(true);
+                              }}
+                              className="text-orange-600 focus:text-orange-600"
+                            >
+                              <UserMinus className="h-4 w-4 mr-2" />
+                              Close Staff
+                            </DropdownMenuItem>
+                          )}
+                          {canDeleteStaff && (
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setSelectedMemberId(member.id);
+                                setShowDeleteDialog(true);
+                              }}
+                              className="text-destructive focus:text-destructive"
+                            >
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Delete Staff
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </div>
       )}
 

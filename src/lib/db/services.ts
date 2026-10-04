@@ -1229,6 +1229,9 @@ export const staffService = {
     const take = Math.min(options?.take ?? 500, 1000);
     const skip = Math.max(options?.skip ?? 0, 0);
     const where = {
+      // Client portal logins are User rows too (role CLIENT) but they are
+      // clients, not staff, and have their own /clients page
+      role: { not: UserRole.CLIENT },
       ...(position && {
         position: {
           equals: position,

@@ -10,7 +10,8 @@ function listKey(teamId?: string, position?: string, limit?: number): string {
   const t = teamId ?? "all";
   const p = position ?? "all";
   const l = limit ?? "default";
-  return `staff:list:${t}:${p}:${l}`;
+  // v2: lists cached before client logins were excluded still contain clients
+  return `staff:list:v2:${t}:${p}:${l}`;
 }
 
 /**

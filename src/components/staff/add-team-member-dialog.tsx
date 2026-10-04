@@ -33,7 +33,6 @@ const roles = [
   "PROJECT_MANAGER",
   "TEAM_MANAGER",
   "TEAM_MEMBER",
-  "CLIENT",
   "ACCOUNTANT",
 ];
 
