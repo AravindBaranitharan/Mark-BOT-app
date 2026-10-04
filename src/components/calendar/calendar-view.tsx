@@ -64,6 +64,12 @@ interface CalendarViewProps {
   onEditEvent?: (event: CalendarEvent) => void; // Optional
   onDeleteEvent?: (event: CalendarEvent) => void; // Optional
   onMonthChange?: (month: Date) => void; // Callback when month changes
+  /**
+   * Opt-in (default false): makes day cells and event pills keyboard operable
+   * (tab stop, Enter/Space, aria-label, focus ring) and honours
+   * prefers-reduced-motion. The admin calendar leaves this off.
+   */
+  accessible?: boolean;
 }
 
 // Memoized Event Card Component - only re-renders when event data changes
@@ -71,9 +77,11 @@ const EventCard = memo(
   ({
     event,
     onEventClick,
+    accessible = false,
   }: {
     event: CalendarEvent;
     onEventClick: (event: CalendarEvent) => void;
+    accessible?: boolean;
   }) => {
     return (
       <div
@@ -82,10 +90,26 @@ const EventCard = memo(
           e.stopPropagation();
           onEventClick(event);
         }}
+        {...(accessible
+          ? {
+              role: "button",
+              tabIndex: 0,
+              "aria-label": `${event.title}${event.status ? `, ${event.status}` : ""}`,
+              onKeyDown: (e: React.KeyboardEvent) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onEventClick(event);
+                }
+              },
+            }
+          : {})}
         className={cn(
           "text-[10px] sm:text-xs p-1 sm:p-1.5 rounded shadow-sm cursor-pointer",
           // Only apply transform on hover, not during re-renders
           "hover:scale-105 transition-transform duration-150 ease-in-out",
+          accessible &&
+            "motion-reduce:transition-none motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card",
           event.status === "cancelled" && "opacity-60 line-through",
           // Allow content to wrap for deadlines with assignees
           event.type === "deadline" && event.assigneeName
@@ -227,6 +251,7 @@ interface DateCellProps {
   isPast: boolean;
   onDateClick: (date: Date) => void;
   onEventClick: (event: CalendarEvent) => void;
+  accessible?: boolean;
 }
 
 const DateCell = memo(
@@ -238,15 +263,38 @@ const DateCell = memo(
     isPast,
     onDateClick,
     onEventClick,
+    accessible = false,
   }: DateCellProps) => {
     return (
       <div
         onClick={() => onDateClick(date)}
+        {...(accessible
+          ? {
+              role: "button",
+              tabIndex: 0,
+              "aria-label": `${date.toLocaleDateString("en-US", {
+                weekday: "long",
+                month: "long",
+                day: "numeric",
+                year: "numeric",
+              })}, ${events.length} ${events.length === 1 ? "shoot" : "shoots"}`,
+              onKeyDown: (e: React.KeyboardEvent) => {
+                // Ignore keys bubbling from nested event pills
+                if (e.target !== e.currentTarget) return;
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onDateClick(date);
+                }
+              },
+            }
+          : {})}
         className={cn(
           "bg-card min-h-[80px] sm:min-h-[100px] md:min-h-[120px] p-1 sm:p-1.5 md:p-2 transition-all duration-200 relative",
           "cursor-pointer hover:bg-accent hover:shadow-sm",
+          accessible &&
+            "duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
           isSelected && "ring-2 ring-primary ring-inset",
-          isToday && "bg-white",
+          isToday && (accessible ? "bg-primary/5" : "bg-white"),
           isPast && "opacity-60 bg-muted/20",
         )}
       >
@@ -271,6 +319,7 @@ const DateCell = memo(
               key={event.id}
               event={event}
               onEventClick={onEventClick}
+              accessible={accessible}
             />
           ))}
           {events.length > 2 && (
@@ -343,6 +392,7 @@ export function CalendarView({
   onEditEvent,
   onDeleteEvent,
   onMonthChange,
+  accessible = false,
 }: CalendarViewProps) {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
@@ -518,6 +568,7 @@ export function CalendarView({
               variant="outline"
               size="icon"
               onClick={handlePrevMonth}
+              aria-label="Previous month"
               className="h-8 sm:h-9 w-8 sm:w-9"
             >
               <ChevronLeft className="h-3 w-3 sm:h-4 sm:w-4" />
@@ -526,6 +577,7 @@ export function CalendarView({
               variant="outline"
               size="icon"
               onClick={handleNextMonth}
+              aria-label="Next month"
               className="h-8 sm:h-9 w-8 sm:w-9"
             >
               <ChevronRight className="h-3 w-3 sm:h-4 sm:w-4" />
@@ -571,6 +623,7 @@ export function CalendarView({
                 isPast={cellData.isPast}
                 onDateClick={handleDateClick}
                 onEventClick={onEventClick}
+                accessible={accessible}
               />
             );
           })}
