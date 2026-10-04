@@ -59,6 +59,8 @@ interface TeamMembersListProps {
   onMemberUpdated?: () => void;
   onMemberRemoved?: (memberId: string) => void;
   userRole: string;
+  /** The signed-in user, to tell whether a Team Manager manages this team */
+  currentUserId?: string;
   className?: string;
 }
 
@@ -69,6 +71,7 @@ export function TeamMembersList({
   onMemberUpdated,
   onMemberRemoved,
   userRole,
+  currentUserId,
   className = "",
 }: TeamMembersListProps) {
   const [searchTerm, setSearchTerm] = useState("");
@@ -83,6 +86,13 @@ export function TeamMembersList({
   // previously Director-only here, hiding a button for an action a PM could
   // already perform via a direct API call).
   const canRemoveMembers = canManageMembers;
+  // A Team Manager can add members and set their team role, but only on a team
+  // they manage (ADD_TEAM_MEMBER); the API enforces the same rule.
+  const managesThisTeam =
+    userRole === "TEAM_MANAGER" &&
+    !!currentUserId &&
+    members.some((m) => m.id === currentUserId && m.role === "manager");
+  const canAddMembers = canManageMembers || managesThisTeam;
 
   const filteredMembers = members.filter(
     (member) =>
@@ -169,10 +179,11 @@ export function TeamMembersList({
             </CardTitle>
             <CardDescription>Manage members of {teamName}</CardDescription>
           </div>
-          {canManageMembers && (
+          {canAddMembers && (
             <AddMemberDialog
               teamId={teamId}
               teamName={teamName}
+              canAssignManager={canManageMembers}
               onMemberAdded={onMemberUpdated}
             />
           )}
@@ -264,7 +275,7 @@ export function TeamMembersList({
                     )}
                   </TableCell>
                   <TableCell>
-                    {canManageMembers && (
+                    {canAddMembers && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="sm" disabled={loading}>
@@ -272,25 +283,26 @@ export function TeamMembersList({
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          {member.role === "member" ? (
-                            <DropdownMenuItem
-                              onClick={() =>
-                                handleRoleChange(member.id, "manager")
-                              }
-                            >
-                              <Edit className="h-4 w-4 mr-2" />
-                              Make Manager
-                            </DropdownMenuItem>
-                          ) : (
-                            <DropdownMenuItem
-                              onClick={() =>
-                                handleRoleChange(member.id, "member")
-                              }
-                            >
-                              <Edit className="h-4 w-4 mr-2" />
-                              Make Member
-                            </DropdownMenuItem>
-                          )}
+                          {canManageMembers &&
+                            (member.role === "member" ? (
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  handleRoleChange(member.id, "manager")
+                                }
+                              >
+                                <Edit className="h-4 w-4 mr-2" />
+                                Make Manager
+                              </DropdownMenuItem>
+                            ) : (
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  handleRoleChange(member.id, "member")
+                                }
+                              >
+                                <Edit className="h-4 w-4 mr-2" />
+                                Make Member
+                              </DropdownMenuItem>
+                            ))}
                           <DropdownMenuItem
                             onClick={() => setEditingTitleMember(member)}
                           >

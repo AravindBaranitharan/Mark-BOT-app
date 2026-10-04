@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useSession } from "next-auth/react";
 import { logger } from "@/lib/logger";
 import { Button } from "@/components/ui/button";
 import {
@@ -110,12 +111,23 @@ export function TeamDetailsDialog({
   onOpenChange,
   onTeamUpdated,
 }: TeamDetailsDialogProps) {
+  const { data: session } = useSession();
   const [loading, setLoading] = useState(false);
   const [members, setMembers] = useState<TeamMember[]>(team?.members ?? []);
   const [clients, setClients] = useState<Client[]>(team?.clients ?? []);
   const [availableStaff, setAvailableStaff] = useState<TeamMember[]>([]);
   const [availableClients, setAvailableClients] = useState<Client[]>([]);
   const [availableTeams, setAvailableTeams] = useState<Team[]>([]);
+  // Directors and Project Managers manage everything. A Team Manager can add
+  // members and set team roles, but only on a team they manage themselves
+  // (the API enforces the same rules).
+  const userRole = session?.user?.role;
+  const canFullyManage = userRole === "DIRECTOR" || userRole === "PROJECT_MANAGER";
+  const managesThisTeam =
+    userRole === "TEAM_MANAGER" &&
+    !!session?.user?.id &&
+    members.some((m) => m.id === session.user.id && m.role === "manager");
+  const canAddMembers = canFullyManage || managesThisTeam;
   const [showAddMember, setShowAddMember] = useState(false);
   const [showAddClient, setShowAddClient] = useState(false);
   const [showReassignDialog, setShowReassignDialog] = useState(false);
@@ -158,17 +170,20 @@ export function TeamDetailsDialog({
       const result = await response.json();
 
       if (result.success) {
-        // Filter out staff already in this team
+        // Filter out staff already in this team. A Team Manager can only bring
+        // in people who aren't on a team yet (moving people stays with
+        // Directors and Project Managers).
         const filteredStaff = result.data.filter(
           (staff: TeamMember) =>
-            !members.some((member) => member.id === staff.id)
+            !members.some((member) => member.id === staff.id) &&
+            (canFullyManage || !staff.teamId)
         );
         setAvailableStaff(filteredStaff);
       }
     } catch (error) {
       logger.error("Failed to fetch staff:", error);
     }
-  }, [members]);
+  }, [members, canFullyManage]);
 
   const fetchAvailableClients = useCallback(async () => {
     try {
@@ -567,14 +582,16 @@ export function TeamDetailsDialog({
                 <h3 className="text-lg font-semibold text-gray-900">
                   Team Members ({members.length})
                 </h3>
-                <Button
-                  size="sm"
-                  onClick={() => setShowAddMember(true)}
-                  disabled={availableStaff.length === 0}
-                >
-                  <UserPlus className="h-4 w-4 mr-2" />
-                  Add Member
-                </Button>
+                {canAddMembers && (
+                  <Button
+                    size="sm"
+                    onClick={() => setShowAddMember(true)}
+                    disabled={availableStaff.length === 0}
+                  >
+                    <UserPlus className="h-4 w-4 mr-2" />
+                    Add Member
+                  </Button>
+                )}
               </div>
 
               <div className="border rounded-lg">
@@ -630,6 +647,7 @@ export function TeamDetailsDialog({
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-2">
+                              {canAddMembers && (
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                   <Button
@@ -649,47 +667,52 @@ export function TeamDetailsDialog({
                                     <Pencil className="h-4 w-4 mr-2" />
                                     Edit Team Role
                                   </DropdownMenuItem>
-                                  {member.role === "manager" ? (
-                                    <DropdownMenuItem
-                                      onClick={() =>
-                                        handleChangeAccessRole(member, "member")
-                                      }
-                                    >
-                                      <Users className="h-4 w-4 mr-2" />
-                                      Make Member
-                                    </DropdownMenuItem>
-                                  ) : (
-                                    <DropdownMenuItem
-                                      onClick={() =>
-                                        handleChangeAccessRole(member, "manager")
-                                      }
-                                    >
-                                      <Users className="h-4 w-4 mr-2" />
-                                      Make Manager
-                                    </DropdownMenuItem>
+                                  {canFullyManage && (
+                                    <>
+                                      {member.role === "manager" ? (
+                                        <DropdownMenuItem
+                                          onClick={() =>
+                                            handleChangeAccessRole(member, "member")
+                                          }
+                                        >
+                                          <Users className="h-4 w-4 mr-2" />
+                                          Make Member
+                                        </DropdownMenuItem>
+                                      ) : (
+                                        <DropdownMenuItem
+                                          onClick={() =>
+                                            handleChangeAccessRole(member, "manager")
+                                          }
+                                        >
+                                          <Users className="h-4 w-4 mr-2" />
+                                          Make Manager
+                                        </DropdownMenuItem>
+                                      )}
+                                      <DropdownMenuItem
+                                        onClick={() => {
+                                          setSelectedMember(member);
+                                          setShowReassignDialog(true);
+                                        }}
+                                      >
+                                        <ArrowRightLeft className="h-4 w-4 mr-2" />
+                                        Change Team
+                                      </DropdownMenuItem>
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem
+                                        onClick={() => {
+                                          setSelectedMember(member);
+                                          setShowRemoveDialog(true);
+                                        }}
+                                        className="text-red-600 focus:text-red-600"
+                                      >
+                                        <UserX className="h-4 w-4 mr-2" />
+                                        Remove
+                                      </DropdownMenuItem>
+                                    </>
                                   )}
-                                  <DropdownMenuItem
-                                    onClick={() => {
-                                      setSelectedMember(member);
-                                      setShowReassignDialog(true);
-                                    }}
-                                  >
-                                    <ArrowRightLeft className="h-4 w-4 mr-2" />
-                                    Change Team
-                                  </DropdownMenuItem>
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem
-                                    onClick={() => {
-                                      setSelectedMember(member);
-                                      setShowRemoveDialog(true);
-                                    }}
-                                    className="text-red-600 focus:text-red-600"
-                                  >
-                                    <UserX className="h-4 w-4 mr-2" />
-                                    Remove
-                                  </DropdownMenuItem>
                                 </DropdownMenuContent>
                               </DropdownMenu>
+                              )}
                             </div>
                           </TableCell>
                         </TableRow>

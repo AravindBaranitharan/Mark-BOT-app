@@ -31,6 +31,7 @@ export function DefaultTeamScreen({
         teamId={teamId}
         teamName={team.name}
         userRole={session?.user?.role ?? ""}
+        currentUserId={session?.user?.id}
         members={(team.members || []).map((m) => ({
           id: m.id,
           name: m.name,

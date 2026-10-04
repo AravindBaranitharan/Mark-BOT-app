@@ -7,6 +7,10 @@ import { invalidateTeamCache } from "@/lib/cache/teams";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { hasPermission } from "@/lib/rbac/guard";
+import {
+  checkCanAddTeamMember,
+  checkStaffIsUnassigned,
+} from "@/lib/teams/member-access";
 
 type RouteContext = {
   params: Promise<{
@@ -62,10 +66,16 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     const userRole = session.user.role;
 
-    // Only Directors and Project Managers can add members
-    if (!hasPermission(userRole, "MANAGE_TEAM_MEMBERS")) {
+    // Directors and Project Managers can add to any team; Team Managers only
+    // to teams they manage themselves
+    const denied = await checkCanAddTeamMember(
+      session.user.id,
+      userRole,
+      teamId,
+    );
+    if (denied) {
       return NextResponse.json(
-        { success: false, error: "Insufficient permissions" },
+        { success: false, error: denied },
         { status: 403 },
       );
     }
@@ -80,6 +90,28 @@ export async function POST(request: NextRequest, context: RouteContext) {
         { success: false, error: "User not found" },
         { status: 404 },
       );
+    }
+
+    // A Team Manager adds plain members who are not on another team yet;
+    // promoting to manager or moving people between teams stays with
+    // Directors and Project Managers
+    if (!hasPermission(userRole, "MANAGE_TEAM_MEMBERS")) {
+      if (validatedData.role !== "member") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Team Managers can add members, but not other managers",
+          },
+          { status: 403 },
+        );
+      }
+      const taken = await checkStaffIsUnassigned(user.id, teamId);
+      if (taken) {
+        return NextResponse.json(
+          { success: false, error: taken },
+          { status: 403 },
+        );
+      }
     }
 
     // Add member to team

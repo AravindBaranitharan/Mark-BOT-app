@@ -27,6 +27,15 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const validatedData = registerSchema.parse(body);
 
+    // SUPER_ADMIN is the platform owner and bypasses tenant scoping; a tenant
+    // Director must never be able to mint one.
+    if (validatedData.role === UserRole.SUPER_ADMIN) {
+      return NextResponse.json(
+        { success: false, error: "That role can't be assigned here" },
+        { status: 403 }
+      );
+    }
+
     // Check if user already exists
     const existingUser = await userService.findByEmail(validatedData.email);
 

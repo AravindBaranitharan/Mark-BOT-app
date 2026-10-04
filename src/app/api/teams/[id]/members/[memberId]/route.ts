@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { publish } from "@/lib/pubsub";
 import { hasPermission } from "@/lib/rbac/guard";
 import { teamRoleTitleSchema } from "@/lib/validations";
+import { checkCanAddTeamMember } from "@/lib/teams/member-access";
 import { invalidateTeamCache } from "@/lib/cache/teams";
 
 type RouteContext = {
@@ -30,8 +31,11 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
     const userRole = session.user.role;
 
-    // Only Directors and Project Managers can update member roles
-    if (!hasPermission(userRole, "MANAGE_TEAM_MEMBERS")) {
+    // Directors and Project Managers can update anyone's access role and team
+    // role. Team Managers may only set the team role (title) of members on a
+    // team they manage.
+    const fullAccess = hasPermission(userRole, "MANAGE_TEAM_MEMBERS");
+    if (!fullAccess && !hasPermission(userRole, "ADD_TEAM_MEMBER")) {
       return NextResponse.json(
         { success: false, error: "Insufficient permissions" },
         { status: 403 },
@@ -42,6 +46,30 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     const { role, title } = body;
     const hasRole = role !== undefined;
     const hasTitle = title !== undefined;
+
+    if (!fullAccess) {
+      if (hasRole) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "Only Directors and Project Managers can change a member's role",
+          },
+          { status: 403 },
+        );
+      }
+      const denied = await checkCanAddTeamMember(
+        session.user.id,
+        userRole,
+        teamId,
+      );
+      if (denied) {
+        return NextResponse.json(
+          { success: false, error: denied },
+          { status: 403 },
+        );
+      }
+    }
 
     if (!hasRole && !hasTitle) {
       return NextResponse.json(

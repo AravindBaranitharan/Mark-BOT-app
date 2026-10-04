@@ -7,6 +7,16 @@ import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { invalidateStaffCache } from "@/lib/cache/staff";
 import { hasPermission } from "@/lib/rbac/guard";
+import {
+  checkCanAssignRole,
+  checkCanModifyUser,
+  parseUserRole,
+} from "@/lib/rbac/role-assignment";
+import type { UserRole } from "@prisma/client";
+import {
+  checkCanAddTeamMember,
+  checkStaffIsUnassigned,
+} from "@/lib/teams/member-access";
 
 export async function GET(
   request: NextRequest,
@@ -61,8 +71,13 @@ export async function PUT(
 
     const userRole = session.user.role;
 
-    // Only Directors and Team Managers can update staff
-    if (!hasPermission(userRole, "UPDATE_STAFF")) {
+    // Directors and Team Managers can update staff. Project Managers are not
+    // allowed to edit profiles, but they manage team membership
+    // (MANAGE_TEAM_MEMBERS), so they may use this route to change a person's
+    // team and nothing else (checked below once the body is read).
+    const canUpdateStaff = hasPermission(userRole, "UPDATE_STAFF");
+    const canMoveBetweenTeams = hasPermission(userRole, "MANAGE_TEAM_MEMBERS");
+    if (!canUpdateStaff && !canMoveBetweenTeams) {
       return NextResponse.json(
         { success: false, error: "Insufficient permissions" },
         { status: 403 }
@@ -71,6 +86,20 @@ export async function PUT(
 
     const { id: staffId } = await context.params;
     const body = await request.json();
+
+    // True when the request touches nothing but the person's team
+    const onlyTeamChange =
+      Object.keys(body).length > 0 &&
+      Object.keys(body).every((key) => key === "teamId");
+    if (!canUpdateStaff && !onlyTeamChange) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "You can only change which team a person is on",
+        },
+        { status: 403 }
+      );
+    }
 
     if (body.hireDate && typeof body.hireDate === "string") {
       const parsedDate = body.hireDate ? new Date(body.hireDate) : undefined;
@@ -91,6 +120,72 @@ export async function PUT(
         { success: false, error: "Staff member not found" },
         { status: 404 }
       );
+    }
+
+    // Only a Director may edit a Director / Project Manager account. A pure
+    // team change doesn't edit the account, so it is not blocked here.
+    const modifyError = onlyTeamChange
+      ? null
+      : checkCanModifyUser(userRole, existingStaff.role as UserRole);
+    if (modifyError) {
+      return NextResponse.json(
+        { success: false, error: modifyError },
+        { status: 403 }
+      );
+    }
+
+    // Changing someone's system role is a Director-only action, and the new
+    // role must be a real, assignable one (never SUPER_ADMIN or CLIENT).
+    // Previously any user with UPDATE_STAFF (e.g. a Team Manager) could send
+    // role: "DIRECTOR" for anyone, including themselves.
+    if (
+      validatedData.role !== undefined &&
+      validatedData.role !== existingStaff.role
+    ) {
+      if (!hasPermission(userRole, "CHANGE_USER_ROLE")) {
+        return NextResponse.json(
+          { success: false, error: "Only Directors can change a user's role" },
+          { status: 403 }
+        );
+      }
+      const newRole = parseUserRole(validatedData.role);
+      if (!newRole) {
+        return NextResponse.json(
+          { success: false, error: "Invalid role" },
+          { status: 400 }
+        );
+      }
+      const assignError = checkCanAssignRole(userRole, newRole);
+      if (assignError) {
+        return NextResponse.json(
+          { success: false, error: assignError },
+          { status: 403 }
+        );
+      }
+    }
+
+    // Changing a team through this route rewrites the person's memberships, so
+    // a Team Manager (who has UPDATE_STAFF but not MANAGE_TEAM_MEMBERS) may only
+    // bring an unassigned person into a team they manage. Moving or removing
+    // people stays with Directors and Project Managers.
+    if (
+      validatedData.teamId !== undefined &&
+      !hasPermission(userRole, "MANAGE_TEAM_MEMBERS")
+    ) {
+      const teamError = validatedData.teamId
+        ? ((await checkCanAddTeamMember(
+            session.user.id,
+            userRole,
+            validatedData.teamId,
+          )) ??
+          (await checkStaffIsUnassigned(staffId, validatedData.teamId)))
+        : "Only Directors and Project Managers can remove someone from a team";
+      if (teamError) {
+        return NextResponse.json(
+          { success: false, error: teamError },
+          { status: 403 }
+        );
+      }
     }
 
     // Update the staff member

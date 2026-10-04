@@ -11,6 +11,7 @@ import {
   invalidateStaffCache,
 } from "@/lib/cache/staff";
 import { hasPermission } from "@/lib/rbac/guard";
+import { checkCanAssignRole, parseUserRole } from "@/lib/rbac/role-assignment";
 
 export async function GET(request: NextRequest) {
   try {
@@ -110,6 +111,24 @@ export async function POST(request: NextRequest) {
 
     // Validate the data
     const validatedData = addMemberSchema.parse(body);
+
+    // Nobody can create an account above their own level: a Team Manager may
+    // only add Team Members (Directors may assign any staff role, never
+    // SUPER_ADMIN or CLIENT).
+    const newRole = parseUserRole(validatedData.role);
+    if (!newRole) {
+      return NextResponse.json(
+        { success: false, error: "Invalid role" },
+        { status: 400 }
+      );
+    }
+    const assignError = checkCanAssignRole(userRole, newRole);
+    if (assignError) {
+      return NextResponse.json(
+        { success: false, error: assignError },
+        { status: 403 }
+      );
+    }
 
     // Create the staff member
     const staffMember = await staffService.create(validatedData);

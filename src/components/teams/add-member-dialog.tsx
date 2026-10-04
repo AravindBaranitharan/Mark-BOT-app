@@ -41,6 +41,8 @@ interface AddMemberDialogProps {
   teamName: string;
   onMemberAdded?: () => void;
   trigger?: React.ReactNode;
+  /** Team Managers can only add plain members; hide the Manager option */
+  canAssignManager?: boolean;
 }
 
 export function AddMemberDialog({
@@ -48,6 +50,7 @@ export function AddMemberDialog({
   teamName,
   onMemberAdded,
   trigger,
+  canAssignManager = true,
 }: AddMemberDialogProps) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -147,7 +150,9 @@ export function AddMemberDialog({
                     </FormControl>
                     <SelectContent>
                       <SelectItem value="member">Member</SelectItem>
-                      <SelectItem value="manager">Manager</SelectItem>
+                      {canAssignManager && (
+                        <SelectItem value="manager">Manager</SelectItem>
+                      )}
                     </SelectContent>
                   </Select>
                   <FormMessage />
