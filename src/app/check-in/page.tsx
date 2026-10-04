@@ -348,13 +348,16 @@ export default function CheckInPage() {
                   Your permission and leave request status
                 </CardDescription>
               </div>
-              <Button
-                size="sm"
-                className="w-full sm:w-auto"
-                onClick={() => setShowLeaveDialog(true)}
-              >
-                Request Leave
-              </Button>
+              {/* Directors approve leave; they don't request it */}
+              {userRole !== UserRole.DIRECTOR && (
+                <Button
+                  size="sm"
+                  className="w-full sm:w-auto"
+                  onClick={() => setShowLeaveDialog(true)}
+                >
+                  Request Leave
+                </Button>
+              )}
             </CardHeader>
             <CardContent>
               <RequestStatusSection variant="bare" />
