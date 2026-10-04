@@ -8,6 +8,7 @@ import { invalidateLeaveRequestsCache } from "@/lib/cache/leave-requests";
 import { hasPermission } from "@/lib/rbac/guard";
 import { MONTHLY_PAID_LEAVE_LIMIT } from "@/lib/leave/policy";
 import { applyLeaveToAttendance } from "@/lib/leave/apply";
+import { leaveDecisionDeniedMessage } from "@/lib/leave/approval-rules";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -62,6 +63,23 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json(
         { success: false, error: "Leave request not found" },
         { status: 404 },
+      );
+    }
+
+    // Same rule as approving: not your own request, and a Project Manager's
+    // request is a Director's call
+    const requester = await prisma.user.findUnique({
+      where: { id: leaveRequest.userId },
+      select: { role: true },
+    });
+    const denied = leaveDecisionDeniedMessage(
+      { id: session.user.id, role: session.user.role as string },
+      { id: leaveRequest.userId, role: requester?.role ?? "" },
+    );
+    if (denied) {
+      return NextResponse.json(
+        { success: false, error: denied },
+        { status: 403 },
       );
     }
 

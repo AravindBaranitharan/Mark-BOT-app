@@ -5,7 +5,7 @@ import { useSession } from "next-auth/react";
 import { usePathname, useRouter } from "next/navigation";
 import { UserRole } from "@prisma/client";
 import { getTodayLocalString, formatDateLocal } from "@/lib/utils";
-import { devLog, logger } from "@/lib/logger";
+import { logger } from "@/lib/logger";
 import { fetchJson } from "@/lib/fetch-json";
 import { format } from "date-fns";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
@@ -16,6 +16,7 @@ import {
 } from "@/components/layout/skeletons";
 import { TeamDashboard } from "@/components/dashboard/team-dashboard";
 import { AttendanceCard } from "@/components/dashboard/attendance-card";
+import { LeaveRequestDialog } from "@/components/attendance/leave-request-dialog";
 import { AttendanceCalendarCard } from "@/components/dashboard/attendance-calendar-card";
 import { AttendanceSummaryCard } from "@/components/dashboard/attendance-summary-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -108,6 +109,7 @@ export default function Dashboard() {
 
   // Determine user role for dashboard rendering
   const userRole = session?.user?.role as UserRole;
+  const [showLeaveDialog, setShowLeaveDialog] = useState(false);
   const isTeamUser =
     userRole === UserRole.TEAM_MANAGER || userRole === UserRole.TEAM_MEMBER;
 
@@ -584,10 +586,7 @@ export default function Dashboard() {
                       .catch(logger.error);
                   }
                 }}
-                onRequestLeave={() => {
-                  // Could open leave request dialog if needed
-                  devLog.log("Request leave");
-                }}
+                onRequestLeave={() => setShowLeaveDialog(true)}
                 userRole={userRole}
               />
 
@@ -799,6 +798,12 @@ export default function Dashboard() {
           )}
         </section>
       </div>
+
+      <LeaveRequestDialog
+        open={showLeaveDialog}
+        onOpenChange={setShowLeaveDialog}
+        onSuccess={() => setShowLeaveDialog(false)}
+      />
     </DashboardLayout>
   );
 }

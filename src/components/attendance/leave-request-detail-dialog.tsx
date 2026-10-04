@@ -39,9 +39,13 @@ interface LeaveRequestDetailDialogProps {
       id: string;
       name: string | null;
       email: string | null;
+      role?: string | null;
     } | null;
   } | null;
   onApproved?: () => void;
+  /** False when the viewer may not decide this request (their own, or a Project
+   *  Manager's request when they are not a Director) */
+  canDecide?: boolean;
 }
 
 export function LeaveRequestDetailDialog({
@@ -49,6 +53,7 @@ export function LeaveRequestDetailDialog({
   onOpenChange,
   leaveRequest,
   onApproved,
+  canDecide = true,
 }: LeaveRequestDetailDialogProps) {
   const [loading, setLoading] = useState(false);
   const [selectedType, setSelectedType] = useState<string | null>(null);
@@ -294,7 +299,7 @@ export function LeaveRequestDetailDialog({
                 <Select
                   value={selectedType ?? leaveRequest.leaveType}
                   onValueChange={setSelectedType}
-                  disabled={loading}
+                  disabled={loading || !canDecide}
                 >
                   <SelectTrigger
                     className="h-9 w-full sm:w-64"
@@ -346,7 +351,12 @@ export function LeaveRequestDetailDialog({
         <DialogFooter className="gap-2 sm:gap-2">
           {/* Paid vs Loss of Pay is worked out automatically (2 paid sick/casual days a
               month). Approved requests need no button: change the type above if needed. */}
-          {leaveRequest.status === "PENDING" && (
+          {leaveRequest.status === "PENDING" && !canDecide && (
+            <p className="w-full text-sm text-muted-foreground">
+              Awaiting approval. Only a Director can decide this request.
+            </p>
+          )}
+          {leaveRequest.status === "PENDING" && canDecide && (
             <div className="flex flex-col sm:flex-row gap-2 w-full">
               <Button
                 variant="default"

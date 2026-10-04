@@ -9,6 +9,7 @@ import { publish } from "@/lib/pubsub";
 import { invalidateLeaveRequestsCache } from "@/lib/cache/leave-requests";
 import { sendLeaveApprovedEmail, sendLeaveRejectedEmail } from "@/lib/email/service";
 import { hasPermission } from "@/lib/rbac/guard";
+import { leaveDecisionDeniedMessage } from "@/lib/leave/approval-rules";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -49,6 +50,23 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json(
         { success: false, error: "Leave request not found" },
         { status: 404 },
+      );
+    }
+
+    // Nobody decides their own request, and a Project Manager's (or
+    // Director's) request can only be decided by a Director
+    const requester = await prisma.user.findUnique({
+      where: { id: leaveRequest.userId },
+      select: { role: true },
+    });
+    const denied = leaveDecisionDeniedMessage(
+      { id: userId, role: userRole },
+      { id: leaveRequest.userId, role: requester?.role ?? "" },
+    );
+    if (denied) {
+      return NextResponse.json(
+        { success: false, error: denied },
+        { status: 403 },
       );
     }
 

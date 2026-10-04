@@ -106,6 +106,7 @@ import { formatDateLocal, isSameDayLocal, parseDateLocal } from "@/lib/utils";
 
 import { MarkAttendanceDialog } from "@/components/attendance/mark-attendance-dialog";
 import { StaffLeaveCalendar } from "@/components/attendance/staff-leave-calendar";
+import { canDecideLeaveRequest } from "@/lib/leave/approval-rules";
 import { RequestStatusSection } from "@/components/attendance/request-status-section";
 import { AttendanceCard } from "@/components/dashboard/attendance-card";
 import { AttendanceSummaryCard } from "@/components/dashboard/attendance-summary-card";
@@ -2454,7 +2455,14 @@ export default function AttendancePage() {
                                     onClick={(e) => e.stopPropagation()}
                                   >
                                     <div className="flex items-center justify-end gap-2">
-                                      {request.status === "PENDING" ? (
+                                      {request.status === "PENDING" &&
+                                      canDecideLeaveRequest(
+                                        { id: userId ?? "", role: userRole },
+                                        {
+                                          id: request.user?.id ?? "",
+                                          role: request.user?.role ?? "",
+                                        },
+                                      ) ? (
                                         <>
                                           <Button
                                             size="sm"
@@ -2665,9 +2673,11 @@ export default function AttendancePage() {
                                         </>
                                       ) : (
                                         <span className="text-sm text-muted-foreground">
-                                          {request.status === "APPROVED"
-                                            ? "Approved"
-                                            : "Rejected"}
+                                          {request.status === "PENDING"
+                                            ? "Awaiting approval"
+                                            : request.status === "APPROVED"
+                                              ? "Approved"
+                                              : "Rejected"}
                                         </span>
                                       )}
                                     </div>
@@ -2991,6 +3001,17 @@ export default function AttendancePage() {
           open={leaveRequestDetailDialogOpen}
           onOpenChange={setLeaveRequestDetailDialogOpen}
           leaveRequest={selectedLeaveRequest}
+          canDecide={
+            selectedLeaveRequest
+              ? canDecideLeaveRequest(
+                  { id: userId ?? "", role: userRole },
+                  {
+                    id: selectedLeaveRequest.user?.id ?? "",
+                    role: selectedLeaveRequest.user?.role ?? "",
+                  },
+                )
+              : true
+          }
           onApproved={async () => {
             // Refresh leave requests
             const monthStart = startOfMonth(selectedMonth);
