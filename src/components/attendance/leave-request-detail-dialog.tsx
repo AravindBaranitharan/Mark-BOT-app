@@ -1,7 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { LeaveType } from "@prisma/client";
 import { logger } from "@/lib/logger";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -43,6 +51,12 @@ export function LeaveRequestDetailDialog({
   onApproved,
 }: LeaveRequestDetailDialogProps) {
   const [loading, setLoading] = useState(false);
+  const [selectedType, setSelectedType] = useState<string | null>(null);
+
+  // Start from the request's own type each time a request is opened
+  useEffect(() => {
+    setSelectedType(null);
+  }, [leaveRequest?.id, open]);
 
   if (!leaveRequest) return null;
 
@@ -86,7 +100,43 @@ export function LeaveRequestDetailDialog({
     }
   };
 
-  const handleApprove = async (attendanceStatus: "ABSENT" | "LEAVE") => {
+  // Change the type on its own, without approving or rejecting. If the leave is already
+  // approved the server re-applies the paid / Loss of Pay split to attendance.
+  const handleChangeType = async () => {
+    if (!leaveRequest || !selectedType) return;
+
+    setLoading(true);
+    try {
+      const response = await fetch(
+        `/api/leave-requests/${leaveRequest.id}/type`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ leaveType: selectedType }),
+        },
+      );
+      const json = await response.json();
+      if (json.success) {
+        const lop = json.meta?.lopDays ?? 0;
+        toast.success(
+          lop > 0
+            ? `Leave type updated. ${lop} day(s) are Loss of Pay.`
+            : "Leave type updated",
+        );
+        onOpenChange(false);
+        onApproved?.();
+      } else {
+        toast.error(json.error || "Failed to change leave type");
+      }
+    } catch (error) {
+      logger.error("Failed to change leave type:", error);
+      toast.error("Failed to change leave type");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleApprove = async () => {
     if (!leaveRequest) return;
 
     setLoading(true);
@@ -100,22 +150,21 @@ export function LeaveRequestDetailDialog({
           },
           body: JSON.stringify({
             approved: true,
-            attendanceStatus: attendanceStatus,
+            ...(selectedType &&
+              selectedType !== leaveRequest.leaveType && {
+                leaveType: selectedType,
+              }),
           }),
         }
       );
 
       const json = await response.json();
       if (json.success) {
-        const isStatusChange = leaveRequest.status === "APPROVED";
+        const lop = json.meta?.lopDays ?? 0;
         const message =
-          attendanceStatus === "ABSENT"
-            ? isStatusChange
-              ? "Leave status updated to Mark Leave"
-              : "Leave marked successfully"
-            : isStatusChange
-            ? "Leave status updated to Loss of Pay"
-            : "Leave marked as Loss of Pay";
+          lop > 0
+            ? `Leave approved. ${lop} day(s) beyond the monthly paid limit are Loss of Pay.`
+            : "Leave approved";
         toast.success(message);
         onOpenChange(false);
         onApproved?.();
@@ -239,9 +288,42 @@ export function LeaveRequestDetailDialog({
               <p className="text-sm font-medium text-muted-foreground mb-1">
                 Leave Type
               </p>
-              <p className="text-base font-semibold">
-                {leaveRequest.leaveType.replace(/_/g, " ")}
-              </p>
+              {/* Only approvers see this dialog; they can change the type at any time,
+                  including to types staff can't request themselves */}
+              <div className="flex flex-wrap items-center gap-2">
+                <Select
+                  value={selectedType ?? leaveRequest.leaveType}
+                  onValueChange={setSelectedType}
+                  disabled={loading}
+                >
+                  <SelectTrigger
+                    className="h-9 w-full sm:w-64"
+                    aria-label="Leave type"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.values(LeaveType).map((type) => (
+                      <SelectItem key={type} value={type}>
+                        {type
+                          .split("_")
+                          .map((w) => w.charAt(0) + w.slice(1).toLowerCase())
+                          .join(" ")}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {selectedType && selectedType !== leaveRequest.leaveType && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={handleChangeType}
+                    disabled={loading}
+                  >
+                    {loading ? "Saving..." : "Save type"}
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -262,61 +344,28 @@ export function LeaveRequestDetailDialog({
         </div>
 
         <DialogFooter className="gap-2 sm:gap-2">
-          {/* Show buttons based on current status */}
-          {leaveRequest.status !== "REJECTED" &&
-            leaveRequest.status !== "CANCELLED" && (
-              <>
-                {/* If marked as Loss of Pay, show only "Mark Leave" button to switch */}
-                {leaveRequest.attendanceStatus === "LEAVE" ? (
-                  <Button
-                    variant="default"
-                    onClick={() => handleApprove("ABSENT")}
-                    disabled={loading}
-                    className="w-full sm:w-auto"
-                  >
-                    {loading ? "Processing..." : "Mark Leave"}
-                  </Button>
-                ) : leaveRequest.status === "PENDING" ? (
-                  /* If pending, show approve, loss of pay, and reject buttons (reject on the right) */
-                  <div className="flex flex-col sm:flex-row gap-2 w-full">
-                    <Button
-                      variant="default"
-                      onClick={() => handleApprove("ABSENT")}
-                      disabled={loading}
-                      className="flex-1"
-                    >
-                      {loading ? "Processing..." : "Approve Leave"}
-                    </Button>
-                    <Button
-                      variant="default"
-                      onClick={() => handleApprove("LEAVE")}
-                      disabled={loading}
-                      className="flex-1"
-                    >
-                      {loading ? "Processing..." : "Loss of Pay"}
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      onClick={handleReject}
-                      disabled={loading}
-                      className="flex-1"
-                    >
-                      {loading ? "Processing..." : "Reject"}
-                    </Button>
-                  </div>
-                ) : (
-                  /* If marked as Mark Leave (ABSENT or APPROVED with no attendanceStatus), show only "Loss of Pay" button to switch */
-                  <Button
-                    variant="default"
-                    onClick={() => handleApprove("LEAVE")}
-                    disabled={loading}
-                    className="w-full sm:w-auto"
-                  >
-                    {loading ? "Processing..." : "Loss of Pay"}
-                  </Button>
-                )}
-              </>
-            )}
+          {/* Paid vs Loss of Pay is worked out automatically (2 paid sick/casual days a
+              month). Approved requests need no button: change the type above if needed. */}
+          {leaveRequest.status === "PENDING" && (
+            <div className="flex flex-col sm:flex-row gap-2 w-full">
+              <Button
+                variant="default"
+                onClick={handleApprove}
+                disabled={loading}
+                className="flex-1"
+              >
+                {loading ? "Processing..." : "Approve Leave"}
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={handleReject}
+                disabled={loading}
+                className="flex-1"
+              >
+                {loading ? "Processing..." : "Reject"}
+              </Button>
+            </div>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

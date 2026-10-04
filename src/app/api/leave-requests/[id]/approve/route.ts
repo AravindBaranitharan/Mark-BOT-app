@@ -3,6 +3,8 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { UserRole, LeaveRequestStatus, LeaveType } from "@prisma/client";
+import { MONTHLY_PAID_LEAVE_LIMIT } from "@/lib/leave/policy";
+import { applyLeaveToAttendance } from "@/lib/leave/apply";
 import { publish } from "@/lib/pubsub";
 import { invalidateLeaveRequestsCache } from "@/lib/cache/leave-requests";
 import { sendLeaveApprovedEmail, sendLeaveRejectedEmail } from "@/lib/email/service";
@@ -66,7 +68,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     const body = await request.json();
-    const { approved, rejectionReason, attendanceStatus } = body;
+    const { approved, rejectionReason, leaveType } = body;
 
     if (typeof approved !== "boolean") {
       return NextResponse.json(
@@ -75,9 +77,16 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       );
     }
 
-    // Validate attendanceStatus if provided
-    const validAttendanceStatus =
-      attendanceStatus === "LEAVE" ? "LEAVE" : "ABSENT";
+    // Approvers may reclassify the request (e.g. to earned/compensatory leave),
+    // which staff can't request themselves.
+    if (leaveType !== undefined && !Object.values(LeaveType).includes(leaveType)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid leave type" },
+        { status: 400 },
+      );
+    }
+    const effectiveLeaveType: LeaveType =
+      approved && leaveType ? leaveType : leaveRequest.leaveType;
 
     const status: LeaveRequestStatus = approved ? "APPROVED" : "REJECTED";
 
@@ -85,6 +94,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       where: { id },
       data: {
         status,
+        leaveType: effectiveLeaveType,
         approvedBy: userId,
         approvedAt: new Date(),
         rejectionReason:
@@ -110,116 +120,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     await invalidateLeaveRequestsCache(leaveRequest.userId);
 
-    // If approved, batch attendance upserts and leave balance in one transaction
+    // If approved, write the attendance rows and refresh the monthly balance.
+    // Sick/casual days beyond the monthly paid allowance become Loss of Pay.
+    let totalDays = 0;
+    let lopDays = 0;
     if (approved) {
-      const dates: Date[] = [];
-      const cursor = new Date(leaveRequest.startDate);
-      const endDate = new Date(leaveRequest.endDate);
-      cursor.setHours(0, 0, 0, 0);
-      endDate.setHours(23, 59, 59, 999);
-
-      while (cursor <= endDate) {
-        dates.push(new Date(cursor));
-        cursor.setDate(cursor.getDate() + 1);
-      }
-
-      const isPaidLeave =
-        leaveRequest.leaveType === LeaveType.SICK_LEAVE ||
-        leaveRequest.leaveType === LeaveType.CASUAL_LEAVE ||
-        leaveRequest.leaveType === LeaveType.EARNED_LEAVE ||
-        leaveRequest.leaveType === LeaveType.COMPENSATORY_LEAVE;
-
-      await prisma.$transaction(async (tx) => {
-        // Batch attendance upserts
-        for (const date of dates) {
-          const dateStart = new Date(date);
-          dateStart.setHours(0, 0, 0, 0);
-          await tx.attendance.upsert({
-            where: {
-              userId_date: {
-                userId: leaveRequest.userId,
-                date: dateStart,
-              },
-            },
-            update: {
-              status: validAttendanceStatus as any,
-              leaveRequestId: id,
-            },
-            create: {
-              userId: leaveRequest.userId,
-              date: dateStart,
-              status: validAttendanceStatus as any,
-              leaveRequestId: id,
-            },
-          });
-        }
-
-        // Batch leave balance: one findMany for all affected months, then create/update per month
-        if (isPaidLeave && dates.length > 0) {
-          const monthKeys = Array.from(
-            new Set(dates.map((d) => `${d.getFullYear()}-${d.getMonth() + 1}`)),
-          ).map((key) => {
-            const [y, m] = key.split("-").map(Number);
-            return { year: y, month: m };
-          });
-
-          const existingBalances = await tx.monthlyLeaveBalance.findMany({
-            where: {
-              userId: leaveRequest.userId,
-              OR: monthKeys.map((k) => ({ year: k.year, month: k.month })),
-            },
-          });
-
-          const existingByKey = new Map(
-            existingBalances.map((b) => [`${b.year}-${b.month}`, b]),
-          );
-
-          for (const { year, month } of monthKeys) {
-            const daysInMonth = dates.filter(
-              (d) => d.getFullYear() === year && d.getMonth() + 1 === month,
-            ).length;
-            const key = `${year}-${month}`;
-            const bal = existingByKey.get(key);
-            const paidBefore = bal?.paidLeavesUsed ?? 0;
-            const paidIncrement = Math.min(
-              daysInMonth,
-              Math.max(0, 2 - paidBefore),
-            );
-            const unpaidIncrement = daysInMonth - paidIncrement;
-
-            if (!bal) {
-              await tx.monthlyLeaveBalance.create({
-                data: {
-                  userId: leaveRequest.userId,
-                  year,
-                  month,
-                  paidLeavesUsed: paidIncrement,
-                  unpaidLeavesUsed: unpaidIncrement,
-                },
-              });
-            } else {
-              await tx.monthlyLeaveBalance.update({
-                where: {
-                  userId_year_month: {
-                    userId: leaveRequest.userId,
-                    year,
-                    month,
-                  },
-                },
-                data: {
-                  ...(paidIncrement > 0 && {
-                    paidLeavesUsed: { increment: paidIncrement },
-                  }),
-                  ...(unpaidIncrement > 0 && {
-                    unpaidLeavesUsed: { increment: unpaidIncrement },
-                  }),
-                },
-              });
-            }
-          }
-        }
-      });
+      ({ totalDays, lopDays } = await applyLeaveToAttendance({
+        leaveRequest,
+        leaveType: effectiveLeaveType,
+      }));
     }
+    const allDaysLop = approved && totalDays > 0 && lopDays === totalDays;
+    const someDaysLop = approved && lopDays > 0 && !allDaysLop;
 
     // Create notification for the user (both approved and rejected)
     try {
@@ -256,17 +168,24 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         // Format notification similar to task assignments
         title = isStatusChange
           ? "Leave Request Updated"
-          : validAttendanceStatus === "LEAVE"
+          : allDaysLop
             ? "Leave Request Marked as Loss of Pay"
             : "Leave Request Approved";
 
         message = isStatusChange
-          ? validAttendanceStatus === "LEAVE"
+          ? allDaysLop
             ? `${approverName} updated your leave request to Loss of Pay for ${dateRange}`
             : `${approverName} updated your leave request to Approved Leave for ${dateRange}`
-          : validAttendanceStatus === "LEAVE"
+          : allDaysLop
             ? `${approverName} marked your leave request as Loss of Pay for ${dateRange}`
             : `${approverName} approved your leave request for ${dateRange}`;
+
+        // Beyond the monthly paid allowance the extra days are unpaid
+        if (someDaysLop) {
+          message += `. ${lopDays} of ${totalDays} day(s) exceed your ${MONTHLY_PAID_LEAVE_LIMIT} paid leaves per month and are Loss of Pay`;
+        } else if (allDaysLop && effectiveLeaveType !== LeaveType.LOSS_OF_PAY) {
+          message += `. You have used your ${MONTHLY_PAID_LEAVE_LIMIT} paid leaves for the month`;
+        }
       }
 
       const notification = await prisma.notification.create({
@@ -310,7 +229,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           await sendLeaveApprovedEmail({
             to: userEmail,
             userName: updatedRequest.user?.name || "Team Member",
-            leaveType: leaveRequest.leaveType,
+            leaveType: effectiveLeaveType,
             startDate: startDateStr,
             endDate: endDateStr,
             approverName,
@@ -351,6 +270,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return NextResponse.json({
       success: true,
       data: updatedRequest,
+      meta: { totalDays, lopDays },
     });
   } catch (error) {
     logger.error("Leave request approve/reject error:", error);

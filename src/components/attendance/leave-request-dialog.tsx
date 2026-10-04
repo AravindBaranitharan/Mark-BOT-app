@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { logger } from "@/lib/logger";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -37,6 +37,52 @@ export function LeaveRequestDialog({
     leaveType: "" as LeaveType | "",
     reason: "",
   });
+
+  // Leave types the user may pick for the chosen dates. Staff get Sick/Casual while
+  // paid days remain this month, then only Loss of Pay; null until dates are chosen.
+  const [eligibility, setEligibility] = useState<{
+    allowedTypes: LeaveType[];
+    remainingPaid: number;
+    limit: number;
+  } | null>(null);
+
+  const rangeEnd =
+    leaveDurationType === "single" ? formData.startDate : formData.endDate;
+
+  useEffect(() => {
+    if (!open || !formData.startDate || !rangeEnd || rangeEnd < formData.startDate) {
+      setEligibility(null);
+      return;
+    }
+    let cancelled = false;
+    fetch(
+      `/api/leave-requests/eligibility?startDate=${formData.startDate}&endDate=${rangeEnd}`,
+    )
+      .then((res) => res.json())
+      .then((json) => {
+        if (cancelled || !json.success) return;
+        setEligibility(json.data);
+        // Drop a previously picked type that's no longer allowed for these dates
+        setFormData((prev) =>
+          prev.leaveType && !json.data.allowedTypes.includes(prev.leaveType)
+            ? { ...prev, leaveType: "" }
+            : prev,
+        );
+      })
+      .catch((error) => logger.error("Leave eligibility error:", error));
+    return () => {
+      cancelled = true;
+    };
+  }, [open, formData.startDate, rangeEnd]);
+
+  const leaveTypeLabels: Record<LeaveType, string> = {
+    SICK_LEAVE: "Sick Leave",
+    CASUAL_LEAVE: "Casual Leave",
+    EARNED_LEAVE: "Earned Leave",
+    COMPENSATORY_LEAVE: "Compensatory Leave",
+    LOSS_OF_PAY: "Loss of Pay",
+    OTHER: "Other",
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -188,16 +234,28 @@ export function LeaveRequestDialog({
                 <SelectValue placeholder="Select leave type" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={LeaveType.SICK_LEAVE}>Sick Leave</SelectItem>
-                <SelectItem value={LeaveType.CASUAL_LEAVE}>Casual Leave</SelectItem>
-                <SelectItem value={LeaveType.EARNED_LEAVE}>Earned Leave</SelectItem>
-                <SelectItem value={LeaveType.COMPENSATORY_LEAVE}>
-                  Compensatory Leave
-                </SelectItem>
-                <SelectItem value={LeaveType.LOSS_OF_PAY}>Loss of Pay</SelectItem>
-                <SelectItem value={LeaveType.OTHER}>Other</SelectItem>
+                {(eligibility?.allowedTypes ?? []).map((type) => (
+                  <SelectItem key={type} value={type}>
+                    {leaveTypeLabels[type]}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
+            {!eligibility ? (
+              <p className="text-xs text-muted-foreground">
+                Pick a date to see the leave types available.
+              </p>
+            ) : eligibility.remainingPaid === 0 ? (
+              <p className="text-xs text-red-600">
+                You have used your {eligibility.limit} paid leaves for this month.
+                Further leave is Loss of Pay.
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                {eligibility.remainingPaid} of {eligibility.limit} paid leaves left
+                this month. Days beyond that are Loss of Pay.
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">

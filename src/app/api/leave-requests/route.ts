@@ -10,6 +10,12 @@ import {
   invalidateLeaveRequestsCache,
 } from "@/lib/cache/leave-requests";
 import { publish } from "@/lib/pubsub";
+import { hasPermission } from "@/lib/rbac/guard";
+import {
+  STAFF_EXHAUSTED_TYPES,
+  STAFF_PAID_TYPES,
+  getPaidLeaveAvailability,
+} from "@/lib/leave/eligibility";
 
 // GET /api/leave-requests - Get leave requests
 export async function GET(request: NextRequest) {
@@ -133,13 +139,19 @@ export async function GET(request: NextRequest) {
         },
       });
 
-      // Map leave request ID to attendance status (use first attendance record's status)
-      const seenRequestIds = new Set<string>();
+      // A request is "LEAVE" (Loss of Pay) only when every one of its days is unpaid.
+      // A request with some paid and some Loss of Pay days (the monthly cap kicked in
+      // part-way) is shown as a normal approved leave; its calendar shows the split.
+      const dayCounts = new Map<string, { total: number; lop: number }>();
       attendances.forEach((att) => {
-        if (att.leaveRequestId && !seenRequestIds.has(att.leaveRequestId)) {
-          attendanceStatusMap[att.leaveRequestId] = att.status;
-          seenRequestIds.add(att.leaveRequestId);
-        }
+        if (!att.leaveRequestId) return;
+        const c = dayCounts.get(att.leaveRequestId) ?? { total: 0, lop: 0 };
+        c.total++;
+        if (att.status === "LEAVE") c.lop++;
+        dayCounts.set(att.leaveRequestId, c);
+      });
+      dayCounts.forEach((c, requestId) => {
+        attendanceStatusMap[requestId] = c.lop === c.total ? "LEAVE" : "ABSENT";
       });
     }
 
@@ -245,6 +257,28 @@ export async function POST(request: NextRequest) {
         },
         { status: 400 },
       );
+    }
+
+    // Staff may only request sick/casual leave while paid days remain this month,
+    // and only Loss of Pay once they're used up. Other types are set by approvers.
+    if (!hasPermission(session.user.role as UserRole, "APPROVE_LEAVE_REQUEST")) {
+      const { exhausted, limit } = await getPaidLeaveAvailability(
+        userId,
+        start,
+        end,
+      );
+      const allowed = exhausted ? STAFF_EXHAUSTED_TYPES : STAFF_PAID_TYPES;
+      if (!allowed.includes(leaveType)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: exhausted
+              ? `You have used your ${limit} paid leaves for this month. Please request Loss of Pay.`
+              : "You can only request Sick or Casual leave. Other leave types are assigned by an approver.",
+          },
+          { status: 400 },
+        );
+      }
     }
 
     const leaveRequest = await prisma.leaveRequest.create({

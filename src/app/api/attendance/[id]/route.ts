@@ -7,6 +7,7 @@ import { startOfDay, parseISO, format } from "date-fns";
 import { invalidateAttendanceCache } from "@/lib/cache/attendance";
 import { publish } from "@/lib/pubsub";
 import { hasPermission } from "@/lib/rbac/guard";
+import { rebuildMonthlyBalance } from "@/lib/leave/balance";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -198,6 +199,57 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         },
       },
     });
+
+    // Keep the monthly leave balance in step when a leave day flips between paid and
+    // Loss of Pay (or is linked to / unlinked from a leave request)
+    const statusChanged = !!status && status !== attendance.status;
+    const isLeaveDay = !!(attendance.leaveRequestId || updatedAttendance.leaveRequest);
+    if (isLeaveDay && (statusChanged || leaveRequestId !== undefined)) {
+      const d = new Date(updatedAttendance.date);
+      await rebuildMonthlyBalance(
+        prisma,
+        updatedAttendance.userId,
+        d.getFullYear(),
+        d.getMonth() + 1,
+      );
+    }
+
+    // Tell the staff member when one of their days moves to or from Loss of Pay
+    if (
+      statusChanged &&
+      (status === "LEAVE" || attendance.status === "LEAVE") &&
+      attendance.userId !== userId
+    ) {
+      try {
+        const actor = await prisma.user.findUnique({
+          where: { id: userId },
+          select: { name: true, email: true },
+        });
+        const actorName = actor?.name || actor?.email?.split("@")[0] || "An admin";
+        const label = (s: string) =>
+          s === "LEAVE"
+            ? "Loss of Pay"
+            : s === "ABSENT" && isLeaveDay
+              ? "paid leave"
+              : s.toLowerCase().replace(/_/g, " ");
+        const notification = await prisma.notification.create({
+          data: {
+            userId: attendance.userId,
+            type: "APPROVAL_APPROVED",
+            title: "Attendance Updated",
+            message: `${actorName} changed ${format(new Date(updatedAttendance.date), "MMM d, yyyy")} from ${label(attendance.status)} to ${label(status)}`,
+          },
+        });
+        await publish(`notifications:user:${attendance.userId}`, {
+          notification: {
+            ...notification,
+            createdAt: notification.createdAt.toISOString(),
+          },
+        });
+      } catch (e) {
+        logger.error("Failed to notify attendance change:", e);
+      }
+    }
 
     const dateStr = format(new Date(updatedAttendance.date), "yyyy-MM-dd");
     await invalidateAttendanceCache(updatedAttendance.userId, dateStr, dateStr);

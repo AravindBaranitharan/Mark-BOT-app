@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { UserRole } from "@prisma/client";
+import { MONTHLY_PAID_LEAVE_LIMIT } from "@/lib/leave/policy";
 
 // GET /api/leave-balance - Get monthly leave balance for a user
 export async function GET(request: NextRequest) {
@@ -79,7 +80,10 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const remainingPaidLeaves = Math.max(0, 2 - leaveBalance.paidLeavesUsed);
+    const remainingPaidLeaves = Math.max(
+      0,
+      MONTHLY_PAID_LEAVE_LIMIT - leaveBalance.paidLeavesUsed,
+    );
 
     return NextResponse.json({
       success: true,

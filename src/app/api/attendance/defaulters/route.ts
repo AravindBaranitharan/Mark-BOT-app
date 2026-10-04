@@ -12,14 +12,16 @@ import {
   isWithinInterval,
   parseISO,
   eachDayOfInterval,
-  addDays,
 } from "date-fns";
 
 const SLOT_HOURS = [11, 13, 15, 17, 19];
 
 /**
  * GET /api/attendance/defaulters?month=YYYY-MM
- * Returns list of check-in defaulters for the given month.
+ * GET /api/attendance/defaulters?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD
+ *   (use the same day twice for a single day)
+ * Returns list of check-in defaulters for the given month or date range,
+ * limited to today and earlier.
  * Only Directors and Project Managers.
  * Excludes staff on approved leave or marked ABSENT/LEAVE (loss of pay) for that day.
  * Defaulter = expected to work that day but: no attendance record, or has record but missing login/logout.
@@ -75,13 +77,16 @@ export async function GET(request: NextRequest) {
       end = endOfDay(parseISO(endStr));
     }
 
-    // Only show defaulters from tomorrow onward (no past dates)
-    const tomorrow = startOfDay(addDays(new Date(), 1));
-    if (end < tomorrow) {
+    // Defaulters are for days that have started: today and earlier. A future
+    // day has no attendance yet, so every staff member would show up as a
+    // defaulter. (This used to be inverted: it dropped everything before
+    // tomorrow, so today and past days could never be listed.)
+    const todayEnd = endOfDay(new Date());
+    if (start > todayEnd) {
       return NextResponse.json({ success: true, data: [] });
     }
-    if (start < tomorrow) {
-      start = tomorrow;
+    if (end > todayEnd) {
+      end = todayEnd;
     }
 
     // Active staff (exclude CLIENT)

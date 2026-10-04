@@ -82,6 +82,7 @@ import {
   FileText,
   Trash2,
   Loader2,
+  CalendarDays,
 } from "lucide-react";
 import {
   format,
@@ -104,7 +105,7 @@ import { toast } from "sonner";
 import { formatDateLocal, isSameDayLocal, parseDateLocal } from "@/lib/utils";
 
 import { MarkAttendanceDialog } from "@/components/attendance/mark-attendance-dialog";
-import { UserAttendanceDrawer } from "@/components/attendance/user-attendance-drawer";
+import { StaffLeaveCalendar } from "@/components/attendance/staff-leave-calendar";
 import { RequestStatusSection } from "@/components/attendance/request-status-section";
 import { AttendanceCard } from "@/components/dashboard/attendance-card";
 import { AttendanceSummaryCard } from "@/components/dashboard/attendance-summary-card";
@@ -120,7 +121,6 @@ export default function AttendancePage() {
   const [users, setUsers] = useState<any[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<string>("all");
   const [selectedDate, setSelectedDate] = useState<Date | null>(new Date()); // Initialize to today
-  const [selectedUserForDrawer, setSelectedUserForDrawer] = useState<any>(null);
   const [dateRange, setDateRange] = useState<{
     from: Date | undefined;
     to: Date | undefined;
@@ -160,6 +160,16 @@ export default function AttendancePage() {
   >([]);
   const [defaultersLoading, setDefaultersLoading] = useState(false);
   const [defaultersMonth, setDefaultersMonth] = useState<Date>(() => startOfMonth(new Date()));
+  // Defaulters default to today only; the user can switch to a picked date
+  // (calendar modal) or the whole month
+  const [defaultersView, setDefaultersView] = useState<
+    "today" | "date" | "month"
+  >("today");
+  const [defaultersDate, setDefaultersDate] = useState<Date>(() =>
+    startOfDay(new Date()),
+  );
+  const [defaultersDateDialogOpen, setDefaultersDateDialogOpen] =
+    useState(false);
   const [excusingRowKey, setExcusingRowKey] = useState<string | null>(null);
 
   // Dialog states
@@ -170,7 +180,6 @@ export default function AttendancePage() {
   const [bulkMarkDate, setBulkMarkDate] = useState<string>(() => format(new Date(), "yyyy-MM-dd"));
   const [bulkMarkStatus, setBulkMarkStatus] = useState<string>("PRESENT");
   const [bulkMarking, setBulkMarking] = useState(false);
-  const [userDrawerOpen, setUserDrawerOpen] = useState(false);
   const [leaveRequestDetailDialogOpen, setLeaveRequestDetailDialogOpen] =
     useState(false);
   const [selectedLeaveRequest, setSelectedLeaveRequest] = useState<any>(null);
@@ -200,7 +209,6 @@ export default function AttendancePage() {
       leaveDialogOpen ||
       markAttendanceDialogOpen ||
       bulkMarkOpen ||
-      userDrawerOpen ||
       leaveRequestDetailDialogOpen;
 
     // When dialog closes, refresh data to get latest state from other users
@@ -326,7 +334,6 @@ export default function AttendancePage() {
     leaveDialogOpen,
     markAttendanceDialogOpen,
     bulkMarkOpen,
-    userDrawerOpen,
     leaveRequestDetailDialogOpen,
     status,
     isAdmin,
@@ -668,13 +675,22 @@ export default function AttendancePage() {
     }
   }, [selectedMonth, isAdmin, status]);
 
-  // Fetch check-in defaulters for the chosen month (Directors/PMs only)
+  // Fetch check-in defaulters for today (default), a picked date, or a month
+  // (Directors/PMs only)
   const fetchDefaulters = useCallback(async () => {
     if (status !== "authenticated" || !isAdmin) return;
     setDefaultersLoading(true);
     try {
-      const monthKey = format(defaultersMonth, "yyyy-MM");
-      const res = await fetch(`/api/attendance/defaulters?month=${monthKey}`);
+      let query: string;
+      if (defaultersView === "month") {
+        query = `month=${format(defaultersMonth, "yyyy-MM")}`;
+      } else {
+        // A single day is a range whose start and end are the same date
+        const day = defaultersView === "today" ? new Date() : defaultersDate;
+        const dayKey = format(day, "yyyy-MM-dd");
+        query = `startDate=${dayKey}&endDate=${dayKey}`;
+      }
+      const res = await fetch(`/api/attendance/defaulters?${query}`);
       const json = await safeParseJson<{
         success?: boolean;
         data?: {
@@ -704,7 +720,7 @@ export default function AttendancePage() {
     } finally {
       setDefaultersLoading(false);
     }
-  }, [defaultersMonth, isAdmin, status]);
+  }, [defaultersView, defaultersDate, defaultersMonth, isAdmin, status]);
 
   useEffect(() => {
     if (status === "authenticated" && isAdmin) {
@@ -1251,17 +1267,10 @@ export default function AttendancePage() {
     }
   };
 
+  // Clicking a staff row switches the Staff Member filter, which shows that person's calendar
   const handleUserSelect = (userId: string) => {
-    if (userId === "all") {
-      setSelectedUserForDrawer(null);
-      setUserDrawerOpen(false);
-      return;
-    }
-    const user = users.find((u) => u.id === userId);
-    if (user) {
-      setSelectedUserForDrawer(user);
-      setUserDrawerOpen(true);
-    }
+    setSelectedUserId(userId);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleBulkMark = async () => {
@@ -1887,10 +1896,7 @@ export default function AttendancePage() {
                     <Label>Staff Member</Label>
                     <Select
                       value={selectedUserId}
-                      onValueChange={(value) => {
-                        setSelectedUserId(value);
-                        handleUserSelect(value);
-                      }}
+                      onValueChange={setSelectedUserId}
                     >
                       <SelectTrigger>
                         <SelectValue placeholder="All staff" />
@@ -1917,6 +1923,37 @@ export default function AttendancePage() {
               </CardContent>
             </Card>
 
+            {selectedUserId !== "all" ? (
+              /* A specific employee is selected: show only their calendar */
+              <Card>
+                <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
+                  <div className="space-y-1.5">
+                    <CardTitle className="flex items-center gap-2 text-lg">
+                      <User className="h-5 w-5" aria-hidden="true" />
+                      {users.find((u) => u.id === selectedUserId)?.name ||
+                        users.find((u) => u.id === selectedUserId)?.email ||
+                        "Staff member"}
+                    </CardTitle>
+                    <CardDescription>
+                      Leave calendar and monthly totals. Paid leave is limited to
+                      2 days a month (sick and casual); any extra leave is Loss
+                      of Pay.
+                    </CardDescription>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setSelectedUserId("all")}
+                  >
+                    Back to all staff
+                  </Button>
+                </CardHeader>
+                <CardContent>
+                  <StaffLeaveCalendar userId={selectedUserId} canEdit={isAdmin} />
+                </CardContent>
+              </Card>
+            ) : (
+              <>
             {/* Month-wise Statistics */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -2153,14 +2190,20 @@ export default function AttendancePage() {
                             {staffWithAttendance.map(({ user, attendance }) => (
                               <div
                                 key={user.id}
-                                className="flex items-center justify-between p-3 border rounded-lg"
+                                className="relative flex items-center justify-between p-3 border rounded-lg transition-colors hover:bg-accent/50"
                               >
                                 <div className="flex-1 min-w-0 flex flex-col justify-center">
                                   <div className="flex items-center gap-2">
                                     <User className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                                    <p className="font-medium text-sm truncate">
+                                    {/* Stretched button: the whole row opens the staff leave calendar */}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleUserSelect(user.id)}
+                                      aria-label={`Open leave calendar for ${user.name || user.email || "staff member"}`}
+                                      className="font-medium text-sm truncate text-left hover:underline focus-visible:outline-none focus-visible:underline after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                                    >
                                       {user.name || user.email || "Unknown"}
-                                    </p>
+                                    </button>
                                   </div>
                                   {attendance && (
                                     <div className="space-y-1.5 mt-2">
@@ -2237,7 +2280,7 @@ export default function AttendancePage() {
                                     </div>
                                   )}
                                 </div>
-                                <div className="ml-2 flex-shrink-0 flex items-center gap-2">
+                                <div className="relative z-10 ml-2 flex-shrink-0 flex items-center gap-2">
                                   {/* Show badge only if user is marked (has attendance record) */}
                                   {attendance && getStatusBadge(attendance) && (
                                     <div className="flex items-center">
@@ -2251,6 +2294,7 @@ export default function AttendancePage() {
                                         variant="ghost"
                                         size="sm"
                                         className="h-8 w-8 p-0"
+                                        aria-label={`Mark attendance for ${user.name || user.email || "staff member"}`}
                                       >
                                         <MoreVertical className="h-4 w-4" />
                                       </Button>
@@ -2520,111 +2564,6 @@ export default function AttendancePage() {
                                           </Button>
                                           <Button
                                             size="sm"
-                                            variant="default"
-                                            onClick={async (e) => {
-                                              e.stopPropagation();
-                                              try {
-                                                const response = await fetch(
-                                                  `/api/leave-requests/${request.id}/approve`,
-                                                  {
-                                                    method: "PATCH",
-                                                    headers: {
-                                                      "Content-Type":
-                                                        "application/json",
-                                                    },
-                                                    body: JSON.stringify({
-                                                      approved: true,
-                                                      attendanceStatus: "LEAVE",
-                                                    }),
-                                                  },
-                                                );
-                                                const json =
-                                                  await safeParseJson<{
-                                                    success?: boolean;
-                                                    data?: unknown;
-                                                  }>(response);
-                                                if (json.success) {
-                                                  // Update the local state
-                                                  setAllLeaveRequests((prev) =>
-                                                    prev.map((req) =>
-                                                      req.id === request.id
-                                                        ? {
-                                                            ...req,
-                                                            status: "APPROVED",
-                                                            attendanceStatus:
-                                                              "LEAVE",
-                                                          }
-                                                        : req,
-                                                    ),
-                                                  );
-                                                  // Also update month leave requests if it exists there
-                                                  setMonthLeaveRequests(
-                                                    (prev) =>
-                                                      prev.map((req) =>
-                                                        req.id === request.id
-                                                          ? {
-                                                              ...req,
-                                                              status:
-                                                                "APPROVED",
-                                                              attendanceStatus:
-                                                                "LEAVE",
-                                                            }
-                                                          : req,
-                                                      ),
-                                                  );
-                                                  toast.success(
-                                                    "Leave marked as Loss of Pay",
-                                                  );
-                                                  // Refresh month attendance to reflect the changes
-                                                  const monthStart =
-                                                    startOfMonth(selectedMonth);
-                                                  const monthEnd =
-                                                    endOfMonth(selectedMonth);
-                                                  const params =
-                                                    new URLSearchParams({
-                                                      startDate:
-                                                        monthStart.toISOString(),
-                                                      endDate:
-                                                        monthEnd.toISOString(),
-                                                    });
-                                                  fetch(
-                                                    `/api/attendance?${params.toString()}`,
-                                                  )
-                                                    .then(async (res) =>
-                                                      safeParseJson<{
-                                                        success?: boolean;
-                                                        data?: unknown[];
-                                                      }>(res),
-                                                    )
-                                                    .then((json) => {
-                                                      if (json.success) {
-                                                        setMonthAttendances(
-                                                          json.data || [],
-                                                        );
-                                                      }
-                                                    });
-                                                } else {
-                                                  toast.error(
-                                                    (json as { error?: string })
-                                                      .error ||
-                                                      "Failed to mark leave as Loss of Pay",
-                                                  );
-                                                }
-                                              } catch (error) {
-                                                logger.error(
-                                                  "Failed to mark leave as Loss of Pay:",
-                                                  error,
-                                                );
-                                                toast.error(
-                                                  "Failed to mark leave as Loss of Pay",
-                                                );
-                                              }
-                                            }}
-                                          >
-                                            Loss of Pay
-                                          </Button>
-                                          <Button
-                                            size="sm"
                                             variant="destructive"
                                             onClick={async (e) => {
                                               e.stopPropagation();
@@ -2724,216 +2663,6 @@ export default function AttendancePage() {
                                             Reject
                                           </Button>
                                         </>
-                                      ) : request.status === "APPROVED" ? (
-                                        // Show action buttons based on attendanceStatus
-                                        request.attendanceStatus === "LEAVE" ? (
-                                          // If Loss of Pay, show "Approve Leave" button
-                                          <Button
-                                            size="sm"
-                                            variant="default"
-                                            onClick={async (e) => {
-                                              e.stopPropagation();
-                                              try {
-                                                const response = await fetch(
-                                                  `/api/leave-requests/${request.id}/approve`,
-                                                  {
-                                                    method: "PATCH",
-                                                    headers: {
-                                                      "Content-Type":
-                                                        "application/json",
-                                                    },
-                                                    body: JSON.stringify({
-                                                      approved: true,
-                                                      attendanceStatus:
-                                                        "ABSENT",
-                                                    }),
-                                                  },
-                                                );
-                                                const json =
-                                                  await safeParseJson<{
-                                                    success?: boolean;
-                                                    data?: unknown;
-                                                  }>(response);
-                                                if (json.success) {
-                                                  // Update the local state
-                                                  setAllLeaveRequests((prev) =>
-                                                    prev.map((req) =>
-                                                      req.id === request.id
-                                                        ? {
-                                                            ...req,
-                                                            attendanceStatus:
-                                                              "ABSENT",
-                                                          }
-                                                        : req,
-                                                    ),
-                                                  );
-                                                  setMonthLeaveRequests(
-                                                    (prev) =>
-                                                      prev.map((req) =>
-                                                        req.id === request.id
-                                                          ? {
-                                                              ...req,
-                                                              attendanceStatus:
-                                                                "ABSENT",
-                                                            }
-                                                          : req,
-                                                      ),
-                                                  );
-                                                  toast.success(
-                                                    "Leave status updated to Approved",
-                                                  );
-                                                  // Refresh month attendance
-                                                  const monthStart =
-                                                    startOfMonth(selectedMonth);
-                                                  const monthEnd =
-                                                    endOfMonth(selectedMonth);
-                                                  const params =
-                                                    new URLSearchParams({
-                                                      startDate:
-                                                        monthStart.toISOString(),
-                                                      endDate:
-                                                        monthEnd.toISOString(),
-                                                    });
-                                                  fetch(
-                                                    `/api/attendance?${params.toString()}`,
-                                                  )
-                                                    .then(async (res) =>
-                                                      safeParseJson<{
-                                                        success?: boolean;
-                                                        data?: unknown[];
-                                                      }>(res),
-                                                    )
-                                                    .then((json) => {
-                                                      if (json.success) {
-                                                        setMonthAttendances(
-                                                          json.data || [],
-                                                        );
-                                                      }
-                                                    });
-                                                } else {
-                                                  toast.error(
-                                                    (json as { error?: string })
-                                                      .error ||
-                                                      "Failed to update leave request",
-                                                  );
-                                                }
-                                              } catch (error) {
-                                                logger.error(
-                                                  "Failed to update leave request:",
-                                                  error,
-                                                );
-                                                toast.error(
-                                                  "Failed to update leave request",
-                                                );
-                                              }
-                                            }}
-                                          >
-                                            Approve Leave
-                                          </Button>
-                                        ) : (
-                                          // If not Loss of Pay (ABSENT or null), show "Loss of Pay" button
-                                          <Button
-                                            size="sm"
-                                            variant="default"
-                                            onClick={async (e) => {
-                                              e.stopPropagation();
-                                              try {
-                                                const response = await fetch(
-                                                  `/api/leave-requests/${request.id}/approve`,
-                                                  {
-                                                    method: "PATCH",
-                                                    headers: {
-                                                      "Content-Type":
-                                                        "application/json",
-                                                    },
-                                                    body: JSON.stringify({
-                                                      approved: true,
-                                                      attendanceStatus: "LEAVE",
-                                                    }),
-                                                  },
-                                                );
-                                                const json =
-                                                  await safeParseJson<{
-                                                    success?: boolean;
-                                                    data?: unknown;
-                                                  }>(response);
-                                                if (json.success) {
-                                                  // Update the local state
-                                                  setAllLeaveRequests((prev) =>
-                                                    prev.map((req) =>
-                                                      req.id === request.id
-                                                        ? {
-                                                            ...req,
-                                                            attendanceStatus:
-                                                              "LEAVE",
-                                                          }
-                                                        : req,
-                                                    ),
-                                                  );
-                                                  setMonthLeaveRequests(
-                                                    (prev) =>
-                                                      prev.map((req) =>
-                                                        req.id === request.id
-                                                          ? {
-                                                              ...req,
-                                                              attendanceStatus:
-                                                                "LEAVE",
-                                                            }
-                                                          : req,
-                                                      ),
-                                                  );
-                                                  toast.success(
-                                                    "Leave marked as Loss of Pay",
-                                                  );
-                                                  // Refresh month attendance
-                                                  const monthStart =
-                                                    startOfMonth(selectedMonth);
-                                                  const monthEnd =
-                                                    endOfMonth(selectedMonth);
-                                                  const params =
-                                                    new URLSearchParams({
-                                                      startDate:
-                                                        monthStart.toISOString(),
-                                                      endDate:
-                                                        monthEnd.toISOString(),
-                                                    });
-                                                  fetch(
-                                                    `/api/attendance?${params.toString()}`,
-                                                  )
-                                                    .then(async (res) =>
-                                                      safeParseJson<{
-                                                        success?: boolean;
-                                                        data?: unknown[];
-                                                      }>(res),
-                                                    )
-                                                    .then((json) => {
-                                                      if (json.success) {
-                                                        setMonthAttendances(
-                                                          json.data || [],
-                                                        );
-                                                      }
-                                                    });
-                                                } else {
-                                                  toast.error(
-                                                    (json as { error?: string })
-                                                      .error ||
-                                                      "Failed to update leave request",
-                                                  );
-                                                }
-                                              } catch (error) {
-                                                logger.error(
-                                                  "Failed to update leave request:",
-                                                  error,
-                                                );
-                                                toast.error(
-                                                  "Failed to update leave request",
-                                                );
-                                              }
-                                            }}
-                                          >
-                                            Loss of Pay
-                                          </Button>
-                                        )
                                       ) : (
                                         <span className="text-sm text-muted-foreground">
                                           {request.status === "APPROVED"
@@ -2955,7 +2684,7 @@ export default function AttendancePage() {
               </TabsContent>
             </Tabs>
 
-            {/* Check-in defaulters – month-wise list; excuse = prior permission so they are removed from list */}
+            {/* Check-in defaulters – today by default, or a picked date / month; excuse = prior permission so they are removed from list */}
             <Card className="mt-6">
               <CardHeader>
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -2965,39 +2694,132 @@ export default function AttendancePage() {
                       Check-in defaulters
                     </CardTitle>
                     <CardDescription>
-                      Staff who missed login, logout, or check-ins. Only dates
-                      from tomorrow onward are shown (no past dates). Excludes
-                      anyone on approved leave or marked absent / loss of pay.
-                      Use &quot;Excuse&quot; for prior permission.
+                      Staff who missed login, logout, or check-ins on{" "}
+                      <span className="font-medium text-foreground">
+                        {defaultersView === "today"
+                          ? `today (${format(new Date(), "EEE, MMM d")})`
+                          : defaultersView === "date"
+                            ? format(defaultersDate, "EEE, MMM d, yyyy")
+                            : format(defaultersMonth, "MMMM yyyy")}
+                      </span>
+                      . Excludes anyone on approved leave or marked absent /
+                      loss of pay. Use &quot;Excuse&quot; for prior permission.
                     </CardDescription>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        setDefaultersMonth((d) => subMonths(d, 1))
-                      }
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <div
+                      role="group"
+                      aria-label="Defaulters range"
+                      className="inline-flex items-center gap-0.5 rounded-md border p-0.5"
                     >
-                      <ChevronLeft className="h-4 w-4" />
-                    </Button>
-                    <span className="text-sm font-medium min-w-[8rem] text-center">
-                      {format(defaultersMonth, "MMMM yyyy")}
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        setDefaultersMonth((d) => addMonths(d, 1))
-                      }
-                      disabled={
-                        isSameMonth(defaultersMonth, new Date()) ||
-                        isAfter(defaultersMonth, new Date())
-                      }
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </Button>
+                      {(
+                        [
+                          { id: "today", label: "Today" },
+                          { id: "date", label: "Pick date" },
+                          { id: "month", label: "Month" },
+                        ] as const
+                      ).map((option) => (
+                        <Button
+                          key={option.id}
+                          type="button"
+                          size="sm"
+                          variant={
+                            defaultersView === option.id ? "default" : "ghost"
+                          }
+                          aria-pressed={defaultersView === option.id}
+                          className="h-7 px-3"
+                          onClick={() => {
+                            setDefaultersView(option.id);
+                            if (option.id === "date") {
+                              setDefaultersDateDialogOpen(true);
+                            }
+                          }}
+                        >
+                          {option.label}
+                        </Button>
+                      ))}
+                    </div>
+                    {defaultersView === "date" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setDefaultersDateDialogOpen(true)}
+                      >
+                        <CalendarDays className="h-4 w-4 mr-2" />
+                        {format(defaultersDate, "EEE, MMM d, yyyy")}
+                      </Button>
+                    )}
+                    {defaultersView === "month" && (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label="Previous month"
+                          onClick={() =>
+                            setDefaultersMonth((d) => subMonths(d, 1))
+                          }
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                        </Button>
+                        <span className="text-sm font-medium min-w-[8rem] text-center">
+                          {format(defaultersMonth, "MMMM yyyy")}
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label="Next month"
+                          onClick={() =>
+                            setDefaultersMonth((d) => addMonths(d, 1))
+                          }
+                          disabled={
+                            isSameMonth(defaultersMonth, new Date()) ||
+                            isAfter(defaultersMonth, new Date())
+                          }
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </Button>
+                      </>
+                    )}
                   </div>
+                  {/* Calendar modal: pick the day to review (no future days) */}
+                  <Dialog
+                    open={defaultersDateDialogOpen}
+                    onOpenChange={setDefaultersDateDialogOpen}
+                  >
+                    <DialogContent
+                      className="sm:max-w-[360px]"
+                      aria-describedby={undefined}
+                    >
+                      <DialogHeader>
+                        <DialogTitle>Select a date</DialogTitle>
+                      </DialogHeader>
+                      <div className="flex justify-center">
+                        <Calendar
+                          mode="single"
+                          selected={defaultersDate}
+                          defaultMonth={defaultersDate}
+                          disabled={{ after: new Date() }}
+                          onSelect={(day) => {
+                            if (!day) return;
+                            setDefaultersDate(startOfDay(day));
+                            setDefaultersView("date");
+                            setDefaultersDateDialogOpen(false);
+                          }}
+                        />
+                      </div>
+                      <DialogFooter>
+                        <Button
+                          variant="outline"
+                          onClick={() => {
+                            setDefaultersView("today");
+                            setDefaultersDateDialogOpen(false);
+                          }}
+                        >
+                          Back to today
+                        </Button>
+                      </DialogFooter>
+                    </DialogContent>
+                  </Dialog>
                 </div>
               </CardHeader>
               <CardContent>
@@ -3042,7 +2864,11 @@ export default function AttendancePage() {
                               colSpan={11}
                               className="text-center py-8 text-muted-foreground"
                             >
-                              No defaulters for this month.
+                              {defaultersView === "today"
+                                ? "No defaulters today."
+                                : defaultersView === "date"
+                                  ? `No defaulters on ${format(defaultersDate, "MMM d, yyyy")}.`
+                                  : "No defaulters for this month."}
                             </TableCell>
                           </TableRow>
                         ) : (
@@ -3142,6 +2968,8 @@ export default function AttendancePage() {
                 )}
               </CardContent>
             </Card>
+              </>
+            )}
           </div>
         ) : null}
 
@@ -3202,13 +3030,6 @@ export default function AttendancePage() {
             fetchDefaulters();
           }}
         />
-        {selectedUserForDrawer && (
-          <UserAttendanceDrawer
-            open={userDrawerOpen}
-            onOpenChange={setUserDrawerOpen}
-            user={selectedUserForDrawer}
-          />
-        )}
 
         {/* Bulk Mark Attendance Dialog */}
         <Dialog open={bulkMarkOpen} onOpenChange={setBulkMarkOpen}>
