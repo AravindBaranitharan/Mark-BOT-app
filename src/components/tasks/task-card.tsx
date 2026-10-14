@@ -10,6 +10,7 @@ import {
   Camera,
   CircleCheck,
   Clapperboard,
+  FileText,
   MessageSquare,
 } from "lucide-react";
 import { format } from "date-fns";
@@ -25,6 +26,7 @@ import { getDueInfo, type DueTone } from "./dates";
 import { PRIORITY_META } from "./priority";
 import { formatShootDate, isInactiveShoot } from "./shoot-utils";
 import { CARD_DESCRIPTION_MAX_WORDS, truncateWords } from "./text-utils";
+import { topicMonthLabel } from "./topics-field";
 
 const SORT_TRANSITION = {
   duration: 150,
@@ -59,6 +61,8 @@ export function TaskCardBody({
   const firstShoot = shoots[0];
   const reels = task.reels ?? [];
   const firstReel = reels[0];
+  const topics = task.topics ?? [];
+  const firstTopic = topics[0];
   const comments = task.commentCount ?? 0;
   const descriptionPreview = task.description
     ? truncateWords(task.description, CARD_DESCRIPTION_MAX_WORDS)
@@ -183,6 +187,37 @@ export function TaskCardBody({
                       <span className="opacity-70">
                         {" "}
                         · {formatShootDate(shoot.date)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </TooltipContent>
+            </Tooltip>
+          ) : null}
+          {firstTopic ? (
+            <Tooltip delayDuration={400}>
+              <TooltipTrigger asChild>
+                <span className="inline-flex min-w-0 items-center gap-1 rounded bg-muted px-1.5 py-px leading-5">
+                  <FileText className="size-3.5 shrink-0" aria-hidden />
+                  <span className="truncate">{firstTopic.title}</span>
+                  {topics.length > 1 ? (
+                    <span className="shrink-0 font-medium tabular-nums">
+                      +{topics.length - 1}
+                    </span>
+                  ) : null}
+                  <span className="sr-only">
+                    {topics.length === 1 ? "tagged topic" : "tagged topics"}
+                  </span>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="max-w-72">
+                <ul className="space-y-0.5">
+                  {topics.map((topic) => (
+                    <li key={topic.id}>
+                      {topic.title}
+                      <span className="opacity-70">
+                        {" "}
+                        · {topicMonthLabel(topic.month)}
                       </span>
                     </li>
                   ))}
@@ -324,6 +359,9 @@ function SortableTaskCardImpl({
       : null,
     (task.reels ?? []).length > 0
       ? `reels ${(task.reels ?? []).map((r) => r.title).join(", ")}`
+      : null,
+    (task.topics ?? []).length > 0
+      ? `topics ${(task.topics ?? []).map((t) => t.title).join(", ")}`
       : null,
     carried ? "carried over from an earlier week" : null,
     inDoneLane ? "completed" : null,

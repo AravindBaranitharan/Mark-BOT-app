@@ -7,9 +7,11 @@ import { ensureBoardColumns } from "@/lib/board/defaults";
 import { requireBoardAccess } from "@/lib/board/guard";
 import {
   boardReelSelect,
+  boardTopicSelect,
   boardShootSelect,
   boardTaskInclude,
   serializeReel,
+  serializeTopic,
   serializeColumn,
   serializeShoot,
   serializeTask,
@@ -58,7 +60,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }
     const isCurrent = viewedWeek.getTime() === thisWeek.getTime();
 
-    const [client, columns, tasks, assignable, shootOptions, reelRows, pastWeekRows] =
+    const [client, columns, tasks, assignable, shootOptions, reelRows, topicRows, pastWeekRows] =
       await Promise.all([
       prisma.client.findUnique({
         where: { id: clientId },
@@ -87,6 +89,12 @@ export async function GET(request: NextRequest, context: RouteContext) {
         take: 100,
         select: boardReelSelect,
       }),
+      prisma.clientTopic.findMany({
+        where: { clientId },
+        orderBy: [{ month: "desc" }, { name: "asc" }],
+        take: 100,
+        select: boardTopicSelect,
+      }),
       prisma.boardTask.groupBy({
         by: ["weekStart"],
         where: { clientId, weekStart: { lt: thisWeek } },
@@ -113,6 +121,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       assignableUsers: assignable.map(toBoardUser),
       shootOptions: shootOptions.map(serializeShoot),
       reelOptions: reelRows.map(serializeReel),
+      topicOptions: topicRows.map(serializeTopic),
       week: {
         start: weekKey(viewedWeek),
         end: weekKey(weekEnd(viewedWeek)),

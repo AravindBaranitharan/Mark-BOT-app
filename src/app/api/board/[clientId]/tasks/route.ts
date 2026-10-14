@@ -10,6 +10,7 @@ import { createTaskSchema } from "@/lib/board/schemas";
 import { boardTaskInclude, serializeTask } from "@/lib/board/serialize";
 import { checkShootsBelongToClient, shootConnect } from "@/lib/board/shoots";
 import { checkReelsBelongToClient, reelConnect } from "@/lib/board/reels";
+import { checkTopicsBelongToClient, topicConnect } from "@/lib/board/topics";
 import { currentWeekStart } from "@/lib/board/weeks";
 
 type RouteContext = { params: Promise<{ clientId: string }> };
@@ -58,6 +59,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const reelError = await checkReelsBelongToClient(clientId, reelIds);
     if (reelError) return apiError(400, reelError);
 
+    const topicIds = input.topicIds ?? [];
+    const topicError = await checkTopicsBelongToClient(clientId, topicIds);
+    if (topicError) return apiError(400, topicError);
+
     const last = await prisma.boardTask.aggregate({
       where: { columnId: column.id },
       _max: { position: true },
@@ -82,6 +87,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
         }),
         ...(reelIds.length > 0 && {
           reels: { connect: reelConnect(reelIds) },
+        }),
+        ...(topicIds.length > 0 && {
+          topics: { connect: topicConnect(topicIds) },
         }),
       },
       include: boardTaskInclude,

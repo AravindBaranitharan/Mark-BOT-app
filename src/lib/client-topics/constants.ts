@@ -1,0 +1,71 @@
+// Shared by API routes and client components — keep free of Node-only imports.
+
+export const TOPIC_STATUSES = [
+  { value: "draft", label: "Draft", badge: "bg-gray-100 text-gray-700" },
+  { value: "in_review", label: "In Review", badge: "bg-blue-100 text-blue-800" },
+  { value: "approved", label: "Approved", badge: "bg-green-100 text-green-800" },
+  {
+    value: "changes_requested",
+    label: "Changes Requested",
+    badge: "bg-amber-100 text-amber-800",
+  },
+  { value: "rejected", label: "Rejected", badge: "bg-red-100 text-red-800" },
+  { value: "on_hold", label: "On Hold", badge: "bg-purple-100 text-purple-800" },
+] as const;
+
+export type TopicStatus = (typeof TOPIC_STATUSES)[number]["value"];
+
+export const TOPIC_STATUS_VALUES = TOPIC_STATUSES.map((s) => s.value) as [
+  TopicStatus,
+  ...TopicStatus[],
+];
+
+export const DEFAULT_TOPIC_STATUS: TopicStatus = "draft";
+
+export function getTopicStatus(value: string | null | undefined) {
+  return TOPIC_STATUSES.find((s) => s.value === value) ?? TOPIC_STATUSES[0];
+}
+
+/**
+ * Map free text from a spreadsheet ("In-Review", "request to be changed",
+ * "Change requested") onto a known status. Returns null when unrecognised so
+ * the caller can fall back to the default.
+ */
+export function parseTopicStatus(raw: unknown): TopicStatus | null {
+  if (typeof raw !== "string") return null;
+  const key = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (!key) return null;
+  if (TOPIC_STATUS_VALUES.includes(key as TopicStatus)) return key as TopicStatus;
+
+  const aliases: Record<string, TopicStatus> = {
+    review: "in_review",
+    under_review: "in_review",
+    pending: "in_review",
+    accepted: "approved",
+    change_requested: "changes_requested",
+    request_changes: "changes_requested",
+    requested_changes: "changes_requested",
+    request_to_be_changed: "changes_requested",
+    needs_changes: "changes_requested",
+    declined: "rejected",
+    hold: "on_hold",
+  };
+  return aliases[key] ?? null;
+}
+
+export const MONTH_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+export const MAX_SCRIPT_LENGTH = 50000;
+
+/** Script statuses a script writer (without manager rights) may set on their own topic. */
+export const WRITER_SCRIPT_STATUSES: readonly string[] = ["draft", "in_review"];
+export const MAX_TOPIC_NAME = 300;
+export const MAX_TOPIC_TYPE = 60;
+
+/** A user shown on a topic, e.g. its script writer. */
+export interface TopicPerson {
+  id: string;
+  name: string | null;
+  email: string;
+  avatar: string | null;
+}

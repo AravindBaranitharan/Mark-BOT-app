@@ -11,6 +11,7 @@ import type {
   BoardDTO,
   BoardPriority,
   BoardReelRef,
+  BoardTopicRef,
   BoardShootRef,
   BoardTaskDTO,
   BoardUser,
@@ -47,6 +48,8 @@ export interface TaskPatch {
   shootIds?: string[];
   /** Replaces the whole list; [] clears it */
   reelIds?: string[];
+  /** Replaces the whole list; [] clears it */
+  topicIds?: string[];
 }
 
 export interface NewTaskInput {
@@ -58,6 +61,7 @@ export interface NewTaskInput {
   assigneeId?: string | null;
   shootIds?: string[];
   reelIds?: string[];
+  topicIds?: string[];
   columnId: string;
 }
 
@@ -138,6 +142,21 @@ function pickReels(
   return ids
     .map((id) => pool.get(id))
     .filter((r): r is BoardReelRef => r != null);
+}
+
+/** Same as pickShoots, for client topics. */
+function pickTopics(
+  board: UiBoard,
+  ids: string[],
+  own: BoardTopicRef[] = [],
+): BoardTopicRef[] {
+  const pool = new Map<string, BoardTopicRef>();
+  for (const topic of board.topicOptions ?? []) pool.set(topic.id, topic);
+  for (const topic of own) pool.set(topic.id, topic);
+  return ids
+    .map((id) => pool.get(id))
+    .filter((t): t is BoardTopicRef => t != null)
+    .sort((a, b) => b.month.localeCompare(a.month));
 }
 
 /** "YYYY-MM-DD" check for the ?week= parameter */
@@ -450,6 +469,7 @@ export function useBoard(me: BoardUser | null) {
         commentCount: 0,
         shoots: pickShoots(current, input.shootIds ?? []),
         reels: pickReels(current, input.reelIds ?? []),
+        topics: pickTopics(current, input.topicIds ?? []),
         weekStart: current.week.start,
         createdWeekStart: current.week.start,
         locked: false,
@@ -476,6 +496,7 @@ export function useBoard(me: BoardUser | null) {
               assigneeId,
               shootIds: input.shootIds ?? [],
               reelIds: input.reelIds ?? [],
+              topicIds: input.topicIds ?? [],
               columnId: column.id,
             },
           }),
@@ -506,6 +527,8 @@ export function useBoard(me: BoardUser | null) {
               next.shoots = pickShoots(b, patch.shootIds, t.shoots ?? []);
             if (patch.reelIds !== undefined)
               next.reels = pickReels(b, patch.reelIds, t.reels ?? []);
+            if (patch.topicIds !== undefined)
+              next.topics = pickTopics(b, patch.topicIds, t.topics ?? []);
             if (patch.assigneeId !== undefined) {
               const user = resolveAssignee(patch.assigneeId, b);
               if (user !== undefined) next.assignee = user;
@@ -529,6 +552,7 @@ export function useBoard(me: BoardUser | null) {
             if (patch.assigneeId !== undefined) next.assignee = server.assignee;
             if (patch.shootIds !== undefined) next.shoots = server.shoots;
             if (patch.reelIds !== undefined) next.reels = server.reels;
+            if (patch.topicIds !== undefined) next.topics = server.topics;
             return next;
           }),
       });

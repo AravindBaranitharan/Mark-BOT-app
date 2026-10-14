@@ -4,6 +4,7 @@ import type {
   BoardReelRef,
   BoardShootRef,
   BoardTaskDTO,
+  BoardTopicRef,
   BoardUser,
 } from "@/lib/board/types";
 import { isPastWeek, weekKey, weekStartOf } from "@/lib/board/weeks";
@@ -28,6 +29,10 @@ export const boardTaskInclude = {
       shootDate: true,
     },
     orderBy: { createdAt: "desc" },
+  },
+  topics: {
+    select: { id: true, name: true, month: true, status: true },
+    orderBy: { month: "desc" },
   },
   // Needed to tell whether a past-week task is finished (and so read-only)
   column: { select: { isDone: true } },
@@ -56,6 +61,19 @@ export function serializeReel(r: ReelRow): BoardReelRef {
     status: r.videoStatus,
     shootDate: r.shootDate ? r.shootDate.toISOString() : null,
   };
+}
+
+type TopicRow = { id: string; name: string; month: string; status: string };
+
+export const boardTopicSelect = {
+  id: true,
+  name: true,
+  month: true,
+  status: true,
+} as const;
+
+export function serializeTopic(t: TopicRow): BoardTopicRef {
+  return { id: t.id, title: t.name, month: t.month, status: t.status };
 }
 
 type ShootRow = { id: string; title: string; date: Date; status: string };
@@ -99,6 +117,7 @@ type TaskRow = {
   _count?: { comments: number };
   shoots?: ShootRow[];
   reels?: ReelRow[];
+  topics?: TopicRow[];
   weekStart: Date;
   column?: { isDone: boolean } | null;
 };
@@ -136,6 +155,7 @@ export function serializeTask(t: TaskRow): BoardTaskDTO {
       : null,
     shoots: (t.shoots ?? []).map(serializeShoot),
     reels: (t.reels ?? []).map(serializeReel),
+    topics: (t.topics ?? []).map(serializeTopic),
     weekStart: weekKey(t.weekStart),
     createdWeekStart: weekKey(weekStartOf(t.createdAt)),
     locked: Boolean(t.column?.isDone) && isPastWeek(t.weekStart),

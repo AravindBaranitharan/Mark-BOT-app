@@ -27,6 +27,7 @@ import type { BoardPriority, BoardUser } from "@/lib/board/types";
 import type { UiBoard, UiTask } from "./board-types";
 import { PanelResizeHandle } from "./panel-resize-handle";
 import { ReelsField, mergeReelOptions } from "./reels-field";
+import { TopicsField, mergeTopicOptions } from "./topics-field";
 import { ShootsField } from "./shoots-field";
 import { mergeShootOptions } from "./shoot-utils";
 import {
@@ -123,6 +124,7 @@ interface Baseline {
   dueDate: string | null;
   shootIds: string[];
   reelIds: string[];
+  topicIds: string[];
 }
 
 interface CreateBodyProps {
@@ -157,6 +159,7 @@ function CreateBody({
   const [dueDate, setDueDate] = useState<string | null>(null);
   const [shootIds, setShootIds] = useState<string[]>([]);
   const [reelIds, setReelIds] = useState<string[]>([]);
+  const [topicIds, setTopicIds] = useState<string[]>([]);
   const [createAnother, setCreateAnother] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [titleError, setTitleError] = useState<string | null>(null);
@@ -168,6 +171,7 @@ function CreateBody({
     dueDate: null,
     shootIds: [],
     reelIds: [],
+    topicIds: [],
   });
   const titleRef = useRef<HTMLTextAreaElement>(null);
 
@@ -186,7 +190,8 @@ function CreateBody({
     assigneeId !== baseline.assigneeId ||
     dueDate !== baseline.dueDate ||
     shootIds.join(",") !== baseline.shootIds.join(",") ||
-    reelIds.join(",") !== baseline.reelIds.join(",");
+    reelIds.join(",") !== baseline.reelIds.join(",") ||
+    topicIds.join(",") !== baseline.topicIds.join(",");
 
   // Latest close handler for the Sheet's onOpenChange (Esc, overlay, X)
   useEffect(() => {
@@ -214,6 +219,7 @@ function CreateBody({
       assigneeId,
       shootIds,
       reelIds,
+      topicIds,
       columnId,
     });
     setSubmitting(false);
@@ -232,6 +238,7 @@ function CreateBody({
         dueDate,
         shootIds,
         reelIds,
+        topicIds,
       });
       titleRef.current?.focus();
     } else {
@@ -314,6 +321,13 @@ function CreateBody({
               value={dueDate}
               inDoneLane={column?.isDone ?? false}
               onChange={setDueDate}
+            />
+          </FieldRow>
+          <FieldRow label="Topics" htmlFor="task-topics" top>
+            <TopicsField
+              options={mergeTopicOptions(board.topicOptions ?? [], [])}
+              selectedIds={topicIds}
+              onChange={setTopicIds}
             />
           </FieldRow>
           <FieldRow label="Shoots" htmlFor="task-shoots" top>

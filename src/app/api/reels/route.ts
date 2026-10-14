@@ -38,6 +38,7 @@ const createReelSchema = z.object({
   postedBy: z.string().optional(),
   postedDate: z.string().optional(),
   link: z.string().optional(),
+  clientTopicId: z.string().optional(), // monthly client topic this reel is produced for
 });
 
 const updateReelSchema = z.object({
@@ -208,6 +209,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // A reel can only be tied to a topic of the shoot's own client
+    const clientTopicIds = [
+      ...new Set(validatedReels.map((r) => r.clientTopicId).filter(Boolean)),
+    ] as string[];
+    if (clientTopicIds.length > 0) {
+      const ownedTopics = await prisma.clientTopic.count({
+        where: { id: { in: clientTopicIds }, clientId: shoot.clientId },
+      });
+      if (ownedTopics !== clientTopicIds.length) {
+        return NextResponse.json(
+          { error: "Topic not found for this client" },
+          { status: 400 },
+        );
+      }
+    }
+
     // Create reels in database
     const createdReels = await Promise.all(
       validatedReels.map(async (reel) => {
@@ -237,6 +254,7 @@ export async function POST(request: NextRequest) {
             postedBy: reel.postedBy || null,
             postedDate: postedDateValue,
             link: reel.link || null,
+            clientTopicId: reel.clientTopicId || null,
           },
         });
       }),

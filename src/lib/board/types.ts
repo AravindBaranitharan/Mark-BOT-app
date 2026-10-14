@@ -41,6 +41,16 @@ export interface BoardReelRef {
   shootDate: string | null;
 }
 
+/** A client topic a task can be tagged with (always one of the board client's topics) */
+export interface BoardTopicRef {
+  id: string;
+  title: string;
+  /** "YYYY-MM" the topic is planned for */
+  month: string;
+  /** Topic status value, e.g. "approved" or "in_review" */
+  status: string;
+}
+
 export interface BoardTaskDTO {
   id: string;
   title: string;
@@ -59,6 +69,8 @@ export interface BoardTaskDTO {
   shoots: BoardShootRef[];
   /** Reels this task is tagged with, newest first */
   reels: BoardReelRef[];
+  /** Client topics this task is tagged with, newest month first */
+  topics: BoardTopicRef[];
   /** Monday ("YYYY-MM-DD") of the week the task currently sits in */
   weekStart: string;
   /** Monday of the week the task was created in; earlier than weekStart = carried over */
@@ -156,6 +168,8 @@ export interface BoardDTO {
   shootOptions: BoardShootRef[];
   /** The client's reels a task can be tagged with, newest first (max 100) */
   reelOptions: BoardReelRef[];
+  /** The client's topics a task can be tagged with, newest month first (max 100) */
+  topicOptions: BoardTopicRef[];
   /** The week being shown (tasks and columns belong to it) */
   week: BoardWeekDTO;
   /** Earlier weeks that have tasks, newest first (max 26) */

@@ -28,6 +28,7 @@ import { PanelResizeHandle } from "./panel-resize-handle";
 import { TaskComments } from "./task-comments";
 import { TaskDescription } from "./task-description";
 import { ReelsField, mergeReelOptions } from "./reels-field";
+import { TopicsField, mergeTopicOptions } from "./topics-field";
 import { ShootsField } from "./shoots-field";
 import { mergeShootOptions } from "./shoot-utils";
 import {
@@ -296,6 +297,14 @@ function SheetBody({
               inDoneLane={column?.isDone ?? false}
               disabled={viewOnly}
               onChange={(dueDate) => void save({ dueDate })}
+            />
+          </FieldRow>
+          <FieldRow label="Topics" htmlFor="task-topics" top>
+            <TopicsField
+              options={mergeTopicOptions(board.topicOptions ?? [], task.topics ?? [])}
+              selectedIds={(task.topics ?? []).map((t) => t.id)}
+              onChange={(topicIds) => void save({ topicIds })}
+              disabled={viewOnly}
             />
           </FieldRow>
           <FieldRow label="Shoots" htmlFor="task-shoots" top>

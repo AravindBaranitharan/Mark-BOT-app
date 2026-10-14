@@ -17,6 +17,7 @@ import { User, Mail, Phone, UserCheck } from "lucide-react";
 import { format } from "date-fns";
 import { useAblyChannel } from "@/contexts/ably-provider";
 import { TodayTodosCard } from "./today-todos-card";
+import { MyWorkCard } from "./my-work-card";
 import { PendingRequestsCard } from "./pending-requests-card";
 import { AttendanceQuickStats } from "./attendance-quick-stats";
 import { AttendanceCard } from "./attendance-card";
@@ -310,9 +311,10 @@ export function TeamDashboard({
 
       {/* Separate Grid for My Todos and Attendance History */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* My Todos for Today - Half Width */}
-        <div className="lg:col-span-1">
-          <TodayTodosCard userId={userId} />
+        {/* My Work (board tasks + scripts to write) and today's assigned todos - Half Width */}
+        <div className="space-y-6 lg:col-span-1">
+          <MyWorkCard />
+          <TodayTodosCard userId={userId} hideWhenEmpty />
         </div>
 
         {/* Attendance History - Half Width */}

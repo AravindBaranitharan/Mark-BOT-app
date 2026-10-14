@@ -9,6 +9,7 @@ import { updateTaskSchema } from "@/lib/board/schemas";
 import { boardTaskInclude, serializeTask } from "@/lib/board/serialize";
 import { checkShootsBelongToClient, shootConnect } from "@/lib/board/shoots";
 import { checkReelsBelongToClient, reelConnect } from "@/lib/board/reels";
+import { checkTopicsBelongToClient, topicConnect } from "@/lib/board/topics";
 import { LOCKED_TASK_MESSAGE, isTaskLocked } from "@/lib/board/rollover";
 
 type RouteContext = {
@@ -63,11 +64,19 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (reelError) return apiError(400, reelError);
     }
 
+    if (input.topicIds !== undefined) {
+      const topicError = await checkTopicsBelongToClient(clientId, input.topicIds);
+      if (topicError) return apiError(400, topicError);
+    }
+
     const task = await prisma.boardTask.update({
       where: { id: taskId },
       data: {
         ...(input.reelIds !== undefined && {
           reels: { set: reelConnect(input.reelIds) },
+        }),
+        ...(input.topicIds !== undefined && {
+          topics: { set: topicConnect(input.topicIds) },
         }),
         ...(input.shootIds !== undefined && {
           // `set` replaces the whole tag list; [] clears it

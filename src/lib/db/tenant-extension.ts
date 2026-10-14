@@ -39,6 +39,7 @@ const TENANT_SCOPED_MODELS = new Set<string>([
   "ShootStage",
   "DailyTodo",
   "Topic",
+  "ClientTopic",
   "Reel",
   "Script",
   "ContentComment",
