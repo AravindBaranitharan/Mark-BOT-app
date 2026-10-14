@@ -477,10 +477,21 @@ export function StaffLeaveCalendar({
 
       {/* Totals for the month */}
       <div
-        className="grid grid-cols-2 lg:grid-cols-4 gap-3"
+        className="grid grid-cols-2 lg:grid-cols-5 gap-3"
         role="group"
         aria-label={`Leave totals for ${format(month, "MMMM yyyy")}`}
       >
+        <div className="rounded-lg border p-3 border-blue-300 bg-blue-50 dark:border-blue-800 dark:bg-blue-950">
+          <p className="text-sm text-muted-foreground">Available leaves</p>
+          <p className="text-2xl font-bold">
+            {Math.max(0, allowance.total - totals.paidCapped)}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {allowance.carriedOver > 0
+              ? `Includes ${allowance.carriedOver} carried over`
+              : "Paid sick or casual days left"}
+          </p>
+        </div>
         <div className="rounded-lg border p-3">
           <p className="text-sm text-muted-foreground">Paid leave used</p>
           <p className="text-2xl font-bold">
