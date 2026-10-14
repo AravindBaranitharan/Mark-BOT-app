@@ -847,17 +847,22 @@ model SalaryAdvance {
 
 // Monthly Salary Record
 model SalaryRecord {
-  id         String    @id @default(cuid())
-  year       Int
-  month      Int
-  baseSalary Decimal
-  advances   Decimal   @default(0)
-  deductions Decimal   @default(0)
-  netSalary  Decimal
-  paidOn     DateTime?
-  notes      String?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id           String    @id @default(cuid())
+  year         Int
+  month        Int
+  baseSalary   Decimal
+  advances     Decimal   @default(0)
+  // Total deductions = lopDeduction + any other manual deductions
+  deductions   Decimal   @default(0)
+  netSalary    Decimal
+  // Leave breakdown the LOP deduction was calculated from (salary ÷ 31 × lopDays)
+  leavesTaken  Int       @default(0)
+  lopDays      Int       @default(0)
+  lopDeduction Decimal   @default(0)
+  paidOn       DateTime?
+  notes        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   // Multi-tenancy
   organizationId String?
