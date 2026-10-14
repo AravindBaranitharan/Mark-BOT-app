@@ -30,6 +30,17 @@ export interface BoardShootRef {
   status: string;
 }
 
+/** A reel a task can be tagged with (always one of the board client's reels) */
+export interface BoardReelRef {
+  id: string;
+  /** The reel's topic / title */
+  title: string;
+  /** Video status as recorded on the reel (e.g. "Posted", "Delivered"), or null */
+  status: string | null;
+  /** ISO string of the shoot date the reel came from, or null */
+  shootDate: string | null;
+}
+
 export interface BoardTaskDTO {
   id: string;
   title: string;
@@ -46,6 +57,14 @@ export interface BoardTaskDTO {
   creator: { id: string; name: string } | null;
   /** Shoots this task is tagged with, newest shoot first */
   shoots: BoardShootRef[];
+  /** Reels this task is tagged with, newest first */
+  reels: BoardReelRef[];
+  /** Monday ("YYYY-MM-DD") of the week the task currently sits in */
+  weekStart: string;
+  /** Monday of the week the task was created in; earlier than weekStart = carried over */
+  createdWeekStart: string;
+  /** A finished task from a past week: read-only (comments still allowed) */
+  locked: boolean;
   /** Number of comments on the task (the thread itself loads on demand) */
   commentCount: number;
   createdAt: string;
@@ -102,7 +121,25 @@ export interface BoardClientsDTO {
   myTeams: BoardTeamOption[];
 }
 
+/** The week a board is showing. Weeks run Monday to Sunday, India time. */
+export interface BoardWeekDTO {
+  /** Monday, "YYYY-MM-DD" */
+  start: string;
+  /** Sunday, "YYYY-MM-DD" */
+  end: string;
+  /** True for the current week (the only editable one) */
+  isCurrent: boolean;
+}
+
+/** A past week that has tasks, for the week picker */
+export interface BoardPastWeek {
+  start: string;
+  taskCount: number;
+}
+
 export interface BoardPermissions {
+  /** Past weeks are view-only: no creating, moving, editing or column changes */
+  readOnly: boolean;
   /** Add / rename / recolor / reorder / delete columns (Team Lead and above) */
   canManageColumns: boolean;
   /** Assign a task to anyone (staff may only assign to themselves) */
@@ -117,6 +154,12 @@ export interface BoardDTO {
   assignableUsers: BoardUser[];
   /** The client's shoots a task can be tagged with, newest first (max 100) */
   shootOptions: BoardShootRef[];
+  /** The client's reels a task can be tagged with, newest first (max 100) */
+  reelOptions: BoardReelRef[];
+  /** The week being shown (tasks and columns belong to it) */
+  week: BoardWeekDTO;
+  /** Earlier weeks that have tasks, newest first (max 26) */
+  pastWeeks: BoardPastWeek[];
   permissions: BoardPermissions;
   currentUserId: string;
 }

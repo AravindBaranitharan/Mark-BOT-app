@@ -60,7 +60,8 @@ export function TaskBoard({
 }: TaskBoardProps) {
   const reduced = useReducedMotion();
   const [deletingColumnId, setDeletingColumnId] = useState<string | null>(null);
-  const { canManageColumns } = board.permissions;
+  const readOnly = board.permissions.readOnly || !board.week.isCurrent;
+  const canManageColumns = board.permissions.canManageColumns && !readOnly;
 
   const taskById = useMemo(() => {
     const map = new Map<string, UiTask>();
@@ -89,6 +90,7 @@ export function TaskBoard({
     taskById,
     actions,
     dragLockRef,
+    readOnly,
   });
 
   const handleRename = useCallback(
@@ -138,6 +140,8 @@ export function TaskBoard({
                 visibleCount={visibleItems[column.id]?.length ?? 0}
                 totalCount={column.tasks.length}
                 canManage={canManageColumns}
+                readOnly={readOnly}
+                weekStart={board.week.start}
                 canDelete={board.columns.length > 1}
                 isFirst={index === 0}
                 isDropTarget={dnd.dropLaneId === column.id}
@@ -163,6 +167,7 @@ export function TaskBoard({
             <TaskCardOverlay
               task={dnd.activeTask}
               inDoneLane={activeColumn?.isDone ?? false}
+              carried={dnd.activeTask.createdWeekStart < board.week.start}
             />
           ) : null}
         </DragOverlay>

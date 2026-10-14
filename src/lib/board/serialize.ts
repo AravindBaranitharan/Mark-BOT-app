@@ -1,10 +1,12 @@
 import type {
   BoardColumnDTO,
   BoardCommentDTO,
+  BoardReelRef,
   BoardShootRef,
   BoardTaskDTO,
   BoardUser,
 } from "@/lib/board/types";
+import { isPastWeek, weekKey, weekStartOf } from "@/lib/board/weeks";
 
 /** Prisma `include`/`select` that yields everything serializeTask needs. */
 export const boardTaskInclude = {
@@ -17,7 +19,44 @@ export const boardTaskInclude = {
     select: { id: true, title: true, date: true, status: true },
     orderBy: { date: "desc" },
   },
+  reels: {
+    select: {
+      id: true,
+      topics: true,
+      topic: { select: { name: true } },
+      videoStatus: true,
+      shootDate: true,
+    },
+    orderBy: { createdAt: "desc" },
+  },
+  // Needed to tell whether a past-week task is finished (and so read-only)
+  column: { select: { isDone: true } },
 } as const;
+
+type ReelRow = {
+  id: string;
+  topics: string | null;
+  topic: { name: string } | null;
+  videoStatus: string | null;
+  shootDate: Date | null;
+};
+
+export const boardReelSelect = {
+  id: true,
+  topics: true,
+  topic: { select: { name: true } },
+  videoStatus: true,
+  shootDate: true,
+} as const;
+
+export function serializeReel(r: ReelRow): BoardReelRef {
+  return {
+    id: r.id,
+    title: r.topic?.name || r.topics || "Untitled reel",
+    status: r.videoStatus,
+    shootDate: r.shootDate ? r.shootDate.toISOString() : null,
+  };
+}
 
 type ShootRow = { id: string; title: string; date: Date; status: string };
 
@@ -59,6 +98,9 @@ type TaskRow = {
   creator: { id: string; name: string | null } | null;
   _count?: { comments: number };
   shoots?: ShootRow[];
+  reels?: ReelRow[];
+  weekStart: Date;
+  column?: { isDone: boolean } | null;
 };
 
 export function toBoardUser(u: {
@@ -93,6 +135,10 @@ export function serializeTask(t: TaskRow): BoardTaskDTO {
       ? { id: t.creator.id, name: t.creator.name || "Unknown" }
       : null,
     shoots: (t.shoots ?? []).map(serializeShoot),
+    reels: (t.reels ?? []).map(serializeReel),
+    weekStart: weekKey(t.weekStart),
+    createdWeekStart: weekKey(weekStartOf(t.createdAt)),
+    locked: Boolean(t.column?.isDone) && isPastWeek(t.weekStart),
     commentCount: t._count?.comments ?? 0,
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),

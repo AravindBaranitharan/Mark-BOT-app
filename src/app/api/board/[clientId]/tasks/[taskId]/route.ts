@@ -8,6 +8,8 @@ import { requireBoardAccess } from "@/lib/board/guard";
 import { updateTaskSchema } from "@/lib/board/schemas";
 import { boardTaskInclude, serializeTask } from "@/lib/board/serialize";
 import { checkShootsBelongToClient, shootConnect } from "@/lib/board/shoots";
+import { checkReelsBelongToClient, reelConnect } from "@/lib/board/reels";
+import { LOCKED_TASK_MESSAGE, isTaskLocked } from "@/lib/board/rollover";
 
 type RouteContext = {
   params: Promise<{ clientId: string; taskId: string }>;
@@ -29,9 +31,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const existing = await prisma.boardTask.findFirst({
       where: { id: taskId, clientId },
-      include: { shoots: { select: { id: true } } },
+      include: {
+        shoots: { select: { id: true } },
+        column: { select: { isDone: true } },
+      },
     });
     if (!existing) return apiError(404, "Task not found");
+    if (isTaskLocked(existing)) return apiError(409, LOCKED_TASK_MESSAGE);
 
     if (input.assigneeId !== undefined) {
       const assigneeError = await checkAssigneeChange(
@@ -52,9 +58,17 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (shootError) return apiError(400, shootError);
     }
 
+    if (input.reelIds !== undefined) {
+      const reelError = await checkReelsBelongToClient(clientId, input.reelIds);
+      if (reelError) return apiError(400, reelError);
+    }
+
     const task = await prisma.boardTask.update({
       where: { id: taskId },
       data: {
+        ...(input.reelIds !== undefined && {
+          reels: { set: reelConnect(input.reelIds) },
+        }),
         ...(input.shootIds !== undefined && {
           // `set` replaces the whole tag list; [] clears it
           shoots: { set: shootConnect(input.shootIds) },
@@ -114,8 +128,10 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
 
     const existing = await prisma.boardTask.findFirst({
       where: { id: taskId, clientId },
+      include: { column: { select: { isDone: true } } },
     });
     if (!existing) return apiError(404, "Task not found");
+    if (isTaskLocked(existing)) return apiError(409, LOCKED_TASK_MESSAGE);
 
     if (!caller.isLead && existing.creatorId !== caller.userId) {
       return apiError(403, "Only the creator or a Team Lead can delete a task");

@@ -33,6 +33,10 @@ interface BoardColumnProps {
   visibleCount: number;
   totalCount: number;
   canManage: boolean;
+  /** A past week: no adding, moving or column changes */
+  readOnly: boolean;
+  /** Monday of the week on screen; older creation weeks show "Carried over" */
+  weekStart: string;
   canDelete: boolean;
   isFirst: boolean;
   isDropTarget: boolean;
@@ -56,6 +60,8 @@ function BoardColumnImpl({
   visibleCount,
   totalCount,
   canManage,
+  readOnly,
+  weekStart,
   canDelete,
   isFirst,
   isDropTarget,
@@ -208,15 +214,17 @@ function BoardColumnImpl({
             </span>
           ) : null}
           <span className="flex-1" />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground"
-            aria-label={`Add task to ${column.name}`}
-            onClick={() => onAddTask(column.id)}
-          >
-            <Plus className="size-4" />
-          </Button>
+          {readOnly ? null : (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground"
+              aria-label={`Add task to ${column.name}`}
+              onClick={() => onAddTask(column.id)}
+            >
+              <Plus className="size-4" />
+            </Button>
+          )}
           {canManage ? (
             <ColumnMenu
               column={column}
@@ -244,6 +252,8 @@ function BoardColumnImpl({
                   task={task}
                   inDoneLane={column.isDone}
                   selected={task.id === selectedTaskId}
+                  carried={task.createdWeekStart < weekStart}
+                  readOnly={readOnly}
                   fresh={freshKeys.has(task._key ?? task.id)}
                   leaving={leavingIds.has(task.id)}
                   highlighted={task.id === highlightId}
@@ -257,7 +267,7 @@ function BoardColumnImpl({
             <div className="flex h-[4.5rem] items-center justify-center rounded-[10px] border border-dashed border-border text-sm text-muted-foreground">
               {totalCount > 0 ? (
                 "No matching tasks"
-              ) : isFirst && canManage ? (
+              ) : isFirst && canManage && !readOnly ? (
                 <button
                   type="button"
                   className="rounded px-1 underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/60"

@@ -82,6 +82,8 @@ interface UseBoardDndOptions {
   taskById: Map<string, UiTask>;
   actions: BoardActions;
   dragLockRef: MutableRefObject<boolean>;
+  /** Past week: nothing can be picked up */
+  readOnly?: boolean;
 }
 
 export function useBoardDnd({
@@ -90,6 +92,7 @@ export function useBoardDnd({
   taskById,
   actions,
   dragLockRef,
+  readOnly,
 }: UseBoardDndOptions) {
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [activeColumnId, setActiveColumnId] = useState<string | null>(null);
@@ -118,20 +121,22 @@ export function useBoardDnd({
   // Mouse (6px threshold so a click still opens the card), touch (press and
   // hold, so scrolling still works) and keyboard (Space lifts, Enter is left
   // free for "open").
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 200, tolerance: 8 },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-      keyboardCodes: {
-        start: ["Space"],
-        cancel: ["Escape"],
-        end: ["Space"],
-      },
-    }),
-  );
+  const mouse = useSensor(MouseSensor, {
+    activationConstraint: { distance: 6 },
+  });
+  const touch = useSensor(TouchSensor, {
+    activationConstraint: { delay: 200, tolerance: 8 },
+  });
+  const keyboard = useSensor(KeyboardSensor, {
+    coordinateGetter: sortableKeyboardCoordinates,
+    keyboardCodes: {
+      start: ["Space"],
+      cancel: ["Escape"],
+      end: ["Space"],
+    },
+  });
+  // No sensors at all in a read-only week: nothing can start a drag
+  const sensors = useSensors(...(readOnly ? [] : [mouse, touch, keyboard]));
 
   const collisionDetection: CollisionDetection = useCallback((args) => {
     if (args.active.data.current?.type === "column") {

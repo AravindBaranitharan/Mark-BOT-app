@@ -62,13 +62,15 @@ export function StatusField({
   board,
   value,
   onChange,
+  disabled,
 }: {
   board: UiBoard;
   value: string;
   onChange: (columnId: string) => void;
+  disabled?: boolean;
 }) {
   return (
-    <Select value={value} onValueChange={onChange}>
+    <Select value={value} onValueChange={onChange} disabled={disabled}>
       <SelectTrigger id="task-status" size="sm" className={TRIGGER}>
         <SelectValue />
       </SelectTrigger>
@@ -91,12 +93,18 @@ export function StatusField({
 export function PriorityField({
   value,
   onChange,
+  disabled,
 }: {
   value: BoardPriority;
   onChange: (priority: BoardPriority) => void;
+  disabled?: boolean;
 }) {
   return (
-    <Select value={value} onValueChange={(v) => onChange(v as BoardPriority)}>
+    <Select
+      value={value}
+      onValueChange={(v) => onChange(v as BoardPriority)}
+      disabled={disabled}
+    >
       <SelectTrigger id="task-priority" size="sm" className={TRIGGER}>
         <SelectValue />
       </SelectTrigger>
@@ -127,14 +135,35 @@ export function AssigneeField({
   current,
   me,
   onChange,
+  disabled,
 }: {
   board: UiBoard;
   /** Who holds the task now (null = unassigned) */
   current: BoardUser | null;
   me: BoardUser | null;
   onChange: (assigneeId: string | null) => void;
+  /** View-only (past weeks, finished locked tasks) */
+  disabled?: boolean;
 }) {
   const { canReassign } = board.permissions;
+
+  if (disabled) {
+    return (
+      <div className="flex h-9 items-center gap-2 px-2 text-sm">
+        {current ? (
+          <>
+            <UserAvatar user={current} className="size-5" />
+            <span className="truncate">{current.name}</span>
+          </>
+        ) : (
+          <>
+            <UnassignedAvatar className="size-5" />
+            <span className="text-muted-foreground">Unassigned</span>
+          </>
+        )}
+      </div>
+    );
+  }
 
   if (!canReassign && current && current.id !== board.currentUserId) {
     return (
@@ -188,10 +217,12 @@ export function DueDateField({
   value,
   inDoneLane,
   onChange,
+  disabled,
 }: {
   value: string | null;
   inDoneLane: boolean;
   onChange: (dueDate: string | null) => void;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const date = value ? new Date(value) : undefined;
@@ -205,6 +236,7 @@ export function DueDateField({
             id="task-due"
             variant="ghost"
             size="sm"
+            disabled={disabled}
             className={cn(
               "h-9 min-w-0 flex-1 justify-start gap-2 px-2 text-sm font-normal hover:bg-muted/70",
               !date && "text-muted-foreground",
@@ -237,7 +269,7 @@ export function DueDateField({
           />
         </PopoverContent>
       </Popover>
-      {date ? (
+      {date && !disabled ? (
         <Button
           variant="ghost"
           size="icon-sm"

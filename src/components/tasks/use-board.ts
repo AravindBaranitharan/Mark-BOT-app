@@ -10,6 +10,7 @@ import type {
   BoardColumnDTO,
   BoardDTO,
   BoardPriority,
+  BoardReelRef,
   BoardShootRef,
   BoardTaskDTO,
   BoardUser,
@@ -44,6 +45,8 @@ export interface TaskPatch {
   assigneeId?: string | null;
   /** Replaces the whole list; [] clears it */
   shootIds?: string[];
+  /** Replaces the whole list; [] clears it */
+  reelIds?: string[];
 }
 
 export interface NewTaskInput {
@@ -54,6 +57,7 @@ export interface NewTaskInput {
   dueDate?: string | null;
   assigneeId?: string | null;
   shootIds?: string[];
+  reelIds?: string[];
   columnId: string;
 }
 
@@ -122,6 +126,23 @@ function pickShoots(
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
+/** Same as pickShoots, for reels. */
+function pickReels(
+  board: UiBoard,
+  ids: string[],
+  own: BoardReelRef[] = [],
+): BoardReelRef[] {
+  const pool = new Map<string, BoardReelRef>();
+  for (const reel of board.reelOptions ?? []) pool.set(reel.id, reel);
+  for (const reel of own) pool.set(reel.id, reel);
+  return ids
+    .map((id) => pool.get(id))
+    .filter((r): r is BoardReelRef => r != null);
+}
+
+/** "YYYY-MM-DD" check for the ?week= parameter */
+const WEEK_PARAM = /^\d{4}-\d{2}-\d{2}$/;
+
 let tempCounter = 0;
 
 export function useBoard(me: BoardUser | null) {
@@ -147,6 +168,8 @@ export function useBoard(me: BoardUser | null) {
   /** Set by the board while a card or column is being dragged */
   const dragLockRef = useRef(false);
   const lastLoadRef = useRef(0);
+  /** Monday of the past week being viewed; null = the current week */
+  const weekRef = useRef<string | null>(null);
 
   const commit = useCallback((next: UiBoard | null) => {
     boardRef.current = next;
@@ -174,7 +197,11 @@ export function useBoard(me: BoardUser | null) {
   // ---- loading ----------------------------------------------------------
 
   const loadBoard = useCallback(
-    async (id: string, mode: "switch" | "refresh") => {
+    async (
+      id: string,
+      mode: "switch" | "refresh" | "week",
+      options?: { taskId?: string },
+    ): Promise<UiBoard | null> => {
       const request = ++requestRef.current;
       if (mode === "switch") {
         commit(null);
@@ -182,23 +209,39 @@ export function useBoard(me: BoardUser | null) {
       } else {
         setRefreshing(true);
       }
+      // The current week is requested WITHOUT a week so the server can roll
+      // unfinished work forward on its own after Monday.
+      const query = options?.taskId
+        ? `?taskId=${encodeURIComponent(options.taskId)}`
+        : weekRef.current
+          ? `?week=${weekRef.current}`
+          : "";
       try {
-        const data = await boardRequest<BoardDTO>(`/api/board/${id}`);
-        if (request !== requestRef.current) return;
+        const data = await boardRequest<BoardDTO>(`/api/board/${id}${query}`);
+        if (request !== requestRef.current) return null;
         lastLoadRef.current = Date.now();
+        // Keep the viewed week in step with what the server answered
+        weekRef.current = data.week.isCurrent ? null : data.week.start;
+        writeUrlParam("week", weekRef.current);
         // Don't overwrite optimistic state or a drag in progress
         if (
           mode === "refresh" &&
           (pendingRef.current > 0 || dragLockRef.current)
         ) {
-          return;
+          return null;
         }
         commit(data as UiBoard);
         setBoardState({ status: "ready" });
+        return data as UiBoard;
       } catch (error) {
-        if (request !== requestRef.current) return;
+        if (request !== requestRef.current) return null;
         const err = toBoardApiError(error);
         logger.error("Board load error:", err);
+        if (mode === "week") {
+          // Keep the board we have. A deep-link jump reports its own failure.
+          if (!options?.taskId) toast.error(err.message);
+          return null;
+        }
         if (mode === "switch" || err.status === 404 || err.status === 403) {
           commit(null);
           setBoardState({
@@ -208,6 +251,7 @@ export function useBoard(me: BoardUser | null) {
           });
         }
         // A failed background refresh keeps the board we already have
+        return null;
       } finally {
         if (request === requestRef.current) setRefreshing(false);
       }
@@ -215,12 +259,43 @@ export function useBoard(me: BoardUser | null) {
     [commit],
   );
 
-  const selectClient = useCallback(
+  const openClient = useCallback(
     (id: string) => {
       clientIdRef.current = id;
       setClientId(id);
       writeClientId(id);
       void loadBoard(id, "switch");
+    },
+    [loadBoard],
+  );
+
+  /** A different client always starts on its current week. */
+  const selectClient = useCallback(
+    (id: string) => {
+      weekRef.current = null;
+      writeUrlParam("week", null);
+      openClient(id);
+    },
+    [openClient],
+  );
+
+  /** Show a past week (its Monday), or the current week with null. */
+  const selectWeek = useCallback(
+    (start: string | null) => {
+      const id = clientIdRef.current;
+      if (!id) return;
+      weekRef.current = start;
+      void loadBoard(id, "week");
+    },
+    [loadBoard],
+  );
+
+  /** Load the week a task sits in (deep links). Resolves with that board. */
+  const jumpToTask = useCallback(
+    (taskId: string): Promise<UiBoard | null> => {
+      const id = clientIdRef.current;
+      if (!id) return Promise.resolve(null);
+      return loadBoard(id, "week", { taskId });
     },
     [loadBoard],
   );
@@ -240,13 +315,17 @@ export function useBoard(me: BoardUser | null) {
       const remembered = readInitialClientId();
       const first = flattenGroups(buildClientGroups(list, teams))[0] ?? list[0];
       const initial = list.find((c) => c.id === remembered)?.id ?? first.id;
-      selectClient(initial);
+      // A ?week= in the URL is honoured for the first board only
+      const linkedWeek = readUrlParam("week");
+      weekRef.current =
+        linkedWeek && WEEK_PARAM.test(linkedWeek) ? linkedWeek : null;
+      openClient(initial);
     } catch (error) {
       const err = toBoardApiError(error);
       logger.error("Board clients load error:", err);
       setClientsError(err.message);
     }
-  }, [selectClient]);
+  }, [openClient]);
 
   useEffect(() => {
     void loadClients();
@@ -343,7 +422,8 @@ export function useBoard(me: BoardUser | null) {
     async (input: NewTaskInput): Promise<UiTask | null> => {
       const current = boardRef.current;
       const title = input.title.trim();
-      if (!current || !title) return null;
+      // New tasks always belong to the current week
+      if (!current || !title || !current.week.isCurrent) return null;
       const column = current.columns.find((c) => c.id === input.columnId);
       if (!column) return null;
 
@@ -369,6 +449,10 @@ export function useBoard(me: BoardUser | null) {
         assignee: resolveAssignee(assigneeId, current) ?? null,
         commentCount: 0,
         shoots: pickShoots(current, input.shootIds ?? []),
+        reels: pickReels(current, input.reelIds ?? []),
+        weekStart: current.week.start,
+        createdWeekStart: current.week.start,
+        locked: false,
         creator: meRef.current
           ? { id: meRef.current.id, name: meRef.current.name }
           : null,
@@ -391,6 +475,7 @@ export function useBoard(me: BoardUser | null) {
               dueDate,
               assigneeId,
               shootIds: input.shootIds ?? [],
+              reelIds: input.reelIds ?? [],
               columnId: column.id,
             },
           }),
@@ -419,6 +504,8 @@ export function useBoard(me: BoardUser | null) {
             if (patch.dueDate !== undefined) next.dueDate = patch.dueDate;
             if (patch.shootIds !== undefined)
               next.shoots = pickShoots(b, patch.shootIds, t.shoots ?? []);
+            if (patch.reelIds !== undefined)
+              next.reels = pickReels(b, patch.reelIds, t.reels ?? []);
             if (patch.assigneeId !== undefined) {
               const user = resolveAssignee(patch.assigneeId, b);
               if (user !== undefined) next.assignee = user;
@@ -441,6 +528,7 @@ export function useBoard(me: BoardUser | null) {
             if (patch.dueDate !== undefined) next.dueDate = server.dueDate;
             if (patch.assigneeId !== undefined) next.assignee = server.assignee;
             if (patch.shootIds !== undefined) next.shoots = server.shoots;
+            if (patch.reelIds !== undefined) next.reels = server.reels;
             return next;
           }),
       });
@@ -712,6 +800,8 @@ export function useBoard(me: BoardUser | null) {
     clientsError,
     clientId,
     selectClient,
+    selectWeek,
+    jumpToTask,
     board,
     boardState,
     refreshing,

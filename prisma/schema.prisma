@@ -597,6 +597,10 @@ model BoardTask {
   dueDate     DateTime?
   position    Int               @default(0)
   completedAt DateTime?
+  // Monday (India time) of the week this task currently sits in. Open tasks
+  // roll forward to the current week; finished tasks stay in the week they
+  // were finished.
+  weekStart   DateTime          @db.Date
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 
@@ -615,9 +619,11 @@ model BoardTask {
   creator    User?              @relation("BoardTaskCreator", fields: [creatorId], references: [id], onDelete: SetNull)
   comments   BoardTaskComment[]
   shoots     Shoot[]            @relation("BoardTaskShoots") // shoots this task is tagged with
+  reels      Reel[]             @relation("BoardTaskReels") // reels this task is tagged with
 
   @@index([columnId, position])
   @@index([clientId])
+  @@index([clientId, weekStart])
   @@index([assigneeId])
   @@index([organizationId])
   @@map("board_tasks")
@@ -1108,6 +1114,7 @@ model Reel {
   clientApprovedAt     DateTime?
 
   contentComments ContentComment[]
+  boardTasks      BoardTask[]      @relation("BoardTaskReels")
 
   // Multi-tenancy
   organizationId String?
