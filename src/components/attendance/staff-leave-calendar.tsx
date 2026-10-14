@@ -129,6 +129,11 @@ export function StaffLeaveCalendar({
   const [month, setMonth] = useState<Date>(() => startOfMonth(new Date()));
   const [attendances, setAttendances] = useState<any[]>([]);
   const [leaveRequests, setLeaveRequests] = useState<any[]>([]);
+  // Paid-leave allowance for the shown month: base days plus unused days carried over
+  const [allowance, setAllowance] = useState({
+    total: MONTHLY_PAID_LEAVE_LIMIT,
+    carriedOver: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
@@ -158,18 +163,31 @@ export function StaffLeaveCalendar({
           endDate: formatDateLocal(endOfMonth(month)),
           calendarOnly: "true",
         });
-        const [attRes, leaveRes] = await Promise.all([
+        const balanceParams = new URLSearchParams({
+          userId,
+          year: String(month.getFullYear()),
+          month: String(month.getMonth() + 1),
+        });
+        const [attRes, leaveRes, balanceRes] = await Promise.all([
           fetch(`/api/attendance?${params.toString()}`),
           fetch(`/api/leave-requests?${new URLSearchParams({ userId }).toString()}`),
+          fetch(`/api/leave-balance?${balanceParams.toString()}`),
         ]);
-        const [attJson, leaveJson] = await Promise.all([
+        const [attJson, leaveJson, balanceJson] = await Promise.all([
           attRes.json(),
           leaveRes.json(),
+          balanceRes.json(),
         ]);
         if (cancelled) return;
         if (!attJson.success || !leaveJson.success) throw new Error("load failed");
         setAttendances(attJson.data || []);
         setLeaveRequests(leaveJson.data || []);
+        if (balanceJson.success) {
+          setAllowance({
+            total: balanceJson.data.allowance ?? MONTHLY_PAID_LEAVE_LIMIT,
+            carriedOver: balanceJson.data.carriedOver ?? 0,
+          });
+        }
       } catch (e) {
         if (cancelled) return;
         logger.error("Failed to load staff leave calendar:", e);
@@ -208,7 +226,7 @@ export function StaffLeaveCalendar({
           label: "Loss of Pay",
           description:
             type && type !== "LOSS_OF_PAY"
-              ? `Loss of Pay (beyond the ${MONTHLY_PAID_LEAVE_LIMIT} paid leaves per month, requested as ${leaveTypeLabel(type)})`
+              ? `Loss of Pay (beyond the paid leaves for the month, requested as ${leaveTypeLabel(type)})`
               : "Loss of Pay",
         };
       } else if (a.status === "ABSENT" && a.leaveRequest) {
@@ -378,7 +396,7 @@ export function StaffLeaveCalendar({
             overCap:
               !!selectedInfo.leaveRequestId &&
               CAPPED_LEAVE_TYPES.includes(selectedRequest?.leaveType) &&
-              totals.paidCapped >= MONTHLY_PAID_LEAVE_LIMIT,
+              totals.paidCapped >= allowance.total,
           }
         : selectedInfo.kind === "paid"
           ? { status: "LEAVE" as const, label: "Change to Loss of Pay", overCap: false }
@@ -417,7 +435,7 @@ export function StaffLeaveCalendar({
 
   const paidPercent = Math.min(
     100,
-    Math.round((totals.paidCapped / MONTHLY_PAID_LEAVE_LIMIT) * 100),
+    Math.round((totals.paidCapped / allowance.total) * 100),
   );
 
   return (
@@ -469,7 +487,7 @@ export function StaffLeaveCalendar({
             {totals.paidCapped}
             <span className="text-base font-medium text-muted-foreground">
               {" "}
-              of {MONTHLY_PAID_LEAVE_LIMIT}
+              of {allowance.total}
             </span>
           </p>
           <div
@@ -477,8 +495,8 @@ export function StaffLeaveCalendar({
             role="progressbar"
             aria-label="Paid leaves used this month"
             aria-valuemin={0}
-            aria-valuemax={MONTHLY_PAID_LEAVE_LIMIT}
-            aria-valuenow={Math.min(totals.paidCapped, MONTHLY_PAID_LEAVE_LIMIT)}
+            aria-valuemax={allowance.total}
+            aria-valuenow={Math.min(totals.paidCapped, allowance.total)}
           >
             <div
               className="h-full bg-blue-600"
@@ -486,7 +504,9 @@ export function StaffLeaveCalendar({
             />
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            Sick and casual, resets every month
+            {allowance.carriedOver > 0
+              ? `Sick and casual. Includes ${allowance.carriedOver} carried over from earlier months`
+              : "Sick and casual. Unused days carry over until December"}
           </p>
         </div>
         <div className="rounded-lg border p-3">
@@ -686,7 +706,7 @@ export function StaffLeaveCalendar({
                     </Button>
                     {editAction.overCap && (
                       <span className="text-xs text-muted-foreground">
-                        This goes over the {MONTHLY_PAID_LEAVE_LIMIT} paid leaves for the month.
+                        This goes over the {allowance.total} paid leaves for the month.
                       </span>
                     )}
                   </div>

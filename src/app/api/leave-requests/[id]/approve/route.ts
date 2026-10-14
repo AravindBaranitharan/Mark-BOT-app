@@ -3,7 +3,6 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { UserRole, LeaveRequestStatus, LeaveType } from "@prisma/client";
-import { MONTHLY_PAID_LEAVE_LIMIT } from "@/lib/leave/policy";
 import { applyLeaveToAttendance } from "@/lib/leave/apply";
 import { publish } from "@/lib/pubsub";
 import { invalidateLeaveRequestsCache } from "@/lib/cache/leave-requests";
@@ -200,9 +199,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
         // Beyond the monthly paid allowance the extra days are unpaid
         if (someDaysLop) {
-          message += `. ${lopDays} of ${totalDays} day(s) exceed your ${MONTHLY_PAID_LEAVE_LIMIT} paid leaves per month and are Loss of Pay`;
+          message += `. ${lopDays} of ${totalDays} day(s) exceed your paid leaves for the month and are Loss of Pay`;
         } else if (allDaysLop && effectiveLeaveType !== LeaveType.LOSS_OF_PAY) {
-          message += `. You have used your ${MONTHLY_PAID_LEAVE_LIMIT} paid leaves for the month`;
+          message += `. You have used all your paid leaves for the month`;
         }
       }
 

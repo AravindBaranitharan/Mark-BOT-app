@@ -17,6 +17,8 @@ interface LeaveBalance {
   paidLeavesUsed: number;
   unpaidLeavesUsed: number;
   remainingPaidLeaves: number;
+  allowance?: number;
+  carriedOver?: number;
   totalLeavesUsed: number;
   year: number;
   month: number;
@@ -93,7 +95,7 @@ export default function LeaveBalancePage() {
           <div>
             <p className="text-xs font-semibold text-[#163300] uppercase tracking-widest mb-1">HR</p>
             <h1 className="text-2xl font-bold text-[#0E0F0C]">Leave Balance</h1>
-            <p className="text-sm text-[#6A6C6A] mt-0.5">2 paid leaves per month per staff member</p>
+            <p className="text-sm text-[#6A6C6A] mt-0.5">2 paid leaves per month per staff member. Unused leaves carry over to the following months until the end of the year</p>
           </div>
           <div className="flex gap-2">
             <Select value={String(month)} onValueChange={(v) => setMonth(Number(v))}>
@@ -139,9 +141,11 @@ export default function LeaveBalancePage() {
                   </div>
                   {staffBalances.map(({ user, balance }) => {
                     const paidUsed = balance?.paidLeavesUsed ?? 0;
-                    const remaining = balance?.remainingPaidLeaves ?? 2;
+                    const allowance = balance?.allowance ?? 2;
+                    const carried = balance?.carriedOver ?? 0;
+                    const remaining = balance?.remainingPaidLeaves ?? allowance;
                     const unpaid = balance?.unpaidLeavesUsed ?? 0;
-                    const overLimit = paidUsed > 2;
+                    const overLimit = paidUsed > allowance;
                     return (
                       <div key={user.id} className="grid grid-cols-12 gap-2 px-4 py-3.5 border-b border-[rgba(14,15,12,0.04)] hover:bg-[rgba(22,51,0,0.02)] transition-colors items-center last:border-0">
                         <div className="col-span-4">
@@ -150,7 +154,10 @@ export default function LeaveBalancePage() {
                         </div>
                         <div className="col-span-2 text-center">
                           <span className={`text-sm font-semibold ${paidUsed > 0 ? "text-amber-600" : "text-[#0E0F0C]"}`}>{paidUsed}</span>
-                          <span className="text-xs text-[#6A6C6A]"> / 2</span>
+                          <span className="text-xs text-[#6A6C6A]"> / {allowance}</span>
+                          {carried > 0 && (
+                            <p className="text-[11px] text-[#6A6C6A]">{carried} carried over</p>
+                          )}
                         </div>
                         <div className="col-span-2 text-center">
                           <span className={`text-sm font-semibold ${remaining === 0 ? "text-red-600" : "text-[#163300]"}`}>{remaining}</span>
@@ -181,7 +188,11 @@ export default function LeaveBalancePage() {
               {
                 label: "Paid Used",
                 value: ownBalance?.paidLeavesUsed ?? "—",
-                sub: "of 2 allowed",
+                sub: `of ${ownBalance?.allowance ?? 2} allowed${
+                  (ownBalance?.carriedOver ?? 0) > 0
+                    ? ` (${ownBalance?.carriedOver} carried over)`
+                    : ""
+                }`,
                 icon: CheckCircle2,
                 color: (ownBalance?.paidLeavesUsed ?? 0) > 0 ? "bg-amber-50" : "bg-[rgba(22,51,0,0.06)]",
                 textColor: (ownBalance?.paidLeavesUsed ?? 0) > 0 ? "text-amber-600" : "text-[#163300]",
@@ -191,8 +202,8 @@ export default function LeaveBalancePage() {
                 value: ownBalance?.remainingPaidLeaves ?? "—",
                 sub: "available this month",
                 icon: CalendarDays,
-                color: (ownBalance?.remainingPaidLeaves ?? 2) === 0 ? "bg-red-50" : "bg-[rgba(22,51,0,0.06)]",
-                textColor: (ownBalance?.remainingPaidLeaves ?? 2) === 0 ? "text-red-600" : "text-[#163300]",
+                color: (ownBalance?.remainingPaidLeaves ?? 1) === 0 ? "bg-red-50" : "bg-[rgba(22,51,0,0.06)]",
+                textColor: (ownBalance?.remainingPaidLeaves ?? 1) === 0 ? "text-red-600" : "text-[#163300]",
               },
               {
                 label: "Unpaid Used",

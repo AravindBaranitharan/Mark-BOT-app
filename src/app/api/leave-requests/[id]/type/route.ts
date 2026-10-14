@@ -6,7 +6,6 @@ import { UserRole, LeaveType } from "@prisma/client";
 import { publish } from "@/lib/pubsub";
 import { invalidateLeaveRequestsCache } from "@/lib/cache/leave-requests";
 import { hasPermission } from "@/lib/rbac/guard";
-import { MONTHLY_PAID_LEAVE_LIMIT } from "@/lib/leave/policy";
 import { applyLeaveToAttendance } from "@/lib/leave/apply";
 import { leaveDecisionDeniedMessage } from "@/lib/leave/approval-rules";
 
@@ -118,7 +117,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         changer?.name || changer?.email?.split("@")[0] || "An admin";
       let message = `${changerName} changed your leave type from ${typeLabel(leaveRequest.leaveType)} to ${typeLabel(leaveType)}`;
       if (updatedRequest.status === "APPROVED" && lopDays > 0) {
-        message += `. ${lopDays} of ${totalDays} day(s) are Loss of Pay (paid leave is limited to ${MONTHLY_PAID_LEAVE_LIMIT} days a month)`;
+        message += `. ${lopDays} of ${totalDays} day(s) are Loss of Pay (beyond your paid leaves for the month)`;
       }
       const notification = await prisma.notification.create({
         data: {
