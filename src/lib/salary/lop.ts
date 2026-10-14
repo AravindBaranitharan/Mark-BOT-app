@@ -16,9 +16,42 @@
 /** Salary is always divided by 31, even for 28/29/30-day months. */
 export const LOP_DAYS_IN_MONTH = 31;
 
-/** Round to 2 decimals (paise). */
+/**
+ * Round to 2 decimals (paise), halves away from zero.
+ *
+ * Decimal fractions such as 1.005 or 2.675 are stored a hair below the real
+ * value (1.00499999999999989...), so a plain `Math.round(x * 100)` rounds them
+ * down. `Number.EPSILON` is no help above ~2 because it is an absolute step at
+ * 1.0. A *relative* nudge of 1e-14 (about 45x the double rounding error, and
+ * under 0.001 paise even for a 1e9 amount) fixes the representation error
+ * without moving any genuine value across a half-paise boundary.
+ */
 export function roundMoney(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+  if (!Number.isFinite(value)) return value;
+  const sign = value < 0 ? -1 : 1;
+  const cents = Math.round(Math.abs(value) * 100 * (1 + 1e-14));
+  // `|| 0` avoids returning -0
+  return (sign * cents) / 100 || 0;
+}
+
+/**
+ * True when year/month (month 1-12) is after the current month in India
+ * (Asia/Kolkata, UTC+05:30, no DST). A salary record for a future month would
+ * snapshot zero attendance, so the API refuses it. The current month is allowed.
+ *
+ * Done with plain arithmetic (shift the instant by the fixed IST offset and read
+ * the UTC fields) so it has no Intl/Node dependency.
+ */
+export function isFutureMonth(
+  year: number,
+  month: number,
+  now: Date = new Date(),
+): boolean {
+  const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
+  const ist = new Date(now.getTime() + IST_OFFSET_MS);
+  const currentYear = ist.getUTCFullYear();
+  const currentMonth = ist.getUTCMonth() + 1;
+  return year * 12 + month > currentYear * 12 + currentMonth;
 }
 
 /**

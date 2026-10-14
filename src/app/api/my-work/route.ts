@@ -4,6 +4,7 @@ import { apiError } from "@/lib/api-error";
 import { prisma } from "@/lib/db";
 import { getTenantContext } from "@/lib/auth/tenant";
 import type { MyWork } from "@/lib/my-work/types";
+import { WRITER_EDITABLE_SCRIPT_STATUSES } from "@/lib/client-topics/constants";
 
 const MAX_ITEMS = 50;
 
@@ -37,15 +38,23 @@ export async function GET() {
           client: { select: { id: true, name: true } },
           column: { select: { id: true, name: true } },
         },
+        // Soonest due date first (undated last), then the more urgent card. LOW..URGENT is the
+        // enum order, so descending puts URGENT first.
+        orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { priority: "desc" }],
         take: MAX_ITEMS,
       }),
       prisma.clientTopic.findMany({
         where: {
           scriptWriterId: ctx.userId,
-          scriptStatus: { not: "approved" },
+          // Only scripts the writer can still work on (approved, rejected and held ones are locked)
+          scriptStatus: { in: [...WRITER_EDITABLE_SCRIPT_STATUSES] },
           // A rejected topic is dead, so there's no script to write for it
           status: { not: "rejected" },
-          client: { isClosed: false },
+          client: {
+            isClosed: false,
+            // Their writing rights follow team membership, so a topic drops off once they leave
+            team: { members: { some: { userId: ctx.userId, user: { isActive: true } } } },
+          },
         },
         select: {
           id: true,

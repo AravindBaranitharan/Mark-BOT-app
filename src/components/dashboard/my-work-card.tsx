@@ -18,7 +18,9 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PRIORITY_META } from "@/components/tasks/priority";
-import { getTopicStatus } from "@/lib/client-topics/constants";
+import { formatMonthKey, getTopicStatus } from "@/lib/client-topics/constants";
+
+const monthLabel = (key: string) => formatMonthKey(key, "short");
 import {
   myWorkTopicHref,
   type MyWork,
@@ -30,11 +32,6 @@ const PREVIEW_COUNT = 5;
 
 const monthKeyOf = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-
-const monthLabel = (key: string) => {
-  const [y, m] = key.split("-").map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" });
-};
 
 /** Due-date text and tone for a board card. */
 function dueInfo(iso: string | null): { label: string; overdue: boolean } | null {

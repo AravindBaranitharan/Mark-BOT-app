@@ -32,7 +32,7 @@
   cursor: pointer;
 }
 
-.tf-step:disabled {
+.tf-step[aria-disabled="true"] {
   cursor: not-allowed;
 }
 
@@ -51,8 +51,8 @@
 }
 
 /* Connector to the next step: ::before is the track, ::after the fill */
-.tf-step:not(:last-child)::before,
-.tf-step:not(:last-child)::after {
+.tf-step:not([data-last="true"])::before,
+.tf-step:not([data-last="true"])::after {
   content: "";
   position: absolute;
   top: 23px;
@@ -62,18 +62,18 @@
   border-radius: 2px;
 }
 
-.tf-step:not(:last-child)::before {
+.tf-step:not([data-last="true"])::before {
   background: var(--border);
 }
 
-.tf-step:not(:last-child)::after {
+.tf-step:not([data-last="true"])::after {
   background: var(--tf-accent);
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform 420ms var(--tf-ease-out);
 }
 
-.tf-step[data-complete="true"]:not(:last-child)::after {
+.tf-step[data-complete="true"]:not([data-last="true"])::after {
   transform: scaleX(1);
 }
 
@@ -99,11 +99,11 @@
     box-shadow 200ms var(--tf-ease-out);
 }
 
-.tf-step:not(:disabled):hover .tf-node {
+.tf-step:not([aria-disabled="true"]):hover .tf-node {
   border-color: color-mix(in oklab, var(--tf-accent) 55%, var(--border));
 }
 
-.tf-step:not(:disabled):active .tf-node {
+.tf-step:not([aria-disabled="true"]):active .tf-node {
   transform: scale(0.94);
 }
 
@@ -208,8 +208,8 @@
     display: block;
   }
 
-  .tf-step:not(:last-child)::before,
-  .tf-step:not(:last-child)::after {
+  .tf-step:not([data-last="true"])::before,
+  .tf-step:not([data-last="true"])::after {
     top: 44px;
     bottom: -24px;
     left: 19px;
@@ -218,12 +218,12 @@
     height: auto;
   }
 
-  .tf-step:not(:last-child)::after {
+  .tf-step:not([data-last="true"])::after {
     transform: scaleY(0);
     transform-origin: center top;
   }
 
-  .tf-step[data-complete="true"]:not(:last-child)::after {
+  .tf-step[data-complete="true"]:not([data-last="true"])::after {
     transform: scaleY(1);
   }
 }
@@ -513,7 +513,7 @@
   .tf-drop[data-over="true"],
   .tf-press:not(:disabled):active,
   .tf-option:not(:disabled):active,
-  .tf-step:not(:disabled):active .tf-node {
+  .tf-step:not([aria-disabled="true"]):active .tf-node {
     transform: none;
   }
 }

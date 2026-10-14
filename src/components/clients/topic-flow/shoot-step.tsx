@@ -62,10 +62,12 @@ export function ShootStep({ topic, perms, onPatch, onBack, onNext }: Props) {
   const [showAll, setShowAll] = useState(false);
   const [date, setDate] = useState("");
   const [busy, setBusy] = useState(false);
+  // Bumped to refetch the month's shoots (e.g. after booking one whose link then failed)
+  const [reloadKey, setReloadKey] = useState(0);
 
   const linked = topic.shoot;
   const teamId = topic.client.teamId;
-  const hasReels = topic.reels.length > 0;
+  const hasReels = topic.reels.some((r) => r.videoAsset);
 
   useEffect(() => {
     if (linked) return; // the picker isn't shown while a shoot is linked
@@ -90,7 +92,7 @@ export function ShootStep({ topic, perms, onPatch, onBack, onNext }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [topic.clientId, topic.month, linked]);
+  }, [topic.clientId, topic.month, linked, reloadKey]);
 
   // Only scheduled shoots that fall in the topic's month, soonest first
   const bounds = useMemo(() => monthBounds(topic.month), [topic.month]);
@@ -111,6 +113,19 @@ export function ShootStep({ topic, perms, onPatch, onBack, onNext }: Props) {
     [options, date],
   );
 
+  // A completed / in-progress / postponed shoot on the picked day isn't offered for linking, and
+  // booking another with the same generated title would be refused, so say so instead.
+  const otherOnDate = useMemo(
+    () =>
+      date
+        ? shoots.find((s) => {
+            const status = s.status?.toLowerCase();
+            return toDateKey(s.date) === date && status !== "scheduled" && status !== "cancelled";
+          })
+        : undefined,
+    [shoots, date],
+  );
+
   const visible = showAll ? options : options.slice(0, PREVIEW_COUNT);
 
   const link = async (shootId: string | null) => {
@@ -120,8 +135,15 @@ export function ShootStep({ topic, perms, onPatch, onBack, onNext }: Props) {
     return ok;
   };
 
+  // The date box accepts typed dates outside its min/max, so check the month here too
+  const dateInMonth = date.startsWith(topic.month);
+
   const bookNew = async () => {
     if (!date || !teamId) return;
+    if (!dateInMonth) {
+      toast.error(`Pick a date in ${bounds.label}`);
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch("/api/shoots", {
@@ -142,7 +164,9 @@ export function ShootStep({ topic, perms, onPatch, onBack, onNext }: Props) {
         return;
       }
       toast.success("Shoot booked");
-      await onPatch({ shootId: json.data.id });
+      const linkedOk = await onPatch({ shootId: json.data.id });
+      // Booked but not linked: refresh so the new shoot is offered, rather than booking a second one
+      if (!linkedOk) setReloadKey((k) => k + 1);
     } catch (err) {
       logger.error("Failed to book shoot:", err);
       toast.error("Couldn't book that shoot");
@@ -230,7 +254,13 @@ export function ShootStep({ topic, perms, onPatch, onBack, onNext }: Props) {
             />
           </div>
 
-          {date && !loading && (
+          {date && !dateInMonth && (
+            <p className="tf-rise text-sm text-red-600" style={{ ["--i" as string]: 0 }} role="alert">
+              Pick a date in {bounds.label}. This topic is planned for that month.
+            </p>
+          )}
+
+          {date && dateInMonth && !loading && (
             <div
               key={onSelectedDate ? onSelectedDate.id : "none"}
               className="tf-rise rounded-xl border bg-card p-4"
@@ -253,6 +283,17 @@ export function ShootStep({ topic, perms, onPatch, onBack, onNext }: Props) {
                   >
                     {busy ? "Linking…" : "Use this shoot"}
                   </Button>
+                </div>
+              ) : otherOnDate ? (
+                <div>
+                  <p className="font-medium">
+                    A {shootStatusLabel(otherOnDate).toLowerCase()} shoot is already on{" "}
+                    {formatShootDate(`${date}T00:00:00`)}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    &ldquo;{otherOnDate.title}&rdquo; can&apos;t be used here, and a second shoot
+                    can&apos;t be booked for the same day. Pick another date.
+                  </p>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-3">

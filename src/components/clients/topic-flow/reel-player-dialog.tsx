@@ -36,12 +36,18 @@ export function ReelPlayerDialog({
   const [state, setState] = useState<PlayerState>({ status: "loading" });
   const videoRef = useRef<HTMLVideoElement>(null);
   const retried = useRef(false);
+  // Where to resume after a fresh link loads; applied by onLoadedMetadata on the new <video>
+  const resumeAt = useRef(0);
   const assetId = reel?.assetId;
+  // The reel currently shown, so a slow refresh for a closed or replaced reel is dropped
+  const assetIdRef = useRef(assetId);
+  assetIdRef.current = assetId;
 
   useEffect(() => {
     if (!assetId) return;
     let cancelled = false;
     retried.current = false;
+    resumeAt.current = 0;
     setState({ status: "loading" });
     fetchSignedUrl(assetId)
       .then((url) => {
@@ -72,20 +78,14 @@ export function ReelPlayerDialog({
       return;
     }
     retried.current = true;
-    const resumeAt = videoRef.current?.currentTime ?? 0;
+    const position = videoRef.current?.currentTime ?? 0;
     try {
       const url = await fetchSignedUrl(assetId);
+      if (assetIdRef.current !== assetId) return; // the viewer moved on while we were fetching
+      resumeAt.current = position;
       setState({ status: "ready", url });
-      requestAnimationFrame(() => {
-        const video = videoRef.current;
-        if (!video) return;
-        const restore = () => {
-          video.currentTime = resumeAt;
-          video.play().catch(() => {});
-        };
-        video.addEventListener("loadedmetadata", restore, { once: true });
-      });
     } catch {
+      if (assetIdRef.current !== assetId) return;
       setState({ status: "error", message: "Couldn't load this video." });
     }
   }, [assetId, state]);
@@ -156,6 +156,18 @@ export function ReelPlayerDialog({
               preload="metadata"
               controlsList="nodownload"
               onError={handleVideoError}
+              onLoadedMetadata={(e) => {
+                // A refreshed link remounts the video; pick up where the viewer left off
+                if (resumeAt.current > 0) {
+                  e.currentTarget.currentTime = resumeAt.current;
+                  resumeAt.current = 0;
+                  e.currentTarget.play().catch(() => {});
+                }
+              }}
+              // It played, so the link is good: allow one more refresh if it expires again later
+              onLoadedData={() => {
+                retried.current = false;
+              }}
               className="max-h-[75vh] w-auto max-w-full bg-black"
             />
           )}

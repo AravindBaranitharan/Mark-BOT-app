@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowRight, ClipboardPaste, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
 import {
   MAX_SCRIPT_LENGTH,
   TOPIC_STATUSES,
+  WRITER_EDITABLE_SCRIPT_STATUSES,
   WRITER_SCRIPT_STATUSES,
   getTopicStatus,
 } from "@/lib/client-topics/constants";
@@ -31,28 +32,50 @@ interface Props {
   canWrite: boolean;
   onPatch: PatchTopic;
   onNext: () => void;
+  /** Reports whether there is unsaved script text, so the page can warn before leaving. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 const countWords = (text: string) => (text.trim() ? text.trim().split(/\s+/).length : 0);
 
-export function ScriptStep({ topic, canEdit, canWrite, onPatch, onNext }: Props) {
-  const team = useClientTeamMembers(topic.clientId);
+export function ScriptStep({
+  topic,
+  canEdit,
+  canWrite: canWriteRole,
+  onPatch,
+  onNext,
+  onDirtyChange,
+}: Props) {
+  // A writer without manager rights loses edit access once the script is approved, rejected or held
+  const canWrite =
+    canWriteRole && (canEdit || WRITER_EDITABLE_SCRIPT_STATUSES.includes(topic.scriptStatus));
+  const team = useClientTeamMembers(topic.clientId, canEdit);
   // A writer without manager rights can only move the script between draft and in review
   const statusOptions = canEdit
     ? TOPIC_STATUSES
-    : TOPIC_STATUSES.filter((s) => WRITER_SCRIPT_STATUSES.includes(s.value));
-  const statusEditable =
-    canWrite && (canEdit || WRITER_SCRIPT_STATUSES.includes(topic.scriptStatus));
+    : TOPIC_STATUSES.filter(
+        (s) => WRITER_SCRIPT_STATUSES.includes(s.value) || s.value === topic.scriptStatus,
+      );
+  const statusEditable = canWrite;
   const saved = topic.script ?? "";
   const [draft, setDraft] = useState(saved);
   const [saving, setSaving] = useState(false);
 
-  // Pick up changes saved elsewhere (another tab, a realtime refresh) unless the user is mid-edit
+  // Pick up a script saved elsewhere (another tab, a refresh) only if the user hasn't
+  // changed the box since the last saved version, so typing is never overwritten.
+  const prevSaved = useRef(saved);
   useEffect(() => {
-    setDraft((current) => (current === saved || current === "" ? saved : current));
+    setDraft((current) => (current === prevSaved.current ? saved : current));
+    prevSaved.current = saved;
   }, [saved]);
 
-  const dirty = draft !== saved;
+  // The server stores a whitespace-only script as empty, so that isn't an unsaved change
+  const dirty = draft !== saved && !(draft.trim() === "" && saved === "");
+
+  useEffect(() => {
+    onDirtyChange?.(dirty && canWrite);
+    return () => onDirtyChange?.(false);
+  }, [dirty, canWrite, onDirtyChange]);
   const hasScript = draft.trim().length > 0;
   const status = getTopicStatus(topic.scriptStatus);
   const words = useMemo(() => countWords(draft), [draft]);
@@ -69,6 +92,8 @@ export function ScriptStep({ topic, canEdit, canWrite, onPatch, onNext }: Props)
   const saveAndContinue = async () => {
     if (!hasScript) return;
     if (dirty && !(await save())) return;
+    // The page's guard reads this synchronously; the effect that normally clears it runs after render
+    onDirtyChange?.(false);
     onNext();
   };
 

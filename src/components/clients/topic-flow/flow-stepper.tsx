@@ -37,10 +37,14 @@ export function FlowStepper({ current, complete, locked, captions, lockedReasons
                 data-state={state}
                 data-current={isCurrent}
                 data-complete={complete[step.key]}
-                disabled={locked[step.key]}
+                data-last={i === STEPS.length - 1}
+                // aria-disabled (not disabled) keeps locked steps focusable so their reason can be read
+                aria-disabled={locked[step.key] || undefined}
                 aria-current={isCurrent ? "step" : undefined}
                 title={locked[step.key] ? lockedReasons[step.key] : undefined}
-                onClick={() => onSelect(step.key)}
+                onClick={() => {
+                  if (!locked[step.key]) onSelect(step.key);
+                }}
               >
                 <span className="tf-node">
                   <span className="tf-node-num">{i + 1}</span>
@@ -67,6 +71,7 @@ export function FlowStepper({ current, complete, locked, captions, lockedReasons
                   </span>
                 </span>
                 {complete[step.key] && <span className="sr-only">Completed</span>}
+                {locked[step.key] && <span className="sr-only">{lockedReasons[step.key]}</span>}
               </button>
             </div>
           );

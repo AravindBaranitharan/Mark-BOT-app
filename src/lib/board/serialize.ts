@@ -155,7 +155,10 @@ export function serializeTask(t: TaskRow): BoardTaskDTO {
       : null,
     shoots: (t.shoots ?? []).map(serializeShoot),
     reels: (t.reels ?? []).map(serializeReel),
-    topics: (t.topics ?? []).map(serializeTopic),
+    // Newest month first; same-month topics by title so the order is stable between fetches
+    topics: (t.topics ?? [])
+      .map(serializeTopic)
+      .sort((a, b) => b.month.localeCompare(a.month) || a.title.localeCompare(b.title)),
     weekStart: weekKey(t.weekStart),
     createdWeekStart: weekKey(weekStartOf(t.createdAt)),
     locked: Boolean(t.column?.isDone) && isPastWeek(t.weekStart),

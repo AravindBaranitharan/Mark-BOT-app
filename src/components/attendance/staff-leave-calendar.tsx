@@ -182,12 +182,16 @@ export function StaffLeaveCalendar({
         if (!attJson.success || !leaveJson.success) throw new Error("load failed");
         setAttendances(attJson.data || []);
         setLeaveRequests(leaveJson.data || []);
-        if (balanceJson.success) {
-          setAllowance({
-            total: balanceJson.data.allowance ?? MONTHLY_PAID_LEAVE_LIMIT,
-            carriedOver: balanceJson.data.carriedOver ?? 0,
-          });
-        }
+        // If the balance can't be loaded, fall back to the base allowance rather than keeping the
+        // previous month's (which would show a wrong "Available leaves" for this month)
+        setAllowance(
+          balanceJson.success
+            ? {
+                total: balanceJson.data.allowance ?? MONTHLY_PAID_LEAVE_LIMIT,
+                carriedOver: balanceJson.data.carriedOver ?? 0,
+              }
+            : { total: MONTHLY_PAID_LEAVE_LIMIT, carriedOver: 0 },
+        );
       } catch (e) {
         if (cancelled) return;
         logger.error("Failed to load staff leave calendar:", e);

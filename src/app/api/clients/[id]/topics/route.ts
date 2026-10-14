@@ -1,15 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/rbac/guard";
+import { canAccessClientData } from "@/lib/board/access";
 import {
   DEFAULT_TOPIC_STATUS,
   MAX_TOPIC_NAME,
   MAX_TOPIC_TYPE,
   MONTH_REGEX,
   TOPIC_STATUS_VALUES,
+  topicNameKey,
 } from "@/lib/client-topics/constants";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -39,12 +42,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ success: false, error: "Month must be YYYY-MM" }, { status: 400 });
     }
 
-    // Client lookup is tenant-scoped, so a foreign-org id 404s here.
-    const client = await prisma.client.findUnique({
-      where: { id: clientId },
-      select: { id: true },
-    });
-    if (!client) {
+    // Beyond the role, the caller must be assigned to this client (Directors and PMs see all)
+    if (!(await canAccessClientData(session.user.id, session.user.role, clientId))) {
       return NextResponse.json({ success: false, error: "Client not found" }, { status: 404 });
     }
 
@@ -75,7 +74,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
           hasScript: !!script?.trim(),
           reelCount: _count.reels,
         })),
-        types: typeRows.map((r) => r.type as string),
+        // Types differing only by case (legacy "Educational" / "educational") count once
+        types: [
+          ...new Map(typeRows.map((r) => [(r.type as string).toLowerCase(), r.type as string])).values(),
+        ],
       },
     });
   } catch (error) {
@@ -105,16 +107,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
     const data = parsed.data;
 
-    const client = await prisma.client.findUnique({
-      where: { id: clientId },
-      select: { id: true },
-    });
-    if (!client) {
+    // Beyond the role, the caller must be assigned to this client (Directors and PMs see all)
+    if (!(await canAccessClientData(session.user.id, session.user.role, clientId))) {
       return NextResponse.json({ success: false, error: "Client not found" }, { status: 404 });
     }
 
+    const nameKey = topicNameKey(data.name);
     const duplicate = await prisma.clientTopic.findFirst({
-      where: { clientId, month: data.month, name: { equals: data.name, mode: "insensitive" } },
+      where: { clientId, month: data.month, nameKey },
       select: { id: true },
     });
     if (duplicate) {
@@ -139,6 +139,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         clientId,
         month: data.month,
         name: data.name,
+        nameKey,
         description: data.description || null,
         status: data.status ?? DEFAULT_TOPIC_STATUS,
         type,
@@ -148,6 +149,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     return NextResponse.json({ success: true, data: topic }, { status: 201 });
   } catch (error) {
+    // Two requests with the same name at once both pass the check above; the unique index catches the loser
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return NextResponse.json(
+        { success: false, error: "A topic with this name already exists for this month" },
+        { status: 409 },
+      );
+    }
     logger.error("Create client topic error:", error);
     return NextResponse.json({ success: false, error: "Internal server error" }, { status: 500 });
   }

@@ -2,14 +2,21 @@
  * Test data for the leave carry-over rule (unused paid sick/casual days roll into
  * later months of the same year, reset every January).
  *
- *   npx tsx prisma/seed-leave-carryover.ts            seed + verify
- *   npx tsx prisma/seed-leave-carryover.ts --verify   verify only (no writes)
- *   npx tsx prisma/seed-leave-carryover.ts --cleanup  remove what this script added
- *   npx tsx prisma/seed-leave-carryover.ts --rest-of-year
+ *   npx tsx prisma/seed-leave-carryover.ts --yes            seed + verify
+ *   npx tsx prisma/seed-leave-carryover.ts --verify         verify only (read-only, no --yes needed)
+ *   npx tsx prisma/seed-leave-carryover.ts --cleanup --yes  remove what this script added
+ *   npx tsx prisma/seed-leave-carryover.ts --rest-of-year --yes
  *       seed, and also give working hours to the weekdays from today to Dec 31
  *       (future days; without this flag hours stop at yesterday)
  *
- * Writes only for mohan@thebotcompany.in. Every request it creates has an id starting
+ * Options:
+ *   --yes             required for anything that writes (seed, --rest-of-year, --cleanup).
+ *                     Without it the script prints the target database host and email,
+ *                     then exits without touching the database.
+ *   --email <address> user to seed (default mohan@thebotcompany.in)
+ *
+ * DATABASE_URL decides which database is written to; check the printed host first.
+ * Writes only for the target user. Every request it creates has an id starting
  * with "carryover-test-" and a reason tagged "[carry-over test]", so cleanup is exact.
  * It also gives every weekday from Jan 1 to the day before today that has no attendance
  * record and no leave request a PRESENT row with check-in / check-out times (working
@@ -23,7 +30,12 @@ import { rebuildMonthlyBalance } from "../src/lib/leave/balance";
 
 const prisma = new PrismaClient();
 
-const EMAIL = "mohan@thebotcompany.in";
+const DEFAULT_EMAIL = "mohan@thebotcompany.in";
+const KNOWN_FLAGS = ["--verify", "--cleanup", "--rest-of-year", "--yes", "--email"];
+
+const args = process.argv.slice(2);
+const emailIdx = args.indexOf("--email");
+const EMAIL = emailIdx >= 0 ? (args[emailIdx + 1] ?? "") : DEFAULT_EMAIL;
 const YEAR = 2026;
 const TAG = "[carry-over test]";
 const ID_PREFIX = "carryover-test-";
@@ -262,18 +274,50 @@ Working hours: ${hourRows.length} PRESENT rows, ` +
   return failures;
 }
 
+/** Database host[:port] only; never the user or password. */
+function databaseHost() {
+  const url = process.env.DATABASE_URL || "";
+  if (!url) return "unknown (DATABASE_URL not set)";
+  try {
+    const u = new URL(url);
+    return `${u.hostname}${u.port ? `:${u.port}` : ""}`;
+  } catch {
+    // Unparseable URL: keep only what follows the last "@", up to the first / ? or #
+    return url.slice(url.lastIndexOf("@") + 1).split(/[/?#]/)[0] || "unknown";
+  }
+}
+
 (async () => {
-  const host = (process.env.DATABASE_URL || "").match(/@([^:/?]+)/)?.[1] ?? "unknown";
+  const verifyOnly = args.includes("--verify");
+  const doCleanup = args.includes("--cleanup");
+  const writes = !verifyOnly;
+
+  const unknown = args.filter((a, i) => a.startsWith("--") && !KNOWN_FLAGS.includes(a) && !(emailIdx >= 0 && i === emailIdx + 1));
+  if (unknown.length) throw new Error(`Unknown option(s): ${unknown.join(" ")}`);
+  if (verifyOnly && doCleanup) throw new Error("--verify and --cleanup cannot be combined");
+  if (emailIdx >= 0 && (!EMAIL || EMAIL.startsWith("--"))) throw new Error("--email needs an address");
+
+  const host = databaseHost();
   console.log(`Database host: ${host}`);
+  console.log(`Target email:  ${EMAIL}`);
+
+  if (writes && !args.includes("--yes")) {
+    const action = doCleanup ? "delete data from" : "write leave and attendance data to";
+    console.error(`\nRefusing to run: this would ${action} the database above.`);
+    console.error("Check the host and email, then re-run with --yes:");
+    console.error(`  npx tsx prisma/seed-leave-carryover.ts ${[...args, "--yes"].join(" ")}`);
+    process.exitCode = 1;
+    return;
+  }
+
   const user = await findUser();
   console.log(`User: ${user.name} (${user.id}), org ${user.organizationId}`);
 
-  const mode = process.argv[2];
-  if (mode === "--cleanup") {
+  if (doCleanup) {
     await cleanup(user);
     return;
   }
-  if (mode !== "--verify") {
+  if (!verifyOnly) {
     await seed(user);
     console.log("Seeded.");
   }

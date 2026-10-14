@@ -9,26 +9,52 @@ export interface TeamMember extends TopicPerson {
   title: string | null;
 }
 
-/** Members of the team assigned to a client (empty when the client has no team). */
+export interface ClientTeamInfo {
+  id: string;
+  name: string;
+  color: string | null;
+  members: TeamMember[];
+}
+
+// Several components on one page ask for the same client's team at once (the team card, the
+// topics list, the script step). Requests already in flight are shared, so it is one call.
+const inflight = new Map<string, Promise<ClientTeamInfo | null>>();
+
+function fetchClientTeam(clientId: string): Promise<ClientTeamInfo | null> {
+  const existing = inflight.get(clientId);
+  if (existing) return existing;
+  const request = fetch(`/api/clients/${clientId}/team`)
+    .then((res) => res.json())
+    .then((json) => {
+      if (!json.success) throw new Error(json.error);
+      return (json.data.team ?? null) as ClientTeamInfo | null;
+    })
+    .finally(() => {
+      inflight.delete(clientId);
+    });
+  inflight.set(clientId, request);
+  return request;
+}
+
+/** The team assigned to a client and its members (`team` is null when the client has none). */
 export function useClientTeamMembers(clientId: string, enabled = true) {
-  const [members, setMembers] = useState<TeamMember[]>([]);
-  const [hasTeam, setHasTeam] = useState(true);
+  const [team, setTeam] = useState<ClientTeamInfo | null>(null);
   const [loading, setLoading] = useState(enabled);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
     setLoading(true);
-    fetch(`/api/clients/${clientId}/team`)
-      .then((res) => res.json())
-      .then((json) => {
-        if (cancelled) return;
-        if (!json.success) throw new Error(json.error);
-        setHasTeam(!!json.data.team);
-        setMembers(json.data.team?.members ?? []);
+    setError(false);
+    fetchClientTeam(clientId)
+      .then((result) => {
+        if (!cancelled) setTeam(result);
       })
       .catch((err) => {
-        if (!cancelled) logger.error("Failed to load team members:", err);
+        if (cancelled) return;
+        logger.error("Failed to load team members:", err);
+        setError(true);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -38,5 +64,12 @@ export function useClientTeamMembers(clientId: string, enabled = true) {
     };
   }, [clientId, enabled]);
 
-  return { members, hasTeam, loading };
+  return {
+    team,
+    members: team?.members ?? [],
+    // Until it has loaded we can't say the client has no team, so don't claim it
+    hasTeam: loading || error ? true : team !== null,
+    loading,
+    error,
+  };
 }

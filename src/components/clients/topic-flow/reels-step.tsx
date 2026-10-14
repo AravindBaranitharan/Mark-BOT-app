@@ -67,15 +67,31 @@ export function ReelsStep({ topic, perms, onChanged, onBack, onFinish }: Props) 
   const inputRef = useRef<HTMLInputElement>(null);
 
   const uploaded = topic.reels.filter((r) => r.videoAsset);
-  const busy = upload !== null;
+  // Reels with no video: an upload that failed and couldn't be cleaned up. Shown so they can be removed.
+  const incomplete = topic.reels.filter((r) => !r.videoAsset);
+  // True for the whole batch, including the gaps between files, so nothing can start a second upload
+  const [batchBusy, setBatchBusy] = useState(false);
+  const batchRef = useRef(false);
+  const busy = batchBusy || upload !== null;
 
   const removeReel = async (reelId: string) => {
+    // Deleting the reel row alone would leave its video in S3 and the asset library.
+    // This clears the file first; for a reel with no video yet it just reports "none" and we carry on.
+    await fetch(`/api/reels/${reelId}/video`, { method: "DELETE" }).catch(() => {});
     const res = await fetch("/api/reels", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reelIds: [reelId] }),
     });
     return res.ok;
+  };
+
+  // Remove the empty reel left by a failed upload; tell the user if even that fails
+  const rollback = async (reelId: string) => {
+    const removed = await removeReel(reelId).catch(() => false);
+    if (!removed) {
+      toast.warning("The upload failed and an empty reel couldn't be cleaned up. Remove it from the Reels list.");
+    }
   };
 
   const uploadOne = async (file: File) => {
@@ -121,28 +137,46 @@ export function ReelsStep({ topic, perms, onChanged, onBack, onFinish }: Props) 
         (progress) => setUpload({ name: file.name, progress, phase: "uploading" }),
       );
       if (!ok) {
-        // Don't leave an empty reel behind
-        await removeReel(reelId).catch(() => {});
+        await rollback(reelId);
         toast.error(body?.error || "Upload failed");
         return;
       }
       toast.success(`Uploaded ${file.name}`);
     } catch (err) {
       logger.error("Reel upload failed:", err);
-      if (reelId) await removeReel(reelId).catch(() => {});
+      if (reelId) await rollback(reelId);
       toast.error("Upload failed");
     } finally {
-      setUpload(null);
+      // The batch (handleFiles) clears the progress state; clearing here would flash
+      // the idle drop zone between files
       await onChanged();
     }
   };
 
   const handleFiles = async (files: FileList | null) => {
-    if (!files || busy) return;
-    for (const file of Array.from(files)) {
-      // one at a time so progress stays readable and a failure doesn't cascade
-      await uploadOne(file);
+    // A ref, not state: a second drop in the same tick must see the lock immediately
+    if (!files || batchRef.current) return;
+    batchRef.current = true;
+    setBatchBusy(true);
+    try {
+      for (const file of Array.from(files)) {
+        // one at a time so progress stays readable and a failure doesn't cascade
+        await uploadOne(file);
+      }
+    } finally {
+      setUpload(null);
+      setBatchBusy(false);
+      batchRef.current = false;
     }
+  };
+
+  const handleDeleteIncomplete = async (reelId: string) => {
+    if (await removeReel(reelId)) {
+      toast.success("Incomplete reel removed");
+    } else {
+      toast.error("Couldn't remove the reel");
+    }
+    await onChanged();
   };
 
   const handleDelete = async (reelId: string, name: string) => {
@@ -194,6 +228,28 @@ export function ReelsStep({ topic, perms, onChanged, onBack, onFinish }: Props) 
         </>
       }
     >
+      {incomplete.length > 0 && perms.deleteReel && !busy && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+          <p className="font-medium">
+            {incomplete.length === 1 ? "1 reel has no video" : `${incomplete.length} reels have no video`}
+          </p>
+          <p className="mt-0.5 text-xs">
+            An earlier upload didn&apos;t finish and left an empty reel. Remove it to tidy up.
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="tf-press mt-2 border-amber-300 bg-white"
+            onClick={async () => {
+              for (const reel of incomplete) await handleDeleteIncomplete(reel.id);
+            }}
+          >
+            Remove {incomplete.length === 1 ? "it" : "them"}
+          </Button>
+        </div>
+      )}
+
       {uploaded.length > 0 && (
         <div className="space-y-2">
           <p

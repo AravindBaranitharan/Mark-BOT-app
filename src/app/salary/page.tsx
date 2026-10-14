@@ -56,6 +56,8 @@ interface LeavePreview {
   allowance: number;
   carriedOver: number;
   monthlySalary: number | null;
+  /** The saved record for this month has its Loss of Pay waived */
+  lopWaived?: boolean;
 }
 
 interface SalaryAdvance {
@@ -159,6 +161,8 @@ export default function SalaryPage() {
         if (cancelled) return;
         if (d.success) {
           setLeave(d.data);
+          // Reopening a month a Director already waived must start waived, not re-apply the deduction
+          setApplyLop(!d.data.lopWaived);
           // Pre-fill the salary from the staff profile if nothing is typed yet
           if (d.data.monthlySalary != null) {
             setRForm((f) => (f.baseSalary === "" ? { ...f, baseSalary: String(d.data.monthlySalary) } : f));

@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/rbac/guard";
+import { canAccessClientData } from "@/lib/board/access";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -20,6 +21,10 @@ export async function GET(_request: NextRequest, context: RouteContext) {
     }
     if (!hasPermission(session.user.role, "VIEW_CLIENTS")) {
       return NextResponse.json({ success: false, error: "Insufficient permissions" }, { status: 403 });
+    }
+    // Beyond the role, the caller must be assigned to this client (Directors and PMs see all)
+    if (!(await canAccessClientData(session.user.id, session.user.role, clientId))) {
+      return NextResponse.json({ success: false, error: "Client not found" }, { status: 404 });
     }
 
     const client = await prisma.client.findUnique({

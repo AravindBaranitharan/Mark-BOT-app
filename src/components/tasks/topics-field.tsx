@@ -3,18 +3,11 @@
 import { useMemo } from "react";
 import { FileText } from "lucide-react";
 import type { BoardTopicRef } from "@/lib/board/types";
-import { getTopicStatus } from "@/lib/client-topics/constants";
+import { formatMonthKey, getTopicStatus } from "@/lib/client-topics/constants";
 import { TagPicker, type TagItem } from "./tag-picker";
 
 /** "2026-10" -> "October 2026" */
-export function topicMonthLabel(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  if (!y || !m) return month;
-  return new Date(y, m - 1, 1).toLocaleDateString("en-US", {
-    month: "long",
-    year: "numeric",
-  });
-}
+export const topicMonthLabel = (month: string): string => formatMonthKey(month);
 
 interface TopicsFieldProps {
   /** Everything selectable, including the task's own topics */

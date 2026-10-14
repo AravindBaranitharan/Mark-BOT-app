@@ -359,6 +359,7 @@ model ClientTopic {
   client      Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
   month       String // "YYYY-MM"
   name        String
+  nameKey     String // lowercased, whitespace-collapsed name: the unique key for "same topic in this month"
   description String? @db.Text
   status      String  @default("draft")
   type        String? // Free-text category, e.g. "Educational"; the type list is the distinct values per client
@@ -382,6 +383,7 @@ model ClientTopic {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([clientId, month, nameKey])
   @@index([clientId, month])
   @@index([shootId])
   @@index([scriptWriterId])

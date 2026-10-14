@@ -5,7 +5,7 @@ import { UserRole } from "@prisma/client";
 import { hasPermission } from "@/lib/rbac/guard";
 import { isOwnedByCallerOrg } from "@/lib/db/assert-owned";
 import { getLeaveSummary } from "@/lib/salary/leave-summary";
-import { computeLop } from "@/lib/salary/lop";
+import { computeLop, isFutureMonth } from "@/lib/salary/lop";
 
 export const dynamic = "force-dynamic";
 
@@ -72,9 +72,17 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     // `deductions` is the manual "other deductions" amount. Loss-of-Pay is
     // calculated here from attendance, so the client can't set or skew it.
-    // `applyLop: false` waives the LOP for the month (Directors only).
-    const { userId, paidOn, notes } = body;
-    const waiveLop = body.applyLop === false || body.applyLop === "false";
+    // `applyLop: false` waives the LOP for the month (Directors only); `applyLop: true`
+    // switches a waived month back on. Leaving it out keeps whatever the record has.
+    const { userId, paidOn } = body;
+    const explicitWaive = body.applyLop === false || body.applyLop === "false";
+    // The form always sends applyLop (default on), so only a Director's "apply" counts as a decision
+    const explicitApply = (body.applyLop === true || body.applyLop === "true") && role === UserRole.DIRECTOR;
+    // The notes box may echo back the "LOP waived" line we added earlier; it's re-added below
+    const notes =
+      typeof body.notes === "string"
+        ? body.notes.replace(/(\s-\s)?LOP waived \(\d+ days?\)/g, "").trim()
+        : body.notes;
     const year = Number(body.year);
     const month = Number(body.month);
     const amount = (v: unknown) =>
@@ -96,6 +104,14 @@ export async function POST(req: NextRequest) {
     if (!Number.isInteger(month) || month < 1 || month > 12) {
       return NextResponse.json({ error: "month must be between 1 and 12" }, { status: 400 });
     }
+    // A future month has no attendance yet: saving it would snapshot zero LOP
+    // and a later re-save would change it. The current month (India time) is fine.
+    if (isFutureMonth(year, month)) {
+      return NextResponse.json(
+        { error: "Cannot generate a salary record for a future month" },
+        { status: 400 },
+      );
+    }
     // 1e9 keeps every amount well inside the DECIMAL column
     if (![base, advances, otherDeductions].every((n) => Number.isFinite(n) && n >= 0 && n < 1e9)) {
       return NextResponse.json(
@@ -107,7 +123,7 @@ export async function POST(req: NextRequest) {
     if (paidOnDate && Number.isNaN(paidOnDate.getTime())) {
       return NextResponse.json({ error: "paidOn is not a valid date" }, { status: 400 });
     }
-    if (waiveLop && role !== UserRole.DIRECTOR) {
+    if (explicitWaive && role !== UserRole.DIRECTOR) {
       return NextResponse.json({ error: "Only a Director can waive Loss of Pay" }, { status: 403 });
     }
     if (!(await isOwnedByCallerOrg("user", userId))) {
@@ -119,7 +135,7 @@ export async function POST(req: NextRequest) {
     // correct a paid record (e.g. wrong amount or date).
     const existing = await salaryRecordModel.findUnique({
       where: { userId_year_month: { userId, year, month } },
-      select: { paidOn: true },
+      select: { paidOn: true, lopDays: true, lopDeduction: true },
     });
     if (existing?.paidOn && role !== UserRole.DIRECTOR) {
       return NextResponse.json(
@@ -127,6 +143,12 @@ export async function POST(req: NextRequest) {
         { status: 409 },
       );
     }
+
+    // A Director's waiver is stored as LOP days with a zero deduction. A later save that
+    // doesn't mention it (an Accountant can't see the toggle) must not silently re-apply LOP.
+    const existingWaived =
+      existing != null && Number(existing.lopDays) > 0 && Number(existing.lopDeduction) === 0;
+    const waiveLop = explicitWaive || (existingWaived && !explicitApply);
 
     const leave = await getLeaveSummary(prisma, userId, year, month);
     const breakdown = computeLop({
@@ -166,12 +188,58 @@ export async function POST(req: NextRequest) {
       notes: noteText || null,
     };
 
-    const record = await salaryRecordModel.upsert({
-      where: { userId_year_month: { userId, year, month } },
-      create: { userId, year, month, ...data },
-      update: data,
-      include: { user: { select: { id: true, name: true, email: true } } },
-    });
+    const include = { user: { select: { id: true, name: true, email: true } } };
+    const where = { userId_year_month: { userId, year, month } };
+    let record;
+
+    if (role === UserRole.DIRECTOR) {
+      record = await salaryRecordModel.upsert({
+        where,
+        create: { userId, year, month, ...data },
+        update: data,
+        include,
+      });
+    } else {
+      // The paid check above is a read, so a Director could mark the record paid
+      // before this write lands. Make the write itself conditional on paidOn being
+      // null so a non-Director can never overwrite a paid record.
+      const alreadyPaid = () =>
+        NextResponse.json(
+          { error: "This salary record is already marked paid. Ask a Director to correct it." },
+          { status: 409 },
+        );
+      const retry = () =>
+        NextResponse.json(
+          { error: "This salary record was changed by someone else. Reload and try again." },
+          { status: 409 },
+        );
+
+      if (existing) {
+        const { count } = await salaryRecordModel.updateMany({
+          where: { userId, year, month, paidOn: null },
+          data,
+        });
+        if (count === 0) {
+          // Either marked paid in the meantime or deleted: tell the two apart
+          const current = await salaryRecordModel.findUnique({
+            where,
+            select: { paidOn: true },
+          });
+          return current?.paidOn ? alreadyPaid() : retry();
+        }
+      } else {
+        try {
+          await salaryRecordModel.create({ data: { userId, year, month, ...data } });
+        } catch (err: any) {
+          // Someone created the record after our read
+          if (err?.code === "P2002") return retry();
+          throw err;
+        }
+      }
+
+      record = await salaryRecordModel.findUnique({ where, include });
+      if (!record) return retry();
+    }
 
     return NextResponse.json({ success: true, record, breakdown }, { status: 201 });
   } catch (error) {

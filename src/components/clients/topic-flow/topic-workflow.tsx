@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { ArrowLeft } from "lucide-react";
 import { logger } from "@/lib/logger";
 import { Badge } from "@/components/ui/badge";
-import { getTopicStatus } from "@/lib/client-topics/constants";
+import { formatMonthKey as monthLabel, getTopicStatus } from "@/lib/client-topics/constants";
 import { FlowStepper } from "./flow-stepper";
 import { ScriptStep } from "./script-step";
 import { ShootStep } from "./shoot-step";
@@ -22,11 +22,6 @@ import {
 import "./topic-flow.css";
 
 type View = StepKey | "done";
-
-const monthLabel = (key: string) => {
-  const [y, m] = key.split("-").map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
-};
 
 const viewOrder = (v: View) => (v === "done" ? STEPS.length : STEPS.findIndex((s) => s.key === v));
 
@@ -53,17 +48,29 @@ export function TopicWorkflow({
   const [direction, setDirection] = useState<"forward" | "back" | "none">("none");
   const paneRef = useRef<HTMLDivElement>(null);
   const hasNavigated = useRef(false);
+  // Unsaved script text lives in ScriptStep; it reports here so leaving can ask first
+  const scriptDirtyRef = useRef(false);
+  // Newest request wins: a slow older response must not overwrite fresher data
+  const loadSeq = useRef(0);
+  const topicRef = useRef<FlowTopic | null>(null);
 
   const backHref = backHrefProp ?? `/clients/${clientId}`;
   const apiBase = `/api/clients/${clientId}/topics/${topicId}`;
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
+    // Once the topic is on screen, a failed refresh must not replace it with an error page
+    const fail = (message: string) => {
+      if (topicRef.current) toast.error("Couldn't refresh this topic. Showing the last loaded version.");
+      else setError(message);
+      return null;
+    };
     try {
       const res = await fetch(apiBase, { cache: "no-store" });
       const json = await res.json();
+      if (seq !== loadSeq.current) return null; // superseded by a newer load or save
       if (!res.ok || !json.success) {
-        setError(res.status === 404 ? "This topic doesn't exist." : "Couldn't load this topic.");
-        return null;
+        return fail(res.status === 404 ? "This topic doesn't exist." : "Couldn't load this topic.");
       }
       const next: FlowTopic = json.data;
       setTopic(next);
@@ -71,8 +78,8 @@ export function TopicWorkflow({
       return next;
     } catch (err) {
       logger.error("Failed to load topic:", err);
-      setError("Couldn't load this topic.");
-      return null;
+      if (seq !== loadSeq.current) return null;
+      return fail("Couldn't load this topic.");
     }
   }, [apiBase]);
 
@@ -89,8 +96,24 @@ export function TopicWorkflow({
     if (hasNavigated.current) paneRef.current?.focus({ preventScroll: true });
   }, [view]);
 
+  const handleScriptDirty = useCallback((dirty: boolean) => {
+    scriptDirtyRef.current = dirty;
+  }, []);
+
+  // Warn before the tab closes or reloads with unsaved script text
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!scriptDirtyRef.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
+
   const goTo = (next: View) => {
     if (next === view) return;
+    if (scriptDirtyRef.current && !window.confirm("You have unsaved changes to the script. Leave without saving?")) return;
     setDirection(viewOrder(next) > viewOrder(view) ? "forward" : "back");
     hasNavigated.current = true;
     setView(next);
@@ -109,6 +132,7 @@ export function TopicWorkflow({
           toast.error(json.error || "Couldn't save your changes");
           return false;
         }
+        loadSeq.current++; // a load that started before this save is now stale
         setTopic(json.data as FlowTopic);
         return true;
       } catch (err) {
@@ -119,6 +143,8 @@ export function TopicWorkflow({
     },
     [apiBase],
   );
+
+  topicRef.current = topic;
 
   if (error) {
     return (
@@ -173,6 +199,9 @@ export function TopicWorkflow({
       <div>
         <Link
           href={backHref}
+          onClick={(e) => {
+            if (scriptDirtyRef.current && !window.confirm("You have unsaved changes to the script. Leave without saving?")) e.preventDefault();
+          }}
           className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -208,12 +237,21 @@ export function TopicWorkflow({
           />
         </aside>
 
-        <div key={view} ref={paneRef} tabIndex={-1} className="tf-pane min-w-0" data-dir={direction}>
+        <div
+          key={view}
+          ref={paneRef}
+          tabIndex={-1}
+          role="region"
+          aria-label={view === "done" ? "Summary" : `${STEPS.find((s) => s.key === view)?.label} step`}
+          className="tf-pane min-w-0"
+          data-dir={direction}
+        >
           {view === "script" && (
             <ScriptStep
               topic={topic}
               canEdit={perms.edit}
               canWrite={perms.edit || topic.scriptWriter?.id === userId}
+              onDirtyChange={handleScriptDirty}
               onPatch={patchTopic}
               onNext={() => goTo("shoot")}
             />

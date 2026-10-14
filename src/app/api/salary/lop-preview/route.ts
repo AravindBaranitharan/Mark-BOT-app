@@ -45,12 +45,16 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Staff member not found" }, { status: 404 });
     }
 
-    const [user, leave] = await Promise.all([
+    const [user, leave, existing] = await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
         select: { salary: true },
       }),
       getLeaveSummary(prisma, userId, year, month),
+      (prisma as any).salaryRecord.findUnique({
+        where: { userId_year_month: { userId, year, month } },
+        select: { lopDays: true, lopDeduction: true },
+      }) as Promise<{ lopDays: number; lopDeduction: unknown } | null>,
     ]);
 
     return NextResponse.json({
@@ -59,6 +63,10 @@ export async function GET(req: NextRequest) {
         ...leave,
         monthlySalary: parseSalaryAmount(user?.salary),
         divisor: LOP_DAYS_IN_MONTH,
+        // A saved record whose LOP a Director waived (LOP days kept, deduction zero). The form
+        // starts from this so re-saving doesn't silently put the deduction back.
+        lopWaived:
+          existing != null && Number(existing.lopDays) > 0 && Number(existing.lopDeduction) === 0,
       },
     });
   } catch (error) {

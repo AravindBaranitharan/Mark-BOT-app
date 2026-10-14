@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,6 +73,9 @@ export function TopicFormDialog({
   const [typeChoice, setTypeChoice] = useState<string>(NO_TYPE);
   const [newType, setNewType] = useState("");
   const [saving, setSaving] = useState(false);
+  // Read when the dialog opens; if the list of types arrives later it must not wipe what's typed
+  const typesRef = useRef(types);
+  typesRef.current = types;
 
   // Reset the form each time the dialog opens
   useEffect(() => {
@@ -82,8 +85,8 @@ export function TopicFormDialog({
     setStatus((topic?.status as TopicStatus) ?? DEFAULT_TOPIC_STATUS);
     setNewType("");
     // With no types yet, go straight to the text box
-    setTypeChoice(topic?.type ?? (types.length === 0 ? NEW_TYPE : NO_TYPE));
-  }, [open, topic, types.length]);
+    setTypeChoice(topic?.type ?? (typesRef.current.length === 0 ? NEW_TYPE : NO_TYPE));
+  }, [open, topic]);
 
   // An existing type that is no longer in the list (e.g. editing) still needs an option
   const typeOptions =

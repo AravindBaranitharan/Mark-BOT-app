@@ -42,6 +42,9 @@ export function parseTopicStatus(raw: unknown): TopicStatus | null {
     under_review: "in_review",
     pending: "in_review",
     accepted: "approved",
+    approve: "approved",
+    reject: "rejected",
+    not_approved: "rejected",
     change_requested: "changes_requested",
     request_changes: "changes_requested",
     requested_changes: "changes_requested",
@@ -55,10 +58,36 @@ export function parseTopicStatus(raw: unknown): TopicStatus | null {
 
 export const MONTH_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
 
+/** "2026-10" -> "October 2026" (or "Oct 2026" with style "short"). Falls back to the raw key. */
+export function formatMonthKey(key: string, style: "long" | "short" = "long"): string {
+  const [y, m] = key.split("-").map(Number);
+  if (!y || !m) return key;
+  return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: style, year: "numeric" });
+}
+
+/**
+ * What makes two topic names "the same" within a client and month: case and extra
+ * whitespace don't count. Stored as `ClientTopic.nameKey`, which carries the unique index.
+ */
+export const topicNameKey = (name: string): string => name.trim().replace(/\s+/g, " ").toLowerCase();
+
 export const MAX_SCRIPT_LENGTH = 50000;
 
 /** Script statuses a script writer (without manager rights) may set on their own topic. */
 export const WRITER_SCRIPT_STATUSES: readonly string[] = ["draft", "in_review"];
+
+/**
+ * Script statuses in which the assigned writer may still edit the script. Once a
+ * manager has approved, rejected or held a script it is locked for the writer, so
+ * an approval can't be quietly undone or the text changed under it. A manager sets
+ * "changes requested" to send it back, which reopens it for the writer.
+ */
+export const WRITER_EDITABLE_SCRIPT_STATUSES: readonly string[] = [
+  "draft",
+  "in_review",
+  "changes_requested",
+];
+
 export const MAX_TOPIC_NAME = 300;
 export const MAX_TOPIC_TYPE = 60;
 

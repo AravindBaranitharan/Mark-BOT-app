@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/table";
 import {
   TOPIC_STATUSES,
+  formatMonthKey as monthLabel,
   getTopicStatus,
 } from "@/lib/client-topics/constants";
 import { TopicFormDialog, type ClientTopicRow } from "./topic-form-dialog";
@@ -52,14 +53,6 @@ const toMonthKey = (d: Date) =>
 const shiftMonth = (key: string, delta: number) => {
   const [y, m] = key.split("-").map(Number);
   return toMonthKey(new Date(y, m - 1 + delta, 1));
-};
-
-const monthLabel = (key: string) => {
-  const [y, m] = key.split("-").map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString("en-US", {
-    month: "long",
-    year: "numeric",
-  });
 };
 
 /** Three dots for script / shoot / reels; filled once that step has something in it. */
@@ -103,7 +96,7 @@ export function ClientTopicsSection({
   const [importOpen, setImportOpen] = useState(false);
   const requestId = useRef(0);
   const router = useRouter();
-  const team = useClientTeamMembers(clientId);
+  const team = useClientTeamMembers(clientId, canManage);
   const topicHref = (topic: ClientTopicRow) => `/clients/${clientId}/topics/${topic.id}`;
 
   const loadTopics = useCallback(async () => {
