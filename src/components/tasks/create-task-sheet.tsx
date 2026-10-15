@@ -26,6 +26,8 @@ import { cn } from "@/lib/utils";
 import type { BoardPriority, BoardUser } from "@/lib/board/types";
 import type { UiBoard, UiTask } from "./board-types";
 import { PanelResizeHandle } from "./panel-resize-handle";
+import { ReelsField, mergeReelOptions } from "./reels-field";
+import { TopicsField, mergeTopicOptions } from "./topics-field";
 import { ShootsField } from "./shoots-field";
 import { mergeShootOptions } from "./shoot-utils";
 import {
@@ -121,6 +123,8 @@ interface Baseline {
   assigneeId: string | null;
   dueDate: string | null;
   shootIds: string[];
+  reelIds: string[];
+  topicIds: string[];
 }
 
 interface CreateBodyProps {
@@ -154,6 +158,8 @@ function CreateBody({
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
   const [dueDate, setDueDate] = useState<string | null>(null);
   const [shootIds, setShootIds] = useState<string[]>([]);
+  const [reelIds, setReelIds] = useState<string[]>([]);
+  const [topicIds, setTopicIds] = useState<string[]>([]);
   const [createAnother, setCreateAnother] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [titleError, setTitleError] = useState<string | null>(null);
@@ -164,6 +170,8 @@ function CreateBody({
     assigneeId: null,
     dueDate: null,
     shootIds: [],
+    reelIds: [],
+    topicIds: [],
   });
   const titleRef = useRef<HTMLTextAreaElement>(null);
 
@@ -181,7 +189,9 @@ function CreateBody({
     priority !== baseline.priority ||
     assigneeId !== baseline.assigneeId ||
     dueDate !== baseline.dueDate ||
-    shootIds.join(",") !== baseline.shootIds.join(",");
+    shootIds.join(",") !== baseline.shootIds.join(",") ||
+    reelIds.join(",") !== baseline.reelIds.join(",") ||
+    topicIds.join(",") !== baseline.topicIds.join(",");
 
   // Latest close handler for the Sheet's onOpenChange (Esc, overlay, X)
   useEffect(() => {
@@ -208,6 +218,8 @@ function CreateBody({
       dueDate,
       assigneeId,
       shootIds,
+      reelIds,
+      topicIds,
       columnId,
     });
     setSubmitting(false);
@@ -219,7 +231,15 @@ function CreateBody({
       setTitle("");
       setDescription("");
       setTitleError(null);
-      setBaseline({ columnId, priority, assigneeId, dueDate, shootIds });
+      setBaseline({
+        columnId,
+        priority,
+        assigneeId,
+        dueDate,
+        shootIds,
+        reelIds,
+        topicIds,
+      });
       titleRef.current?.focus();
     } else {
       onCreated(created);
@@ -303,11 +323,25 @@ function CreateBody({
               onChange={setDueDate}
             />
           </FieldRow>
+          <FieldRow label="Topics" htmlFor="task-topics" top>
+            <TopicsField
+              options={mergeTopicOptions(board.topicOptions ?? [], [])}
+              selectedIds={topicIds}
+              onChange={setTopicIds}
+            />
+          </FieldRow>
           <FieldRow label="Shoots" htmlFor="task-shoots" top>
             <ShootsField
               options={mergeShootOptions(board.shootOptions ?? [], [])}
               selectedIds={shootIds}
               onChange={setShootIds}
+            />
+          </FieldRow>
+          <FieldRow label="Reels" htmlFor="task-reels" top>
+            <ReelsField
+              options={mergeReelOptions(board.reelOptions ?? [], [])}
+              selectedIds={reelIds}
+              onChange={setReelIds}
             />
           </FieldRow>
         </div>

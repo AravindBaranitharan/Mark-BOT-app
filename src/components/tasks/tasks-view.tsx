@@ -11,12 +11,15 @@ import { cn } from "@/lib/utils";
 import type { BoardUser } from "@/lib/board/types";
 import type { UiTask } from "./board-types";
 import { BoardFiltersBar } from "./board-filters";
+import { WeekNavigator, formatWeekRange } from "./week-navigator";
 import { countOpenTasks, findTask } from "./board-ops";
 import {
   BoardSkeleton,
+  EmptyWeekState,
   ErrorState,
   NoClientsState,
   NoResultsNotice,
+  PastWeekBanner,
 } from "./board-states";
 import {
   EMPTY_FILTERS,
@@ -54,6 +57,8 @@ export function TasksView() {
     clientsError,
     clientId,
     selectClient,
+    selectWeek,
+    jumpToTask,
     board,
     boardState,
     refreshing,
@@ -102,10 +107,17 @@ export function TasksView() {
 
   // ---- create panel ------------------------------------------------------
 
+  const readOnly = board
+    ? board.permissions.readOnly || !board.week.isCurrent
+    : false;
+
   const openCreate = useCallback(
     (columnId?: string) => {
       const target = columnId ?? board?.columns[0]?.id;
-      if (!target) return;
+      // Past weeks are view-only; new tasks always go to the current week
+      if (!target || !board || board.permissions.readOnly || !board.week.isCurrent) {
+        return;
+      }
       setSelectedTaskId(null);
       createKey.current += 1;
       setCreateRequest({ columnId: target, key: createKey.current });
@@ -129,7 +141,7 @@ export function TasksView() {
 
   // "c" opens the create panel, unless the user is typing or a layer is open
   useEffect(() => {
-    if (!board) return;
+    if (!board || readOnly) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "c" || event.repeat || event.defaultPrevented) return;
       if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -154,7 +166,7 @@ export function TasksView() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [board, dragLockRef, openCreate]);
+  }, [board, dragLockRef, openCreate, readOnly]);
 
   // ---- ?task= deep link (notifications link here) -----------------------
 
@@ -195,10 +207,19 @@ export function TasksView() {
       setCreateRequest(null);
       setSelectedTaskId(linkedTask);
     } else {
-      toast.error("Task not found");
-      writeUrlParam("task", null);
+      // Not on the week we loaded: ask the server which week it sits in
+      void jumpToTask(linkedTask).then((next) => {
+        if (next && findTask(next, linkedTask)) {
+          setCreateRequest(null);
+          setSelectedTaskId(linkedTask);
+        } else {
+          toast.error("Task not found");
+          writeUrlParam("task", null);
+        }
+      });
     }
   }, [
+    jumpToTask,
     board,
     boardState.status,
     clientId,
@@ -218,16 +239,23 @@ export function TasksView() {
   }, [selectedTaskId]);
 
   const stats = useMemo(() => {
-    if (!board) return { visible: 0, total: 0, open: 0 };
+    if (!board) return { visible: 0, total: 0, open: 0, carried: 0 };
     let visible = 0;
     let total = 0;
+    let carried = 0;
     for (const column of board.columns) {
       total += column.tasks.length;
       for (const task of column.tasks) {
         if (taskMatchesFilters(task, filters, board.currentUserId)) visible += 1;
+        if (task.createdWeekStart < board.week.start) carried += 1;
       }
     }
-    return { visible, total, open: countOpenTasks(board) };
+    return {
+      visible,
+      total,
+      open: countOpenTasks(board),
+      carried: board.week.isCurrent ? carried : 0,
+    };
   }, [board, filters]);
 
   const filtering = hasActiveFilters(filters);
@@ -268,7 +296,13 @@ export function TasksView() {
         <PageTitle
           subtitle={
             ready
-              ? `${stats.open} open · ${stats.total} total on ${board.client.name}`
+              ? readOnly
+                ? `${stats.total} finished on ${board.client.name}`
+                : `${stats.open} open · ${stats.total} total on ${board.client.name}${
+                    stats.carried > 0
+                      ? ` · ${stats.carried} carried over from earlier weeks`
+                      : ""
+                  }`
               : "One board per client"
           }
         />
@@ -277,16 +311,26 @@ export function TasksView() {
             clients={clients}
             myTeams={myTeams}
             selectedId={clientId}
-            selectedOpenTasks={ready ? stats.open : undefined}
+            selectedOpenTasks={ready && !readOnly ? stats.open : undefined}
             onSelect={handleSelectClient}
           />
-          <Button
-            className="shrink-0"
-            disabled={!ready || board.columns.length === 0}
-            onClick={() => openCreate()}
-          >
-            <Plus /> New task
-          </Button>
+          {board ? (
+            <WeekNavigator
+              week={board.week}
+              pastWeeks={board.pastWeeks ?? []}
+              busy={refreshing}
+              onSelect={selectWeek}
+            />
+          ) : null}
+          {readOnly ? null : (
+            <Button
+              className="shrink-0"
+              disabled={!ready || board.columns.length === 0}
+              onClick={() => openCreate()}
+            >
+              <Plus /> New task
+            </Button>
+          )}
         </div>
       </div>
 
@@ -297,6 +341,13 @@ export function TasksView() {
           users={board.assignableUsers}
           visibleTasks={stats.visible}
           totalTasks={stats.total}
+        />
+      ) : null}
+
+      {ready && readOnly ? (
+        <PastWeekBanner
+          range={formatWeekRange(board.week.start, board.week.end)}
+          onBack={() => selectWeek(null)}
         />
       ) : null}
 
@@ -323,6 +374,8 @@ export function TasksView() {
             message={boardState.message}
             onRetry={retry}
           />
+        ) : ready && readOnly && stats.total === 0 ? (
+          <EmptyWeekState />
         ) : ready ? (
           <TaskBoard
             board={board}
@@ -341,7 +394,7 @@ export function TasksView() {
         )}
       </div>
 
-      {board ? (
+      {board && !readOnly ? (
         <CreateTaskSheet
           request={createRequest}
           board={board}

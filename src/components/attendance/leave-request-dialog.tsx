@@ -44,6 +44,7 @@ export function LeaveRequestDialog({
     allowedTypes: LeaveType[];
     remainingPaid: number;
     limit: number;
+    carriedOver?: number;
   } | null>(null);
 
   const rangeEnd =
@@ -247,13 +248,16 @@ export function LeaveRequestDialog({
               </p>
             ) : eligibility.remainingPaid === 0 ? (
               <p className="text-xs text-red-600">
-                You have used your {eligibility.limit} paid leaves for this month.
-                Further leave is Loss of Pay.
+                You have used all {eligibility.limit} of your paid leaves for this
+                month. Further leave is Loss of Pay.
               </p>
             ) : (
               <p className="text-xs text-muted-foreground">
                 {eligibility.remainingPaid} of {eligibility.limit} paid leaves left
-                this month. Days beyond that are Loss of Pay.
+                this month
+                {(eligibility.carriedOver ?? 0) > 0 &&
+                  ` (including ${eligibility.carriedOver} carried over)`}
+                . Days beyond that are Loss of Pay.
               </p>
             )}
           </div>

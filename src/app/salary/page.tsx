@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -26,6 +27,10 @@ import {
   Loader2, Trash2, IndianRupee, Users,
 } from "lucide-react";
 import { format } from "date-fns";
+import { computeLop, LOP_DAYS_IN_MONTH } from "@/lib/salary/lop";
+
+const rs = (n: number) =>
+  `Rs. ${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 interface SalaryRecord {
   id: string;
@@ -33,11 +38,26 @@ interface SalaryRecord {
   month: number;
   baseSalary: number;
   advances: number;
-  deductions: number;
+  deductions: number; // LOP deduction + other deductions
   netSalary: number;
+  leavesTaken: number;
+  lopDays: number;
+  lopDeduction: number;
   paidOn?: string | null;
   notes?: string | null;
   user: { id: string; name: string; email: string; salary?: string; position?: string };
+}
+
+interface LeavePreview {
+  paidLeaves: number;
+  lopDays: number;
+  totalLeaves: number;
+  unapprovedAbsentDays: number;
+  allowance: number;
+  carriedOver: number;
+  monthlySalary: number | null;
+  /** The saved record for this month has its Loss of Pay waived */
+  lopWaived?: boolean;
 }
 
 interface SalaryAdvance {
@@ -82,6 +102,10 @@ export default function SalaryPage() {
     month: String(new Date().getMonth() + 1),
     baseSalary: "", advances: "0", deductions: "0", paidOn: "", notes: "",
   });
+  // Leave taken that month (paid vs Loss of Pay) for the selected staff/month
+  const [leave, setLeave] = useState<LeavePreview | null>(null);
+  const [leaveLoading, setLeaveLoading] = useState(false);
+  const [applyLop, setApplyLop] = useState(true);
 
   // Create advance dialog
   const [advanceOpen, setAdvanceOpen] = useState(false);
@@ -117,19 +141,67 @@ export default function SalaryPage() {
   useEffect(() => { fetchData(); }, [fetchData]);
   useEffect(() => { if (canAccess) fetchStaff(); }, [canAccess, fetchStaff]);
 
+  // Load leave / LOP days whenever staff, year or month changes in the dialog
+  useEffect(() => {
+    if (!recordOpen || !rForm.userId) {
+      setLeave(null);
+      return;
+    }
+    let cancelled = false;
+    setLeaveLoading(true);
+    setLeave(null);
+    // A waiver applies to one staff member and month only; never carry it over
+    setApplyLop(true);
+    const params = new URLSearchParams({
+      userId: rForm.userId, year: rForm.year, month: rForm.month,
+    });
+    fetch(`/api/salary/lop-preview?${params}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (cancelled) return;
+        if (d.success) {
+          setLeave(d.data);
+          // Reopening a month a Director already waived must start waived, not re-apply the deduction
+          setApplyLop(!d.data.lopWaived);
+          // Pre-fill the salary from the staff profile if nothing is typed yet
+          if (d.data.monthlySalary != null) {
+            setRForm((f) => (f.baseSalary === "" ? { ...f, baseSalary: String(d.data.monthlySalary) } : f));
+          }
+        } else {
+          setLeave(null);
+          toast.error(d.error || "Could not load leave details");
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setLeave(null);
+        toast.error("Could not load leave details. Check your connection and reselect the staff member.");
+      })
+      .finally(() => { if (!cancelled) setLeaveLoading(false); });
+    return () => { cancelled = true; };
+  }, [recordOpen, rForm.userId, rForm.year, rForm.month]);
+
+  const breakdown = computeLop({
+    monthlySalary: parseFloat(rForm.baseSalary || "0"),
+    lopDays: applyLop ? leave?.lopDays ?? 0 : 0,
+    advances: parseFloat(rForm.advances || "0"),
+    otherDeductions: parseFloat(rForm.deductions || "0"),
+  });
+
   const handleCreateRecord = async () => {
     if (!rForm.userId || !rForm.baseSalary) { toast.error("Staff and base salary required"); return; }
     setRecordSaving(true);
     const res = await fetch("/api/salary", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(rForm),
+      body: JSON.stringify({ ...rForm, applyLop }),
     });
     const data = await res.json();
     setRecordSaving(false);
     if (data.success) {
       toast.success("Salary record saved");
       setRecordOpen(false);
+      setApplyLop(true);
       setRForm({ userId: "", year: String(selectedYear), month: String(new Date().getMonth() + 1), baseSalary: "", advances: "0", deductions: "0", paidOn: "", notes: "" });
       fetchData();
     } else {
@@ -270,8 +342,10 @@ export default function SalaryPage() {
                       <TableHead>Staff</TableHead>
                       <TableHead>Month</TableHead>
                       <TableHead className="text-right">Base</TableHead>
+                      <TableHead className="text-right">Leaves / LOP</TableHead>
+                      <TableHead className="text-right">LOP deduction</TableHead>
+                      <TableHead className="text-right">Other deductions</TableHead>
                       <TableHead className="text-right">Advances</TableHead>
-                      <TableHead className="text-right">Deductions</TableHead>
                       <TableHead className="text-right">Net</TableHead>
                       <TableHead>Status</TableHead>
                     </TableRow>
@@ -279,7 +353,7 @@ export default function SalaryPage() {
                   <TableBody>
                     {records.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={7} className="text-center py-16 text-muted-foreground">
+                        <TableCell colSpan={9} className="text-center py-16 text-muted-foreground">
                           <Wallet className="h-10 w-10 mx-auto mb-3 opacity-30" />
                           <p className="text-sm">No salary records for {selectedYear}</p>
                         </TableCell>
@@ -292,13 +366,21 @@ export default function SalaryPage() {
                         </TableCell>
                         <TableCell className="text-sm">{MONTHS[r.month - 1]} {r.year}</TableCell>
                         <TableCell className="text-right text-sm">Rs. {Number(r.baseSalary).toLocaleString()}</TableCell>
-                        <TableCell className="text-right text-sm text-amber-600">
-                          {Number(r.advances) > 0 ? `- Rs. ${Number(r.advances).toLocaleString()}` : "—"}
+                        <TableCell className="text-right text-sm">
+                          {r.leavesTaken} / <span className={r.lopDays > 0 ? "text-red-600 font-medium" : ""}>{r.lopDays}</span>
                         </TableCell>
                         <TableCell className="text-right text-sm text-red-600">
-                          {Number(r.deductions) > 0 ? `- Rs. ${Number(r.deductions).toLocaleString()}` : "—"}
+                          {Number(r.lopDeduction) > 0 ? `- ${rs(Number(r.lopDeduction))}` : "—"}
                         </TableCell>
-                        <TableCell className="text-right font-semibold text-sm">Rs. {Number(r.netSalary).toLocaleString()}</TableCell>
+                        <TableCell className="text-right text-sm text-red-600">
+                          {Number(r.deductions) - Number(r.lopDeduction) > 0
+                            ? `- ${rs(Number(r.deductions) - Number(r.lopDeduction))}`
+                            : "—"}
+                        </TableCell>
+                        <TableCell className="text-right text-sm text-amber-600">
+                          {Number(r.advances) > 0 ? `- ${rs(Number(r.advances))}` : "—"}
+                        </TableCell>
+                        <TableCell className="text-right font-semibold text-sm">{rs(Number(r.netSalary))}</TableCell>
                         <TableCell>
                           {r.paidOn ? (
                             <Badge className="bg-green-100 text-green-700 border-0 text-xs">
@@ -384,7 +466,8 @@ export default function SalaryPage() {
           <div className="space-y-3 py-2">
             <div className="space-y-1.5">
               <Label>Staff Member</Label>
-              <Select value={rForm.userId} onValueChange={(v) => setRForm((f) => ({ ...f, userId: v }))}>
+              {/* Clearing baseSalary lets the new staff member's profile salary pre-fill */}
+              <Select value={rForm.userId} onValueChange={(v) => setRForm((f) => ({ ...f, userId: v, baseSalary: "" }))}>
                 <SelectTrigger><SelectValue placeholder="Select staff" /></SelectTrigger>
                 <SelectContent>
                   {staff.map((u) => <SelectItem key={u.id} value={u.id}>{u.name || u.email}</SelectItem>)}
@@ -430,14 +513,57 @@ export default function SalaryPage() {
               <Input placeholder="Optional notes" value={rForm.notes} onChange={(e) => setRForm((f) => ({ ...f, notes: e.target.value }))} />
             </div>
             {rForm.baseSalary && (
-              <div className="rounded-lg bg-muted/50 p-3 text-sm">
-                Net salary: <strong>Rs. {(parseFloat(rForm.baseSalary || "0") - parseFloat(rForm.advances || "0") - parseFloat(rForm.deductions || "0")).toLocaleString()}</strong>
+              <div className="rounded-lg bg-muted/50 p-3 text-sm space-y-1.5">
+                <div className="flex justify-between"><span className="text-muted-foreground">Monthly salary</span><span>{rs(breakdown.monthlySalary)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Per-day salary (÷ {LOP_DAYS_IN_MONTH})</span><span>{rs(breakdown.perDaySalary)}</span></div>
+                {rForm.userId && (
+                  <>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Leaves taken</span>
+                      <span>
+                        {leaveLoading || !leave ? "…" : `${leave.totalLeaves} (${leave.paidLeaves} paid, ${leave.lopDays} LOP)`}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Paid leave allowed</span>
+                      <span>
+                        {leaveLoading || !leave ? "…" : `${leave.allowance} day${leave.allowance === 1 ? "" : "s"}${leave.carriedOver > 0 ? ` (incl. ${leave.carriedOver} carried over)` : ""}`}
+                      </span>
+                    </div>
+                  </>
+                )}
+                <div className="flex justify-between text-red-600">
+                  <span>LOP deduction ({breakdown.lopDays} day{breakdown.lopDays === 1 ? "" : "s"})</span>
+                  <span>- {rs(breakdown.lopDeduction)}</span>
+                </div>
+                {breakdown.otherDeductions > 0 && (
+                  <div className="flex justify-between text-red-600"><span>Other deductions</span><span>- {rs(breakdown.otherDeductions)}</span></div>
+                )}
+                {breakdown.advances > 0 && (
+                  <div className="flex justify-between text-amber-600"><span>Advances</span><span>- {rs(breakdown.advances)}</span></div>
+                )}
+                <div className="flex justify-between border-t pt-1.5 font-semibold">
+                  <span>Net salary</span><span>{rs(breakdown.netSalary)}</span>
+                </div>
+                {leave && leave.unapprovedAbsentDays > 0 && (
+                  <p className="rounded bg-amber-50 border border-amber-200 p-2 text-xs text-amber-800">
+                    {leave.unapprovedAbsentDays} day{leave.unapprovedAbsentDays === 1 ? "" : "s"} marked Absent with no
+                    approved leave. These are not deducted; mark them as Loss of Pay in attendance if they should be.
+                  </p>
+                )}
+                {userRole === UserRole.DIRECTOR && leave && leave.lopDays > 0 && (
+                  <label className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
+                    <Switch checked={applyLop} onCheckedChange={setApplyLop} />
+                    Apply LOP deduction (Director can waive)
+                  </label>
+                )}
               </div>
             )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRecordOpen(false)}>Cancel</Button>
-            <Button onClick={handleCreateRecord} disabled={recordSaving}>
+            {/* Net shown excludes LOP until leave details load, so don't allow saving blind */}
+            <Button onClick={handleCreateRecord} disabled={recordSaving || leaveLoading || !leave}>
               {recordSaving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Save Record
             </Button>

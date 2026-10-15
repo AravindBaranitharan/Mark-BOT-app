@@ -38,6 +38,8 @@ import { useAblyChannel, useAblyChannels } from "@/contexts/ably-provider";
 
 interface TodayTodosCardProps {
   userId: string;
+  /** Render nothing once loaded if there are no todos for today. */
+  hideWhenEmpty?: boolean;
 }
 
 interface DailyTodo {
@@ -96,7 +98,7 @@ interface Shoot {
   } | null;
 }
 
-export function TodayTodosCard({ userId }: TodayTodosCardProps) {
+export function TodayTodosCard({ userId, hideWhenEmpty }: TodayTodosCardProps) {
   const router = useRouter();
   const [todos, setTodos] = useState<DailyTodo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -375,6 +377,8 @@ export function TodayTodosCard({ userId }: TodayTodosCardProps) {
       return false;
     }
   };
+
+  if (hideWhenEmpty && !loading && todos.length === 0) return null;
 
   const completedCount = todos.filter(
     (todo) => todo.status === "completed" || todo.status === "delayed",

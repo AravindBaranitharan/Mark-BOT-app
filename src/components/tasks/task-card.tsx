@@ -4,12 +4,16 @@ import { memo, useEffect, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
+  ArrowRightFromLine,
   CalendarClock,
   CalendarX2,
+  Camera,
   CircleCheck,
   Clapperboard,
+  FileText,
   MessageSquare,
 } from "lucide-react";
+import { format } from "date-fns";
 import {
   Tooltip,
   TooltipContent,
@@ -22,6 +26,7 @@ import { getDueInfo, type DueTone } from "./dates";
 import { PRIORITY_META } from "./priority";
 import { formatShootDate, isInactiveShoot } from "./shoot-utils";
 import { CARD_DESCRIPTION_MAX_WORDS, truncateWords } from "./text-utils";
+import { topicMonthLabel } from "./topics-field";
 
 const SORT_TRANSITION = {
   duration: 150,
@@ -37,16 +42,27 @@ const DUE_TONE: Record<DueTone, string> = {
 interface TaskCardBodyProps {
   task: UiTask;
   inDoneLane: boolean;
+  /** Created in an earlier week and carried into this one */
+  carried?: boolean;
   className?: string;
 }
 
 /** Visual card, shared by the in-list card and the drag overlay. */
-export function TaskCardBody({ task, inDoneLane, className }: TaskCardBodyProps) {
+export function TaskCardBody({
+  task,
+  inDoneLane,
+  carried,
+  className,
+}: TaskCardBodyProps) {
   const priority = PRIORITY_META[task.priority];
   const PriorityIcon = priority.Icon;
   const due = task.dueDate ? getDueInfo(task.dueDate, inDoneLane) : null;
   const shoots = task.shoots ?? [];
   const firstShoot = shoots[0];
+  const reels = task.reels ?? [];
+  const firstReel = reels[0];
+  const topics = task.topics ?? [];
+  const firstTopic = topics[0];
   const comments = task.commentCount ?? 0;
   const descriptionPreview = task.description
     ? truncateWords(task.description, CARD_DESCRIPTION_MAX_WORDS)
@@ -68,6 +84,19 @@ export function TaskCardBody({ task, inDoneLane, className }: TaskCardBodyProps)
           inDoneLane && "opacity-40",
         )}
       />
+      {carried ? (
+        <Tooltip delayDuration={400}>
+          <TooltipTrigger asChild>
+            <span className="mb-1.5 inline-flex items-center gap-1 rounded bg-muted px-1.5 py-px text-xs leading-5 text-muted-foreground">
+              <ArrowRightFromLine className="size-3.5" aria-hidden />
+              Carried over
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top">
+            Created {format(new Date(task.createdAt), "d MMM yyyy")}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
       <p
         className={cn(
           "line-clamp-2 text-sm leading-[1.4] font-medium break-words",
@@ -138,7 +167,7 @@ export function TaskCardBody({ task, inDoneLane, className }: TaskCardBodyProps)
                     isInactiveShoot(firstShoot) && "opacity-70",
                   )}
                 >
-                  <Clapperboard className="size-3.5 shrink-0" aria-hidden />
+                  <Camera className="size-3.5 shrink-0" aria-hidden />
                   <span className="truncate">{firstShoot.title}</span>
                   {shoots.length > 1 ? (
                     <span className="shrink-0 font-medium tabular-nums">
@@ -165,6 +194,67 @@ export function TaskCardBody({ task, inDoneLane, className }: TaskCardBodyProps)
               </TooltipContent>
             </Tooltip>
           ) : null}
+          {firstTopic ? (
+            <Tooltip delayDuration={400}>
+              <TooltipTrigger asChild>
+                <span className="inline-flex min-w-0 items-center gap-1 rounded bg-muted px-1.5 py-px leading-5">
+                  <FileText className="size-3.5 shrink-0" aria-hidden />
+                  <span className="truncate">{firstTopic.title}</span>
+                  {topics.length > 1 ? (
+                    <span className="shrink-0 font-medium tabular-nums">
+                      +{topics.length - 1}
+                    </span>
+                  ) : null}
+                  <span className="sr-only">
+                    {topics.length === 1 ? "tagged topic" : "tagged topics"}
+                  </span>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="max-w-72">
+                <ul className="space-y-0.5">
+                  {topics.map((topic) => (
+                    <li key={topic.id}>
+                      {topic.title}
+                      <span className="opacity-70">
+                        {" "}
+                        · {topicMonthLabel(topic.month)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </TooltipContent>
+            </Tooltip>
+          ) : null}
+          {firstReel ? (
+            <Tooltip delayDuration={400}>
+              <TooltipTrigger asChild>
+                <span className="inline-flex min-w-0 items-center gap-1 rounded bg-muted px-1.5 py-px leading-5">
+                  <Clapperboard className="size-3.5 shrink-0" aria-hidden />
+                  <span className="truncate">{firstReel.title}</span>
+                  {reels.length > 1 ? (
+                    <span className="shrink-0 font-medium tabular-nums">
+                      +{reels.length - 1}
+                    </span>
+                  ) : null}
+                  <span className="sr-only">
+                    {reels.length === 1 ? "tagged reel" : "tagged reels"}
+                  </span>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="max-w-72">
+                <ul className="space-y-0.5">
+                  {reels.map((reel) => (
+                    <li key={reel.id}>
+                      {reel.title}
+                      {reel.status ? (
+                        <span className="opacity-70"> · {reel.status}</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </TooltipContent>
+            </Tooltip>
+          ) : null}
         </div>
         {inDoneLane ? (
           <span className="inline-flex shrink-0" title="Completed">
@@ -182,9 +272,11 @@ export function TaskCardBody({ task, inDoneLane, className }: TaskCardBodyProps)
 export function TaskCardOverlay({
   task,
   inDoneLane,
+  carried,
 }: {
   task: UiTask;
   inDoneLane: boolean;
+  carried?: boolean;
 }) {
   const [lifted, setLifted] = useState(false);
   useEffect(() => {
@@ -196,6 +288,7 @@ export function TaskCardOverlay({
     <TaskCardBody
       task={task}
       inDoneLane={inDoneLane}
+      carried={carried}
       className={cn(
         "cursor-grabbing border-primary/40 transition-[transform,box-shadow] duration-100 ease-out motion-reduce:scale-100 motion-reduce:transition-none",
         lifted
@@ -210,6 +303,9 @@ interface SortableTaskCardProps {
   task: UiTask;
   inDoneLane: boolean;
   selected: boolean;
+  carried: boolean;
+  /** The whole board is view-only (a past week) */
+  readOnly: boolean;
   fresh: boolean;
   leaving: boolean;
   /** Briefly ringed after the task was just created */
@@ -222,12 +318,16 @@ function SortableTaskCardImpl({
   task,
   inDoneLane,
   selected,
+  carried,
+  readOnly,
   fresh,
   leaving,
   highlighted,
   reduced,
   onOpen,
 }: SortableTaskCardProps) {
+  // Past weeks and finished locked tasks can be opened but never moved
+  const frozen = readOnly || task.locked === true;
   const {
     attributes,
     listeners,
@@ -239,7 +339,7 @@ function SortableTaskCardImpl({
   } = useSortable({
     id: task.id,
     data: { type: "task" },
-    disabled: task._pending,
+    disabled: task._pending || frozen,
     transition: reduced ? null : SORT_TRANSITION,
   });
 
@@ -257,13 +357,20 @@ function SortableTaskCardImpl({
     (task.shoots ?? []).length > 0
       ? `tagged to ${(task.shoots ?? []).map((sh) => sh.title).join(", ")}`
       : null,
+    (task.reels ?? []).length > 0
+      ? `reels ${(task.reels ?? []).map((r) => r.title).join(", ")}`
+      : null,
+    (task.topics ?? []).length > 0
+      ? `topics ${(task.topics ?? []).map((t) => t.title).join(", ")}`
+      : null,
+    carried ? "carried over from an earlier week" : null,
     inDoneLane ? "completed" : null,
   ]
     .filter(Boolean)
     .join(", ");
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    listeners?.onKeyDown?.(event);
+    if (!frozen) listeners?.onKeyDown?.(event);
     // Space lifts the card (dnd-kit); Enter opens it. Never while dragging.
     if (
       event.key === "Enter" &&
@@ -285,7 +392,9 @@ function SortableTaskCardImpl({
         transition,
       }}
       {...attributes}
-      {...listeners}
+      {...(frozen
+        ? { "aria-roledescription": undefined, "aria-describedby": undefined }
+        : listeners)}
       onKeyDown={handleKeyDown}
       onClick={() => {
         if (!isDragging && !task._pending) onOpen(task.id);
@@ -315,6 +424,7 @@ function SortableTaskCardImpl({
         <TaskCardBody
           task={task}
           inDoneLane={inDoneLane}
+          carried={carried}
           className={cn(
             "transition-[border-color,background-color] duration-100 group-hover/card:border-foreground/25",
             selected && "border-primary/70",

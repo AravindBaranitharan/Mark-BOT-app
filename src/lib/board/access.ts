@@ -75,6 +75,28 @@ export async function canAccessClientBoard(
   return client != null;
 }
 
+/**
+ * True when this user may work with the client's data outside the board (topics,
+ * team). Directors and Project Managers see every client in the organization;
+ * everyone else must be assigned to the client (same rule as the board). Unlike
+ * the board this also allows closed and inactive clients, so their history stays
+ * reachable by the people who managed them.
+ */
+export async function canAccessClientData(
+  userId: string,
+  role: UserRole,
+  clientId: string,
+): Promise<boolean> {
+  const client = await prisma.client.findFirst({
+    where: {
+      id: clientId,
+      ...(seesAllClients(role) ? {} : assignedToClient(userId)),
+    },
+    select: { id: true },
+  });
+  return client != null;
+}
+
 /** Clients that appear in the board's client switcher for this user. */
 export async function listBoardClients(userId: string, role: UserRole) {
   if (!canUseBoard(role)) return [];

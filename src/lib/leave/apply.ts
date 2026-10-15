@@ -6,11 +6,13 @@ import {
   isCappedLeaveType,
 } from "./policy";
 import { rebuildMonthlyBalance } from "./balance";
+import { getCarryIn } from "./allowance";
 
 /**
  * Write one attendance row per day of an approved leave request and refresh the
- * monthly balance. Sick/casual days beyond the monthly paid allowance are stored
- * as LEAVE (Loss of Pay); the rest as ABSENT (paid leave).
+ * monthly balance. Sick/casual days beyond the month's paid allowance (2, plus any
+ * unused days carried over from earlier months of the year) are stored as LEAVE
+ * (Loss of Pay); the rest as ABSENT (paid leave).
  *
  * Safe to run again on an already-applied request (e.g. after its type changes):
  * its own rows are excluded from the "paid days used" count and then overwritten,
@@ -88,10 +90,22 @@ export async function applyLeaveToAttendance(params: {
       }
     }
 
+    // Unused paid days carried into the request's first month; later months in the
+    // request get theirs from what this request leaves unused (see allocateLeaveDays)
+    const carryIn = isCappedLeaveType(leaveType)
+      ? await getCarryIn(
+          tx,
+          leaveRequest.userId,
+          months[0].year,
+          months[0].month,
+        )
+      : 0;
+
     const allocation = allocateLeaveDays({
       dates,
       leaveType,
       paidUsedByMonth,
+      carryIn,
     });
 
     for (const { date, status: dayStatus } of allocation) {

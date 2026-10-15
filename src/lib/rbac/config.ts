@@ -60,6 +60,7 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     "/content-pipeline",
     "/client-requests",
     "/tasks",
+    "/my-work",
   ],
   [UserRole.TEAM_MEMBER]: [
     "/dashboard",
@@ -69,6 +70,7 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     "/leave-balance",
     "/content-pipeline",
     "/tasks",
+    "/my-work",
   ],
   [UserRole.ACCOUNTANT]: [
     "/dashboard",

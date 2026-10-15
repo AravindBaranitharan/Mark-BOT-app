@@ -91,6 +91,7 @@ model Organization {
   clientVoiceProfiles     ClientVoiceProfile[]
   shootRescheduleRequests ShootRescheduleRequest[]
   clientVoiceSamples      ClientVoiceSample[]
+  clientTopics            ClientTopic[]
   boardColumns            BoardColumn[]
   boardTasks              BoardTask[]
   clientCaseSheets        ClientCaseSheet[]
@@ -212,6 +213,7 @@ model User {
 
   // Relations
   teamMemberships           TeamMembership[]
+  scriptWriterTopics        ClientTopic[]                  @relation("ClientTopicScriptWriter")
   assignedTasks             Task[]
   createdTasks              Task[]                         @relation("TaskCreator")
   assignedBoardTasks        BoardTask[]                    @relation("BoardTaskAssignee")
@@ -342,6 +344,7 @@ model Client {
   boardColumns                 BoardColumn[]
   boardTasks                   BoardTask[]
   caseSheet                    ClientCaseSheet?
+  clientTopics                 ClientTopic[]
 
   @@index([teamId])
   @@index([isActive, isClosed])
@@ -367,6 +370,47 @@ model ClientCaseSheet {
 
   @@index([organizationId])
   @@map("client_case_sheets")
+}
+
+// A content topic planned for a client in a given month. Separate from `Topic`,
+// which hangs off a shoot; these are the monthly topic list a client reviews
+// before anything is shot. `status` values live in src/lib/client-topics/constants.ts.
+model ClientTopic {
+  id          String  @id @default(cuid())
+  clientId    String
+  client      Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  month       String // "YYYY-MM"
+  name        String
+  nameKey     String // lowercased, whitespace-collapsed name: the unique key for "same topic in this month"
+  description String? @db.Text
+  status      String  @default("draft")
+  type        String? // Free-text category, e.g. "Educational"; the type list is the distinct values per client
+  createdById String?
+
+  // Production flow: script -> shoot -> reels
+  script       String? @db.Text
+  scriptStatus String  @default("draft") // same values as `status`
+  shootId      String?
+  shoot        Shoot?  @relation(fields: [shootId], references: [id], onDelete: SetNull)
+  reels        Reel[]
+  boardTasks   BoardTask[] @relation("BoardTaskTopics") // Tasks board cards tagged with this topic
+
+  // Who writes the script; must be a member of the client's team (enforced in the API)
+  scriptWriterId String?
+  scriptWriter   User?   @relation("ClientTopicScriptWriter", fields: [scriptWriterId], references: [id], onDelete: SetNull)
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([clientId, month, nameKey])
+  @@index([clientId, month])
+  @@index([shootId])
+  @@index([scriptWriterId])
+  @@index([organizationId])
+  @@map("client_topics")
 }
 
 // AI voice profile per client. One profile per client; created lazily when the
@@ -464,6 +508,7 @@ model Shoot {
   dailyTodos         DailyTodo[]
   reels              Reel[]
   topics             Topic[] // Topics for this shoot
+  clientTopics       ClientTopic[]
   scripts            Script[]
   rescheduleRequests ShootRescheduleRequest[]
   boardTasks         BoardTask[]              @relation("BoardTaskShoots")
@@ -619,6 +664,10 @@ model BoardTask {
   dueDate     DateTime?
   position    Int               @default(0)
   completedAt DateTime?
+  // Monday (India time) of the week this task currently sits in. Open tasks
+  // roll forward to the current week; finished tasks stay in the week they
+  // were finished.
+  weekStart   DateTime          @db.Date
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 
@@ -637,9 +686,12 @@ model BoardTask {
   creator    User?              @relation("BoardTaskCreator", fields: [creatorId], references: [id], onDelete: SetNull)
   comments   BoardTaskComment[]
   shoots     Shoot[]            @relation("BoardTaskShoots") // shoots this task is tagged with
+  reels      Reel[]             @relation("BoardTaskReels") // reels this task is tagged with
+  topics     ClientTopic[]      @relation("BoardTaskTopics") // monthly client topics this task is tagged with
 
   @@index([columnId, position])
   @@index([clientId])
+  @@index([clientId, weekStart])
   @@index([assigneeId])
   @@index([organizationId])
   @@map("board_tasks")
@@ -819,17 +871,22 @@ model SalaryAdvance {
 
 // Monthly Salary Record
 model SalaryRecord {
-  id         String    @id @default(cuid())
-  year       Int
-  month      Int
-  baseSalary Decimal
-  advances   Decimal   @default(0)
-  deductions Decimal   @default(0)
-  netSalary  Decimal
-  paidOn     DateTime?
-  notes      String?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id           String    @id @default(cuid())
+  year         Int
+  month        Int
+  baseSalary   Decimal
+  advances     Decimal   @default(0)
+  // Total deductions = lopDeduction + any other manual deductions
+  deductions   Decimal   @default(0)
+  netSalary    Decimal
+  // Leave breakdown the LOP deduction was calculated from (salary ÷ 31 × lopDays)
+  leavesTaken  Int       @default(0)
+  lopDays      Int       @default(0)
+  lopDeduction Decimal   @default(0)
+  paidOn       DateTime?
+  notes        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   // Multi-tenancy
   organizationId String?
@@ -1098,6 +1155,8 @@ model Reel {
   topics        String? // Content topic/title (kept for backward compatibility)
   topicId       String? // Reference to Topic (optional for new implementation)
   topic         Topic?    @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  clientTopicId String? // The monthly client topic this reel was produced for
+  clientTopic   ClientTopic? @relation(fields: [clientTopicId], references: [id], onDelete: SetNull)
   writersName   String? // Writer's name
   // roughCut        String?  // Rough cut status - REMOVED: No longer used
   videoEditor   String? // Video editor name
@@ -1130,11 +1189,13 @@ model Reel {
   clientApprovedAt     DateTime?
 
   contentComments ContentComment[]
+  boardTasks      BoardTask[]      @relation("BoardTaskReels")
 
   // Multi-tenancy
   organizationId String?
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
+  @@index([clientTopicId])
   @@index([organizationId])
   @@map("reels")
 }

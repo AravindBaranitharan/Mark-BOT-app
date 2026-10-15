@@ -9,6 +9,9 @@ import { requireBoardAccess } from "@/lib/board/guard";
 import { createTaskSchema } from "@/lib/board/schemas";
 import { boardTaskInclude, serializeTask } from "@/lib/board/serialize";
 import { checkShootsBelongToClient, shootConnect } from "@/lib/board/shoots";
+import { checkReelsBelongToClient, reelConnect } from "@/lib/board/reels";
+import { checkTopicsBelongToClient, topicConnect } from "@/lib/board/topics";
+import { currentWeekStart } from "@/lib/board/weeks";
 
 type RouteContext = { params: Promise<{ clientId: string }> };
 
@@ -52,6 +55,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const shootError = await checkShootsBelongToClient(clientId, shootIds);
     if (shootError) return apiError(400, shootError);
 
+    const reelIds = input.reelIds ?? [];
+    const reelError = await checkReelsBelongToClient(clientId, reelIds);
+    if (reelError) return apiError(400, reelError);
+
+    const topicIds = input.topicIds ?? [];
+    const topicError = await checkTopicsBelongToClient(clientId, topicIds);
+    if (topicError) return apiError(400, topicError);
+
     const last = await prisma.boardTask.aggregate({
       where: { columnId: column.id },
       _max: { position: true },
@@ -69,8 +80,16 @@ export async function POST(request: NextRequest, context: RouteContext) {
         creatorId: caller.userId,
         position: (last._max.position ?? -1) + 1,
         completedAt: column.isDone ? new Date() : null,
+        // New tasks always land on the current week's board
+        weekStart: currentWeekStart(),
         ...(shootIds.length > 0 && {
           shoots: { connect: shootConnect(shootIds) },
+        }),
+        ...(reelIds.length > 0 && {
+          reels: { connect: reelConnect(reelIds) },
+        }),
+        ...(topicIds.length > 0 && {
+          topics: { connect: topicConnect(topicIds) },
         }),
       },
       include: boardTaskInclude,

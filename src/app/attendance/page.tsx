@@ -1936,9 +1936,9 @@ export default function AttendancePage() {
                         "Staff member"}
                     </CardTitle>
                     <CardDescription>
-                      Leave calendar and monthly totals. Paid leave is limited to
-                      2 days a month (sick and casual); any extra leave is Loss
-                      of Pay.
+                      Leave calendar and monthly totals. Staff get 2 paid days a
+                      month (sick and casual); unused days carry over until the
+                      end of the year, and any extra leave is Loss of Pay.
                     </CardDescription>
                   </div>
                   <Button

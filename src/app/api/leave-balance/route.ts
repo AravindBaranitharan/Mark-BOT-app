@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { UserRole } from "@prisma/client";
+import { getCarryIn } from "@/lib/leave/allowance";
 import { MONTHLY_PAID_LEAVE_LIMIT } from "@/lib/leave/policy";
 
 // GET /api/leave-balance - Get monthly leave balance for a user
@@ -80,9 +81,12 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    // Unused paid leaves from earlier months of the year roll into this month
+    const carriedOver = await getCarryIn(prisma, queryUserId, year, month);
+    const allowance = MONTHLY_PAID_LEAVE_LIMIT + carriedOver;
     const remainingPaidLeaves = Math.max(
       0,
-      MONTHLY_PAID_LEAVE_LIMIT - leaveBalance.paidLeavesUsed,
+      allowance - leaveBalance.paidLeavesUsed,
     );
 
     return NextResponse.json({
@@ -91,6 +95,8 @@ export async function GET(request: NextRequest) {
         paidLeavesUsed: leaveBalance.paidLeavesUsed,
         unpaidLeavesUsed: leaveBalance.unpaidLeavesUsed,
         remainingPaidLeaves,
+        allowance,
+        carriedOver,
         totalLeavesUsed: leaveBalance.paidLeavesUsed + leaveBalance.unpaidLeavesUsed,
         year,
         month,

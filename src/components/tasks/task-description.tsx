@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import { ExpandableText } from "./expandable-text";
 
 /** Longer than this (or more line breaks than MAX_BREAKS) shows as a preview */
@@ -22,6 +23,8 @@ interface TaskDescriptionProps {
   onChange: (value: string) => void;
   /** Called when the textarea loses focus (saves, same as before) */
   onCommit: () => void;
+  /** View-only: always the read-only text, no editing */
+  readOnly?: boolean;
 }
 
 /**
@@ -29,12 +32,17 @@ interface TaskDescriptionProps {
  * read-only, expandable preview until the user edits it (Edit button or a
  * click on the text), so a big paste doesn't dominate the panel.
  */
-export function TaskDescription({ value, onChange, onCommit }: TaskDescriptionProps) {
+export function TaskDescription({
+  value,
+  onChange,
+  onCommit,
+  readOnly,
+}: TaskDescriptionProps) {
   const [editing, setEditing] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const enteredFromPreview = useRef(false);
 
-  const preview = isLongText(value) && !editing;
+  const preview = readOnly || (isLongText(value) && !editing);
 
   // Entering from the preview: focus with the caret at the end
   useEffect(() => {
@@ -61,7 +69,7 @@ export function TaskDescription({ value, onChange, onCommit }: TaskDescriptionPr
         >
           Description
         </label>
-        {preview ? (
+        {preview && !readOnly ? (
           <Button
             variant="ghost"
             size="sm"
@@ -77,17 +85,25 @@ export function TaskDescription({ value, onChange, onCommit }: TaskDescriptionPr
         <div
           id="task-description"
           onClick={() => {
+            if (readOnly) return;
             // Selecting text to copy shouldn't flip into edit mode
             if (!window.getSelection()?.toString()) startEditing();
           }}
-          className="cursor-text rounded-md border border-transparent px-2.5 py-1.5 transition-colors duration-100 hover:bg-muted/50"
+          className={cn(
+            "rounded-md border border-transparent px-2.5 py-1.5 transition-colors duration-100",
+            !readOnly && "cursor-text hover:bg-muted/50",
+          )}
         >
-          <ExpandableText
-            lines={8}
-            className="text-sm leading-relaxed whitespace-pre-wrap text-foreground"
-          >
-            {value}
-          </ExpandableText>
+          {value.trim() ? (
+            <ExpandableText
+              lines={8}
+              className="text-sm leading-relaxed whitespace-pre-wrap text-foreground"
+            >
+              {value}
+            </ExpandableText>
+          ) : (
+            <p className="text-sm text-muted-foreground">No description</p>
+          )}
         </div>
       ) : (
         <Textarea

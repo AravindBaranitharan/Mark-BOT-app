@@ -40,9 +40,17 @@ export const reorderColumnsSchema = z.object({
 // Shoots a task is tagged with (checked against the client on the server)
 const shootIds = z.array(z.string().min(1)).max(10, "Tag at most 10 shoots");
 
+// Reels a task is tagged with (checked against the client on the server)
+const reelIds = z.array(z.string().min(1)).max(10, "Tag at most 10 reels");
+
+// Client topics a task is tagged with (checked against the client on the server)
+const topicIds = z.array(z.string().min(1)).max(10, "Tag at most 10 topics");
+
 export const createTaskSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(200),
   shootIds: shootIds.optional(),
+  reelIds: reelIds.optional(),
+  topicIds: topicIds.optional(),
   description: z.string().trim().max(5000).nullable().optional(),
   priority: priority.optional(),
   dueDate: dueDate.optional(),
@@ -54,6 +62,8 @@ export const updateTaskSchema = z
   .object({
     title: z.string().trim().min(1, "Title is required").max(200).optional(),
     shootIds: shootIds.optional(),
+    reelIds: reelIds.optional(),
+    topicIds: topicIds.optional(),
     description: z.string().trim().max(5000).nullable().optional(),
     priority: priority.optional(),
     dueDate: dueDate.optional(),

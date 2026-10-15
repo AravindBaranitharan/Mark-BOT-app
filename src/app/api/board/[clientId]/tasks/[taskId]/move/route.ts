@@ -6,6 +6,8 @@ import { createActivityLog } from "@/lib/utils/activity-logger";
 import { requireBoardAccess } from "@/lib/board/guard";
 import { moveTaskSchema } from "@/lib/board/schemas";
 import { boardTaskInclude, serializeTask } from "@/lib/board/serialize";
+import { LOCKED_TASK_MESSAGE, isTaskLocked } from "@/lib/board/rollover";
+import { currentWeekStart } from "@/lib/board/weeks";
 
 type RouteContext = {
   params: Promise<{ clientId: string; taskId: string }>;
@@ -28,10 +30,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const { columnId, index } = parsed.data;
 
     const [task, destination] = await Promise.all([
-      prisma.boardTask.findFirst({ where: { id: taskId, clientId } }),
+      prisma.boardTask.findFirst({
+        where: { id: taskId, clientId },
+        include: { column: { select: { isDone: true } } },
+      }),
       prisma.boardColumn.findFirst({ where: { id: columnId, clientId } }),
     ]);
     if (!task) return apiError(404, "Task not found");
+    if (isTaskLocked(task)) return apiError(409, LOCKED_TASK_MESSAGE);
     if (!destination) return apiError(400, "Column not found on this board");
 
     const sourceColumnId = task.columnId;
@@ -68,6 +74,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
           completedAt: destination.isDone
             ? (task.completedAt ?? new Date())
             : null,
+          // An open task that was never rolled forward joins the current week
+          weekStart: currentWeekStart(),
         },
       }),
       ...destIds.map((id, position) =>

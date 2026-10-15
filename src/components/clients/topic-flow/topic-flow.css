@@ -1,0 +1,528 @@
+/*
+ * Topic production flow (script -> shoot -> reels).
+ * Motion is limited to transform / opacity / filter. Nothing loops.
+ * Everything here has a prefers-reduced-motion path at the bottom.
+ */
+
+.tf {
+  --tf-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --tf-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --tf-accent: var(--primary);
+}
+
+/* ---------- Step navigation ---------- */
+/* Horizontal row on small screens, vertical list beside the content from lg up (AWS wizard style) */
+
+.tf-nav {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.tf-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  background: none;
+  border: 0;
+  color: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.tf-step[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.tf-step:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+  border-radius: 10px;
+}
+
+.tf-step-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Connector to the next step: ::before is the track, ::after the fill */
+.tf-step:not([data-last="true"])::before,
+.tf-step:not([data-last="true"])::after {
+  content: "";
+  position: absolute;
+  top: 23px;
+  left: calc(50% + 26px);
+  right: calc(-50% + 26px);
+  height: 2px;
+  border-radius: 2px;
+}
+
+.tf-step:not([data-last="true"])::before {
+  background: var(--border);
+}
+
+.tf-step:not([data-last="true"])::after {
+  background: var(--tf-accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 420ms var(--tf-ease-out);
+}
+
+.tf-step[data-complete="true"]:not([data-last="true"])::after {
+  transform: scaleX(1);
+}
+
+.tf-node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 2px solid var(--border);
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-weight: 600;
+  transition:
+    background-color 200ms var(--tf-ease-out),
+    border-color 200ms var(--tf-ease-out),
+    color 200ms var(--tf-ease-out),
+    transform 200ms var(--tf-ease-out),
+    box-shadow 200ms var(--tf-ease-out);
+}
+
+.tf-step:not([aria-disabled="true"]):hover .tf-node {
+  border-color: color-mix(in oklab, var(--tf-accent) 55%, var(--border));
+}
+
+.tf-step:not([aria-disabled="true"]):active .tf-node {
+  transform: scale(0.94);
+}
+
+.tf-step[data-current="true"] .tf-node {
+  border-color: var(--tf-accent);
+  color: var(--foreground);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--tf-accent) 18%, transparent);
+}
+
+.tf-step[data-state="complete"] .tf-node {
+  background: var(--tf-accent);
+  border-color: var(--tf-accent);
+  color: var(--primary-foreground);
+}
+
+.tf-step[data-state="locked"] .tf-node {
+  opacity: 0.55;
+}
+
+/* Number fades out as the check draws in */
+.tf-node-num,
+.tf-node-check {
+  grid-area: 1 / 1;
+  transition:
+    opacity 160ms var(--tf-ease-out),
+    transform 260ms var(--tf-ease-spring);
+}
+
+.tf-node-check {
+  opacity: 0;
+  transform: scale(0.5);
+}
+
+.tf-node-check path {
+  stroke-dasharray: 22;
+  stroke-dashoffset: 22;
+  transition: stroke-dashoffset 280ms var(--tf-ease-out) 80ms;
+}
+
+.tf-step[data-state="complete"] .tf-node-num {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.tf-step[data-state="complete"] .tf-node-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.tf-step[data-state="complete"] .tf-node-check path {
+  stroke-dashoffset: 0;
+}
+
+.tf-step-eyebrow {
+  display: none;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.tf-step-label {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25;
+  transition: color 160ms var(--tf-ease-out);
+}
+
+.tf-step[data-current="true"] .tf-step-label {
+  font-weight: 700;
+}
+
+.tf-step[data-state="locked"] .tf-step-label {
+  color: var(--muted-foreground);
+}
+
+.tf-step-caption {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--muted-foreground);
+}
+
+@media (min-width: 1024px) {
+  .tf-nav {
+    grid-template-columns: 1fr;
+    row-gap: 28px;
+  }
+
+  .tf-step {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 0;
+    text-align: left;
+  }
+
+  .tf-step-eyebrow {
+    display: block;
+  }
+
+  .tf-step:not([data-last="true"])::before,
+  .tf-step:not([data-last="true"])::after {
+    top: 44px;
+    bottom: -24px;
+    left: 19px;
+    right: auto;
+    width: 2px;
+    height: auto;
+  }
+
+  .tf-step:not([data-last="true"])::after {
+    transform: scaleY(0);
+    transform-origin: center top;
+  }
+
+  .tf-step[data-complete="true"]:not([data-last="true"])::after {
+    transform: scaleY(1);
+  }
+}
+
+/* ---------- Step pane ---------- */
+
+.tf-pane {
+  outline: none;
+  animation: tf-pane-in 260ms var(--tf-ease-out) both;
+}
+
+.tf-pane[data-dir="back"] {
+  --tf-from: -14px;
+}
+
+.tf-pane[data-dir="forward"] {
+  --tf-from: 14px;
+}
+
+.tf-pane[data-dir="none"] {
+  --tf-from: 0px;
+}
+
+@keyframes tf-pane-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--tf-from, 0));
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* Staggered entrance for rows inside a pane: set --i on each element */
+.tf-rise {
+  animation: tf-rise 320ms var(--tf-ease-out) both;
+  animation-delay: calc(var(--i, 0) * 45ms + 60ms);
+}
+
+@keyframes tf-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Controls ---------- */
+
+.tf-press {
+  transition:
+    transform 140ms var(--tf-ease-out),
+    background-color 160ms var(--tf-ease-out),
+    border-color 160ms var(--tf-ease-out),
+    opacity 160ms var(--tf-ease-out);
+}
+
+.tf-press:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.tf-script {
+  display: block;
+  width: 100%;
+  min-height: 380px;
+  resize: vertical;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 15px;
+  line-height: 1.65;
+  transition:
+    border-color 160ms var(--tf-ease-out),
+    box-shadow 160ms var(--tf-ease-out);
+}
+
+.tf-script:focus {
+  outline: none;
+  border-color: var(--tf-accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--tf-accent) 16%, transparent);
+}
+
+.tf-script:disabled {
+  opacity: 0.75;
+}
+
+/* "Saved" / "Unsaved" text cross-fades instead of popping */
+.tf-save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  transition: opacity 180ms var(--tf-ease-out);
+}
+
+.tf-save-state[data-tone="saved"] {
+  color: color-mix(in oklab, var(--primary) 45%, var(--foreground));
+}
+
+.tf-save-state[data-tone="dirty"] {
+  color: color-mix(in oklab, #b45309 85%, var(--foreground));
+}
+
+/* ---------- Choice rows (existing shoots) ---------- */
+
+.tf-option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 160ms var(--tf-ease-out),
+    background-color 160ms var(--tf-ease-out),
+    transform 140ms var(--tf-ease-out);
+}
+
+.tf-option:not(:disabled):hover {
+  border-color: color-mix(in oklab, var(--tf-accent) 45%, var(--border));
+  background: color-mix(in oklab, var(--tf-accent) 4%, var(--card));
+}
+
+.tf-option:not(:disabled):active {
+  transform: scale(0.99);
+}
+
+.tf-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.tf-option:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ---------- Drop zone + progress ---------- */
+
+.tf-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 180px;
+  padding: 24px;
+  border: 2px dashed var(--border);
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--muted) 45%, transparent);
+  color: var(--muted-foreground);
+  text-align: center;
+  font-size: 14px;
+  cursor: pointer;
+  transition:
+    border-color 180ms var(--tf-ease-out),
+    background-color 180ms var(--tf-ease-out),
+    transform 180ms var(--tf-ease-out);
+}
+
+.tf-drop:hover,
+.tf-drop[data-over="true"] {
+  border-color: var(--tf-accent);
+  background: color-mix(in oklab, var(--tf-accent) 6%, transparent);
+}
+
+.tf-drop[data-over="true"] {
+  transform: scale(1.01);
+}
+
+.tf-drop[data-busy="true"] {
+  cursor: progress;
+}
+
+.tf-drop:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.tf-progress {
+  width: min(320px, 100%);
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.tf-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--tf-accent);
+  transform-origin: left center;
+  transition: transform 200ms linear;
+}
+
+/* ---------- Reel rows ---------- */
+
+.tf-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+/* ---------- Done ---------- */
+
+.tf-done-badge {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background: var(--tf-accent);
+  color: var(--primary-foreground);
+  animation: tf-pop 380ms var(--tf-ease-spring) both;
+}
+
+.tf-done-badge path {
+  stroke-dasharray: 26;
+  stroke-dashoffset: 26;
+  animation: tf-draw 340ms var(--tf-ease-out) 180ms forwards;
+}
+
+@keyframes tf-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes tf-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ---------- Reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .tf-pane {
+    animation: tf-fade 120ms linear both;
+  }
+
+  .tf-rise {
+    animation: none;
+  }
+
+  .tf-step::after,
+  .tf-node,
+  .tf-node-num,
+  .tf-node-check,
+  .tf-node-check path,
+  .tf-press,
+  .tf-option,
+  .tf-drop,
+  .tf-progress > span {
+    transition-duration: 0.01ms;
+    transition-delay: 0s;
+  }
+
+  .tf-done-badge,
+  .tf-done-badge path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+
+  .tf-drop[data-over="true"],
+  .tf-press:not(:disabled):active,
+  .tf-option:not(:disabled):active,
+  .tf-step:not([aria-disabled="true"]):active .tf-node {
+    transform: none;
+  }
+}
+
+@keyframes tf-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

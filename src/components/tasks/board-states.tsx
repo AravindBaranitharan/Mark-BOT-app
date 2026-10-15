@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle, KanbanSquare, RefreshCw, SearchX } from "lucide-react";
+import {
+  AlertTriangle,
+  CalendarDays,
+  KanbanSquare,
+  RefreshCw,
+  SearchX,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -94,6 +100,46 @@ export function NoClientsState({ teamNames }: { teamNames: string[] }) {
           <Link href="/teams">Open Teams</Link>
         </Button>
       ) : null}
+    </div>
+  );
+}
+
+/** Calm notice above a past week's board. */
+export function PastWeekBanner({
+  range,
+  onBack,
+}: {
+  range: string;
+  onBack: () => void;
+}) {
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground"
+    >
+      <CalendarDays className="size-4 shrink-0" aria-hidden />
+      <p className="min-w-0 flex-1">
+        <span className="font-medium text-foreground">Viewing {range}.</span>{" "}
+        This week’s finished work is shown; unfinished tasks carry over to the
+        current week.
+      </p>
+      <Button variant="outline" size="sm" className="h-8" onClick={onBack}>
+        Back to this week
+      </Button>
+    </div>
+  );
+}
+
+export function EmptyWeekState() {
+  return (
+    <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 rounded-[14px] border border-dashed border-border px-6 text-center">
+      <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <CalendarDays className="size-5" aria-hidden />
+      </span>
+      <p className="text-sm font-semibold">Nothing was finished this week.</p>
+      <p className="max-w-sm text-sm text-muted-foreground">
+        Tasks that weren’t finished carried over to the current week.
+      </p>
     </div>
   );
 }

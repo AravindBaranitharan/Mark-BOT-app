@@ -27,6 +27,8 @@ import type { MentionDoc } from "./mention-text";
 import { PanelResizeHandle } from "./panel-resize-handle";
 import { TaskComments } from "./task-comments";
 import { TaskDescription } from "./task-description";
+import { ReelsField, mergeReelOptions } from "./reels-field";
+import { TopicsField, mergeTopicOptions } from "./topics-field";
 import { ShootsField } from "./shoots-field";
 import { mergeShootOptions } from "./shoot-utils";
 import {
@@ -156,8 +158,13 @@ function SheetBody({
   const inFlight = useRef(0);
 
   const column = board.columns.find((c) => c.id === task.columnId);
+  // Past weeks and finished, locked tasks can be read and commented on only
+  const viewOnly =
+    board.permissions.readOnly || !board.week.isCurrent || task.locked;
   const canDelete =
-    board.permissions.canReassign || task.creator?.id === board.currentUserId;
+    !viewOnly &&
+    (board.permissions.canReassign ||
+      task.creator?.id === board.currentUserId);
 
   useEffect(() => () => window.clearTimeout(savedTimer.current), []);
 
@@ -180,6 +187,7 @@ function SheetBody({
   );
 
   const commitTitle = useCallback(() => {
+    if (viewOnly) return;
     const next = title.trim();
     if (!next) {
       setTitle(task.title);
@@ -187,14 +195,15 @@ function SheetBody({
     }
     setTitle(next);
     if (next !== task.title) void save({ title: next });
-  }, [save, setTitle, task.title, title]);
+  }, [save, setTitle, task.title, title, viewOnly]);
 
   const commitDescription = useCallback(() => {
+    if (viewOnly) return;
     const next = description.trim();
     if (next !== (task.description ?? "")) {
       void save({ description: next || null });
     }
-  }, [description, save, task.description]);
+  }, [description, save, task.description, viewOnly]);
 
   useEffect(() => {
     flushRef.current = () => {
@@ -204,7 +213,7 @@ function SheetBody({
   }, [commitDescription, commitTitle, flushRef]);
 
   const changeStatus = (columnId: string) => {
-    if (columnId === task.columnId) return;
+    if (viewOnly || columnId === task.columnId) return;
     const destination = board.columns.find((c) => c.id === columnId);
     if (!destination) return;
     void track(() =>
@@ -219,7 +228,13 @@ function SheetBody({
           {board.client.name}
           {column ? <span> / {column.name}</span> : null}
         </p>
-        <SaveIndicator state={saveState} />
+        {viewOnly ? (
+          <span className="shrink-0 rounded bg-muted px-1.5 text-xs leading-5 text-muted-foreground">
+            View only
+          </span>
+        ) : (
+          <SaveIndicator state={saveState} />
+        )}
       </div>
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
@@ -228,6 +243,7 @@ function SheetBody({
           rows={1}
           maxLength={200}
           aria-label="Task title"
+          readOnly={viewOnly}
           data-escape-local={title !== task.title || undefined}
           onChange={(event) => setTitle(event.target.value.replace(/\n/g, " "))}
           onBlur={commitTitle}
@@ -250,11 +266,17 @@ function SheetBody({
 
         <div className="-mx-2 space-y-0.5">
           <FieldRow label="Status" htmlFor="task-status">
-            <StatusField board={board} value={task.columnId} onChange={changeStatus} />
+            <StatusField
+              board={board}
+              value={task.columnId}
+              onChange={changeStatus}
+              disabled={viewOnly}
+            />
           </FieldRow>
           <FieldRow label="Priority" htmlFor="task-priority">
             <PriorityField
               value={task.priority}
+              disabled={viewOnly}
               onChange={(priority) => {
                 if (priority !== task.priority) void save({ priority });
               }}
@@ -264,6 +286,7 @@ function SheetBody({
             <AssigneeField
               board={board}
               current={task.assignee}
+              disabled={viewOnly}
               me={me}
               onChange={(assigneeId) => void save({ assigneeId })}
             />
@@ -272,7 +295,16 @@ function SheetBody({
             <DueDateField
               value={task.dueDate}
               inDoneLane={column?.isDone ?? false}
+              disabled={viewOnly}
               onChange={(dueDate) => void save({ dueDate })}
+            />
+          </FieldRow>
+          <FieldRow label="Topics" htmlFor="task-topics" top>
+            <TopicsField
+              options={mergeTopicOptions(board.topicOptions ?? [], task.topics ?? [])}
+              selectedIds={(task.topics ?? []).map((t) => t.id)}
+              onChange={(topicIds) => void save({ topicIds })}
+              disabled={viewOnly}
             />
           </FieldRow>
           <FieldRow label="Shoots" htmlFor="task-shoots" top>
@@ -280,6 +312,15 @@ function SheetBody({
               options={mergeShootOptions(board.shootOptions ?? [], task.shoots ?? [])}
               selectedIds={(task.shoots ?? []).map((s) => s.id)}
               onChange={(shootIds) => void save({ shootIds })}
+              disabled={viewOnly}
+            />
+          </FieldRow>
+          <FieldRow label="Reels" htmlFor="task-reels" top>
+            <ReelsField
+              options={mergeReelOptions(board.reelOptions ?? [], task.reels ?? [])}
+              selectedIds={(task.reels ?? []).map((r) => r.id)}
+              onChange={(reelIds) => void save({ reelIds })}
+              disabled={viewOnly}
             />
           </FieldRow>
         </div>
@@ -288,6 +329,7 @@ function SheetBody({
           value={description}
           onChange={setDescription}
           onCommit={commitDescription}
+          readOnly={viewOnly}
         />
 
         <TaskComments
