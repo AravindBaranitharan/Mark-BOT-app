@@ -13,6 +13,8 @@ import {
   invalidateReelCache,
 } from "@/lib/cache/reels";
 import { invalidateShootCache } from "@/lib/cache/shoots";
+import { QC_GATE_MESSAGE } from "@/lib/qc/gate";
+import { loadQcGateBlocks } from "@/lib/qc/server";
 
 const VIDEO_STATUS_VALUES = [
   "not_started",
@@ -463,11 +465,28 @@ export async function PUT(request: NextRequest) {
             postedDate: true,
             link: true,
             clientApprovalStatus: true,
+            clientTopicId: true,
           },
         });
         return { reelId, data: existing };
       }),
     );
+
+    // Topic-driven reels cannot be finished until both heads passed QC (legacy reels are not gated)
+    const qcBlocked = await loadQcGateBlocks(
+      existingReelsData.map(({ reelId, data }) => ({
+        reelId,
+        clientTopicId: data?.clientTopicId,
+        currentStatus: data?.videoStatus,
+        nextStatus: updatesByReel[reelId]?.videoStatus,
+      })),
+    );
+    if (qcBlocked.length > 0) {
+      return NextResponse.json(
+        { error: QC_GATE_MESSAGE, code: "QC_REQUIRED", reelIds: qcBlocked },
+        { status: 409 },
+      );
+    }
 
     // Get shoot info for all reels
     const shootIds = [
