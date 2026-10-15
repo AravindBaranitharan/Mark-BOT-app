@@ -349,6 +349,7 @@ model Client {
   boardTasks                   BoardTask[]
   caseSheet                    ClientCaseSheet?
   convertedFromLead            Lead?
+  feedbackRecords              ClientFeedback[]
   clientTopics                 ClientTopic[]
 
   @@index([teamId])
@@ -1645,6 +1646,7 @@ model ClientTopicRevision {
 model ClientFeedback {
   id            String    @id @default(cuid())
   clientId      String
+  client        Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
   subjectType   String
   subjectId     String
   sharedAt      DateTime?

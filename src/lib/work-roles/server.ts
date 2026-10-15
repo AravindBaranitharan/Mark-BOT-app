@@ -16,7 +16,6 @@ export async function getWorkFunctions(
   const user = await prisma.user.findFirst({
     where: { id: userId, isActive: true },
     select: {
-      position: true,
       teamMemberships: {
         where: opts.teamId ? { teamId: opts.teamId } : undefined,
         select: { title: true },
@@ -24,8 +23,9 @@ export async function getWorkFunctions(
     },
   });
   if (!user) return new Set();
-  // The staff position is a company-wide label, so it only counts when no team is asked about
-  return resolveWorkFunctions(user.teamMemberships, opts.teamId ? null : user.position);
+  // Team titles only: they are set by Directors / Project Managers for the privileged jobs,
+  // whereas the staff position is free text that more people can edit
+  return resolveWorkFunctions(user.teamMemberships);
 }
 
 /**

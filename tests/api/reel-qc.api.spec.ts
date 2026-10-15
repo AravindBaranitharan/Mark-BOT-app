@@ -2,7 +2,7 @@
  * Reel QC status and stage gate (pure unit tests: no server, no DB).
  */
 import { test, expect } from "@playwright/test";
-import { computeQcStatus } from "../../src/lib/qc/status";
+import { computeQcStatus, reviewsSince } from "../../src/lib/qc/status";
 import {
   findQcGateBlocks,
   isQcGatedStatus,
@@ -118,5 +118,35 @@ test.describe("QC stage gate", () => {
       review("content_head", "approved", 2, "r2"),
     ];
     expect(findQcGateBlocks([input], others)).toEqual(["r1"]);
+  });
+});
+
+test.describe("QC sign-off rules", () => {
+  const by = (reviewerId: string, fn: string, decision: string, minutes: number) => ({
+    ...review(fn, decision, minutes),
+    reviewerId,
+  });
+
+  test("two approvals from the same person do not pass QC", () => {
+    const { status } = computeQcStatus([
+      by("u1", "editing_head", "approved", 1),
+      by("u1", "content_head", "approved", 2),
+    ]);
+    expect(status).toBe("pending");
+  });
+
+  test("two approvals from different people pass QC", () => {
+    const { status } = computeQcStatus([
+      by("u1", "editing_head", "approved", 1),
+      by("u2", "content_head", "approved", 2),
+    ]);
+    expect(status).toBe("passed");
+  });
+
+  test("approvals given before the video was replaced no longer count", () => {
+    const all = [by("u1", "editing_head", "approved", 1), by("u2", "content_head", "approved", 2)];
+    expect(computeQcStatus(reviewsSince(all, at(5))).status).toBe("pending");
+    expect(computeQcStatus(reviewsSince(all, at(1))).status).toBe("passed");
+    expect(reviewsSince(all, null)).toHaveLength(2);
   });
 });

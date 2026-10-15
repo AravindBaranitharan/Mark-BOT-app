@@ -71,6 +71,27 @@ export async function POST(request: NextRequest, context: RouteContext) {
       teamId = team.id;
     }
 
+    // Sales cannot see the client list, so guard against onboarding the same business twice.
+    // Directors / PMs create clients freely elsewhere, so they are not held to this.
+    if (!caller.isManagement) {
+      const email = input.email || lead.email;
+      const duplicate = await prisma.client.findFirst({
+        where: {
+          OR: [
+            { name: { equals: lead.name, mode: "insensitive" } },
+            ...(email ? [{ email: { equals: email, mode: "insensitive" as const } }] : []),
+          ],
+        },
+        select: { id: true },
+      });
+      if (duplicate) {
+        return apiError(
+          409,
+          "A client with this name or email already exists. Ask a Director or Project Manager to link it.",
+        );
+      }
+    }
+
     const sheet = normalizeStoredData(lead.caseSheet);
     const pocName = lead.contactName || (sheet.clientName ? String(sheet.clientName) : lead.name);
     const candidate = {
@@ -103,6 +124,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
         });
         if (claim.count === 0) throw new AlreadyConvertedError();
 
+        // Re-read the sheet now that the lead row is locked: a save that landed after the first
+        // read must be part of the copy
+        const fresh = await tx.lead.findUnique({ where: { id }, select: { caseSheet: true } });
+        const sheetToCopy = normalizeStoredData(fresh?.caseSheet);
+
         const created = await tx.client.create({
           data: {
             name: v.name,
@@ -125,11 +151,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
           include: { team: true },
         });
 
-        if (Object.keys(sheet).length > 0) {
+        if (Object.keys(sheetToCopy).length > 0) {
           await tx.clientCaseSheet.create({
             data: {
               clientId: created.id,
-              data: sheet as Prisma.InputJsonObject,
+              data: sheetToCopy as Prisma.InputJsonObject,
               updatedById: ctx.userId,
               organizationId: created.organizationId,
             },

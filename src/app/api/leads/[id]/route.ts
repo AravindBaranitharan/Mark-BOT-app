@@ -126,12 +126,17 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       where: movingToWon ? { id, stage: { not: "won" } } : { id },
       data,
     });
-    if (claim.count === 0 && !movingToWon) return apiError(404, "Lead not found");
+    if (claim.count === 0) {
+      // Nothing was saved, including any other fields sent with the move to Won
+      return movingToWon
+        ? apiError(409, "This lead was just moved to Won. Reload and try again.")
+        : apiError(404, "Lead not found");
+    }
 
     const lead = await prisma.lead.findUnique({ where: { id } });
     if (!lead) return apiError(404, "Lead not found");
 
-    if (movingToWon && claim.count > 0) {
+    if (movingToWon) {
       await notifyLeadWon({ id: lead.id, name: lead.name });
     }
 

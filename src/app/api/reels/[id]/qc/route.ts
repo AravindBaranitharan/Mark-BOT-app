@@ -12,6 +12,7 @@ import {
   QC_FUNCTIONS,
   QC_FUNCTION_LABELS,
   computeQcStatus,
+  reviewsSince,
 } from "@/lib/qc/status";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -32,6 +33,7 @@ async function loadReel(reelId: string) {
       clientId: true,
       shoot: { select: { teamId: true, title: true } },
       client: { select: { teamId: true } },
+      videoAsset: { select: { createdAt: true } },
     },
   });
 }
@@ -50,10 +52,18 @@ async function listReviews(reelId: string) {
   return reviews.map((r) => ({ ...r, reviewer: byId.get(r.reviewerId) ?? null }));
 }
 
-function summarise<T extends { reviewerFunction: string; decision: string; createdAt: Date | string; id: string }>(
-  reviews: T[],
-) {
-  const { status, latest } = computeQcStatus(reviews);
+// Status counts only approvals of the current video: replacing the file starts QC over,
+// while the full history stays in `reviews`.
+function summarise<
+  T extends {
+    reviewerFunction: string;
+    decision: string;
+    createdAt: Date | string;
+    id: string;
+    reviewerId: string;
+  },
+>(reviews: T[], videoSince: Date | null | undefined) {
+  const { status, latest } = computeQcStatus(reviewsSince(reviews, videoSince));
   return { status, latest };
 }
 
@@ -78,7 +88,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
     return NextResponse.json({
       success: true,
-      data: { reviews, ...summarise(reviews), canReviewAs },
+      data: { reviews, ...summarise(reviews, reel.videoAsset?.createdAt), canReviewAs },
     });
   } catch (error) {
     logger.error("Get reel QC error:", error);
@@ -126,6 +136,20 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
     const reviewerFunction = as ?? allowed[0];
 
+    // Two different people must sign off: one person who holds both head titles can't approve both halves
+    if (decision === "approved") {
+      const existing = await listReviews(reelId);
+      const { latest } = computeQcStatus(reviewsSince(existing, reel.videoAsset?.createdAt));
+      const other = QC_FUNCTIONS.find((fn) => fn !== reviewerFunction)!;
+      const otherLatest = latest[other];
+      if (otherLatest?.decision === "approved" && otherLatest.reviewerId === ctx.userId) {
+        return apiError(
+          409,
+          `You already approved this video as the ${QC_FUNCTION_LABELS[other]}. A different person must give the ${QC_FUNCTION_LABELS[reviewerFunction]} approval.`,
+        );
+      }
+    }
+
     const review = await prisma.reelQcReview.create({
       data: {
         reelId,
@@ -137,7 +161,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     });
 
     const reviews = await listReviews(reelId);
-    const summary = summarise(reviews);
+    const summary = summarise(reviews, reel.videoAsset?.createdAt);
 
     const topicName = reel.topics || "Untitled";
     await createActivityLog({

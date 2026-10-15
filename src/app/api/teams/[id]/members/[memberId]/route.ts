@@ -9,6 +9,7 @@ import { hasPermission } from "@/lib/rbac/guard";
 import { teamRoleTitleSchema } from "@/lib/validations";
 import { checkCanAddTeamMember } from "@/lib/teams/member-access";
 import { invalidateTeamCache } from "@/lib/cache/teams";
+import { isPrivilegedTitle, PRIVILEGED_TITLE_MESSAGE } from "@/lib/work-roles/resolve";
 
 type RouteContext = {
   params: Promise<{
@@ -116,6 +117,14 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
     const oldRole = currentMembership.role;
     const oldTitle = currentMembership.title ?? null;
+
+    // Sales / head titles carry authority beyond the team, so only full access sets or removes them
+    if (!fullAccess && hasTitle && (isPrivilegedTitle(newTitle) || isPrivilegedTitle(oldTitle))) {
+      return NextResponse.json(
+        { success: false, error: PRIVILEGED_TITLE_MESSAGE },
+        { status: 403 },
+      );
+    }
 
     const updatedMembership = await prisma.teamMembership.update({
       where: { id: currentMembership.id },

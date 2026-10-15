@@ -163,10 +163,15 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     } else {
       existed = !!lead.caseSheet;
       before = normalizeStoredData(lead.caseSheet);
-      await prisma.lead.update({
-        where: { id },
+      // Conditional on not being converted yet: a conversion that landed after we read the
+      // lead has already copied the sheet to the client, so this write would be lost
+      const saved = await prisma.lead.updateMany({
+        where: { id, convertedClientId: null },
         data: { caseSheet: data as Prisma.InputJsonObject },
       });
+      if (saved.count === 0) {
+        return apiError(409, "This lead was just converted to a client. Reload to edit its case sheet.");
+      }
       logEntity = { entityType: "lead", entityId: id, label: `lead "${lead.name}"` };
     }
 

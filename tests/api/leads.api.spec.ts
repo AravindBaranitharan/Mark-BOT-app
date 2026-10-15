@@ -50,10 +50,15 @@ test.describe("lead access", () => {
     expect(canAccessLead(manager, { ownerId: null, createdById: null })).toBe(true);
   });
 
-  test("a sales person sees leads they own or created", () => {
+  test("a sales person sees the leads they own", () => {
     expect(canAccessLead(sales, lead)).toBe(true);
-    expect(canAccessLead({ ...sales, userId: "s3" }, lead)).toBe(true);
     expect(canAccessLead(otherSales, lead)).toBe(false);
+  });
+
+  test("the creator loses a lead once it has another owner, and keeps an ownerless one", () => {
+    expect(canAccessLead({ ...sales, userId: "s3" }, lead)).toBe(false);
+    expect(canAccessLead({ ...sales, userId: "s3" }, { ownerId: null, createdById: "s3" })).toBe(true);
+    expect(canAccessLead(otherSales, { ownerId: null, createdById: "s3" })).toBe(false);
   });
 
   test("someone who is neither management nor sales sees nothing", () => {

@@ -37,3 +37,18 @@ export function resolveWorkFunctions(
 export function isManagementRole(role: UserRole | string | undefined | null): boolean {
   return !!role && (MANAGEMENT_ROLES as readonly string[]).includes(role);
 }
+
+/**
+ * Functions that carry authority beyond a team's own work: Sales can onboard clients and
+ * the two heads sign off internal QC. Their titles may only be given or changed by someone
+ * with MANAGE_TEAM_MEMBERS (Directors and Project Managers), never by a Team Manager,
+ * who could otherwise title themselves into the power.
+ */
+export const PRIVILEGED_FUNCTIONS: readonly WorkFunction[] = ["sales", "content_head", "editing_head"];
+
+export const PRIVILEGED_TITLE_MESSAGE =
+  "Only Directors and Project Managers can give or change the Sales, Content Head and Video Editing Head team roles";
+
+export function isPrivilegedTitle(title: string | null | undefined): boolean {
+  return functionsForTitle(title).some((fn) => PRIVILEGED_FUNCTIONS.includes(fn));
+}

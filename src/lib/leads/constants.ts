@@ -75,13 +75,15 @@ export function canConvertLead(caller: LeadCaller, lead: LeadOwnership): boolean
 }
 
 /**
- * Management sees every lead; a sales person sees the leads they own or created.
- * Anyone else sees none.
+ * Management sees every lead; a sales person sees the leads they own. A lead with no owner
+ * (its owner was removed) stays with whoever created it; once a lead has an owner, the
+ * creator loses access, so a reassignment really hands the lead over. Anyone else sees none.
  */
 export function canAccessLead(caller: LeadCaller, lead: LeadOwnership): boolean {
   if (caller.isManagement) return true;
   if (!caller.isSales) return false;
-  return lead.ownerId === caller.userId || lead.createdById === caller.userId;
+  if (lead.ownerId) return lead.ownerId === caller.userId;
+  return lead.createdById === caller.userId;
 }
 
 // ---------------------------------------------------------------------------

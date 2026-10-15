@@ -11,7 +11,11 @@ import type { LeadCaller } from "./constants";
 /** Management role and sales function of the caller, the two things the leads module checks. */
 export async function getLeadCaller(ctx: TenantContext): Promise<LeadCaller> {
   const isManagement = isManagementRole(ctx.role);
-  const isSales = ctx.isSuperAdmin ? false : (await getWorkFunctions(ctx.userId)).has("sales");
+  // The sales job only counts for team roles: an Accountant or an unassigned user with a
+  // "sales" title still has no business here
+  const teamRole = ctx.role === "TEAM_MEMBER" || ctx.role === "TEAM_MANAGER";
+  const isSales =
+    ctx.isSuperAdmin || !teamRole ? false : (await getWorkFunctions(ctx.userId)).has("sales");
   return { userId: ctx.userId, isManagement, isSales };
 }
 
@@ -134,5 +138,5 @@ export function serializeLead(lead: LeadRow, names: Map<string, string>) {
 export function leadAccessWhere(caller: LeadCaller): Prisma.LeadWhereInput {
   if (caller.isManagement) return {};
   if (!caller.isSales) return { id: "__none__" };
-  return { OR: [{ ownerId: caller.userId }, { createdById: caller.userId }] };
+  return { OR: [{ ownerId: caller.userId }, { ownerId: null, createdById: caller.userId }] };
 }

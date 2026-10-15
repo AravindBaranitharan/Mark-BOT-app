@@ -13,7 +13,7 @@ import {
   invalidateReelCache,
 } from "@/lib/cache/reels";
 import { invalidateShootCache } from "@/lib/cache/shoots";
-import { QC_GATE_MESSAGE } from "@/lib/qc/gate";
+import { QC_GATE_MESSAGE, isQcGatedStatus } from "@/lib/qc/gate";
 import { loadQcGateBlocks } from "@/lib/qc/server";
 
 const VIDEO_STATUS_VALUES = [
@@ -225,6 +225,14 @@ export async function POST(request: NextRequest) {
           { status: 400 },
         );
       }
+    }
+
+    // A reel made for a monthly topic can't be created already finished: it has had no QC yet
+    if (validatedReels.some((r) => r.clientTopicId && isQcGatedStatus(r.videoStatus))) {
+      return NextResponse.json(
+        { success: false, error: QC_GATE_MESSAGE, code: "QC_REQUIRED" },
+        { status: 409 },
+      );
     }
 
     // Create reels in database

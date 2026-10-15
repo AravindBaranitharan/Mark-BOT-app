@@ -11,6 +11,7 @@ import {
   checkCanAddTeamMember,
   checkStaffIsUnassigned,
 } from "@/lib/teams/member-access";
+import { isPrivilegedTitle, PRIVILEGED_TITLE_MESSAGE } from "@/lib/work-roles/resolve";
 
 type RouteContext = {
   params: Promise<{
@@ -89,6 +90,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json(
         { success: false, error: "User not found" },
         { status: 404 },
+      );
+    }
+
+    // Sales / head titles carry authority beyond the team, so only full access hands them out
+    if (!hasPermission(userRole, "MANAGE_TEAM_MEMBERS") && isPrivilegedTitle(validatedData.title)) {
+      return NextResponse.json(
+        { success: false, error: PRIVILEGED_TITLE_MESSAGE },
+        { status: 403 },
       );
     }
 

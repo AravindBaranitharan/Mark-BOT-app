@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { getWorkFunctions } from "@/lib/work-roles/server";
 import { functionsForTitle, isManagementRole } from "@/lib/work-roles/resolve";
 import { findQcGateBlocks, needsQcPass, type QcGateInput } from "./gate";
-import { QC_FUNCTIONS, type QcFunction } from "./status";
+import { QC_FUNCTIONS, reviewsSince, type QcFunction } from "./status";
 
 /**
  * Reel ids among `inputs` that may not make the requested videoStatus move yet. Only
@@ -13,11 +13,28 @@ import { QC_FUNCTIONS, type QcFunction } from "./status";
 export async function loadQcGateBlocks(inputs: readonly QcGateInput[]): Promise<string[]> {
   const gated = inputs.filter(needsQcPass);
   if (gated.length === 0) return [];
-  const reviews = await prisma.reelQcReview.findMany({
-    where: { reelId: { in: gated.map((i) => i.reelId) } },
-    select: { id: true, reelId: true, reviewerFunction: true, decision: true, createdAt: true },
-  });
-  return findQcGateBlocks(gated, reviews);
+  const reelIds = gated.map((i) => i.reelId);
+  const [reviews, reels] = await Promise.all([
+    prisma.reelQcReview.findMany({
+      where: { reelId: { in: reelIds } },
+      select: {
+        id: true,
+        reelId: true,
+        reviewerId: true,
+        reviewerFunction: true,
+        decision: true,
+        createdAt: true,
+      },
+    }),
+    prisma.reel.findMany({
+      where: { id: { in: reelIds } },
+      select: { id: true, videoAsset: { select: { createdAt: true } } },
+    }),
+  ]);
+  // Approvals of a video that has since been replaced no longer count
+  const videoSince = new Map(reels.map((r) => [r.id, r.videoAsset?.createdAt ?? null]));
+  const current = reviews.filter((r) => reviewsSince([r], videoSince.get(r.reelId)).length > 0);
+  return findQcGateBlocks(gated, current);
 }
 
 /** QC functions that at least one active member of the team holds through their team title. */

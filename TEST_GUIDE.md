@@ -30,6 +30,13 @@ Also create one test client assigned to Content team A (the "team A client") and
 **Check:** open `GET /api/work-roles/me` while signed in as each user. Expected `functions`:
 `sales1` is `["sales"]`, `writer1` is `["script_writer"]`, `chead` is `["content_head"]`, `ehead` is `["editing_head"]`, `editor1` is `["video_editor"]`, `pm` is `[]` with `isManagement: true`.
 
+## 1b. Who can hand out privileged titles
+
+1. As `pm`: add a member to a team with the title Sales Executive, Content Head or Video Editing Head. Works.
+2. As a Team Manager (`chead`): try to add a member with the title Sales Executive, then try to change your own title to Sales Executive. Both return 403 ("Only Directors and Project Managers..."). Changing a member to Scriptwriter or Video Editor still works.
+3. As `chead`: try to remove or change a member's existing Content Head / Sales title. Also 403.
+4. Set a staff position of "Sales" on an Accountant or on any user without a sales team title: they still get no Leads link and `GET /api/leads` returns 403.
+
 ## 2. Sidebar and route access
 
 | Sign in as | Expect |
@@ -48,12 +55,13 @@ Existing menus must be unchanged for every role (compare with another branch if 
 1. As `sales1`: **New lead** with a name only. It appears under the New tab, owner is `sales1`.
 2. Edit contact details and notes. Move it through In discussion and Proposal sent.
 3. Open the lead and fill part of the **case sheet**. The "x of y answered" badge goes up; the "why switching" question appears only when the earlier answer calls for it.
-4. As `sales2`: the list must not show `sales1`'s lead; opening it by URL must fail.
+4. As `sales2`: the list must not show `sales1`'s lead; opening it by URL must fail. After `pm` reassigns a lead from `sales1` to `sales2`, `sales1` can no longer open it.
 5. As `pm`: sees every lead; can reassign the owner through the API (`PATCH /api/leads/{id}` with `ownerId`); the new owner must be a sales user, otherwise 400/403.
 6. Move a lead to **Won** as `sales1`: every Project Manager gets one notification "Onboard {lead}". Move it again or reload: no second notification.
 7. **Convert to client** as `sales1` (fill project type and onboarding date):
    - A client is created with **no team**. `sales1` cannot choose a team (sending `teamId` returns 403).
    - Every Project Manager gets "Assign a team to {client}", linking to the client page.
+   - If a client with the same name or email already exists, a sales user gets 409 (a Director/PM is not blocked).
    - The lead is locked (stage change returns 409) and a second convert returns 409.
    - Case sheet answers now show on the client page card and edits from the lead page change the client's sheet.
 8. As `pm`, open the new client, assign a team, and confirm normal client features work.
@@ -89,10 +97,12 @@ Existing menus must be unchanged for every role (compare with another branch if 
 3. As `ehead`: **Approve**. Status stays Pending (waiting for the Content Head).
 4. As `chead`: **Request changes** without a note is rejected; with a note it is saved and status becomes Changes requested.
 5. As `chead`: **Approve** again. The newest decision per head counts, so status is now Passed; earlier decisions stay in the history.
+   - One person cannot pass alone: with `ehead` approved, if `ehead` also tries to approve as Content Head (needs a user holding both titles, set by `pm`) the API returns 409.
+   - Replace the reel's video file: status goes back to Awaiting QC and both heads must approve again. The old decisions stay in the history list.
 6. As `editor1`, `writer1`, and `pm` (while a head exists on the team): no Approve buttons, and the API returns 403 if called directly.
 7. Remove the Content Head title from `chead` (or use a team with no head): `pm` may now record that head's decision.
 8. Gate: for a reel made from a monthly topic, try to set its video status to completed, posted or delivered (through the reel update used by the content pipeline) before QC passes. Expected 409 with `QC_REQUIRED`. After QC passes it succeeds. Moves to `in_qc` or `stashed` are never blocked.
-9. A reel that was not created from a monthly topic is never blocked, whatever its QC state.
+9. A reel that was not created from a monthly topic is never blocked, whatever its QC state. Creating a topic-based reel already marked completed/posted/delivered returns 409.
 10. Known gap: marking a posting record as posted still sets the reel to `posted` without QC.
 
 ## 7. Earlier features released with this (quick checks)

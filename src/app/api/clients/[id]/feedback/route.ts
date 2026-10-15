@@ -71,7 +71,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if ("error" in access) return access.error;
     const { ctx } = access;
 
-    const parsed = createFeedbackSchema.safeParse(await request.json());
+    const parsed = createFeedbackSchema.safeParse(await request.json().catch(() => undefined));
     if (!parsed.success) {
       return NextResponse.json(
         { success: false, error: "Invalid input data", details: parsed.error.issues },
