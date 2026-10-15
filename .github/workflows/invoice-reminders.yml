@@ -1,9 +1,11 @@
 name: Invoice reminders
 
-# Runs daily. Note: GitHub only runs scheduled workflows from the default branch (main).
+# Daily schedule disabled; run manually from the Actions tab when needed.
+# To re-enable, restore:
+#   schedule:
+#     - cron: "30 3 * * *" # daily, 03:30 UTC
+# Note: GitHub only runs scheduled workflows from the default branch (main).
 on:
-  schedule:
-    - cron: "30 3 * * *" # daily, 03:30 UTC
   workflow_dispatch:
 
 jobs:
