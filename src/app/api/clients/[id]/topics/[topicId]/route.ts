@@ -15,6 +15,7 @@ import {
   WRITER_SCRIPT_STATUSES,
   topicNameKey,
 } from "@/lib/client-topics/constants";
+import { recordTopicRevisions } from "@/lib/topic-revisions/record";
 
 type RouteContext = { params: Promise<{ id: string; topicId: string }> };
 
@@ -262,6 +263,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         ...(data.scriptWriterId !== undefined && { scriptWriterId: data.scriptWriterId }),
       },
       include: flowInclude,
+    });
+
+    // Version history for the script and the topic details. Never fails the save (it logs instead).
+    await recordTopicRevisions(prisma, {
+      topicId,
+      before: existing,
+      after: topic,
+      userId: session.user.id,
     });
 
     return NextResponse.json({ success: true, data: topic });
