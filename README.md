@@ -1,181 +1,170 @@
 # Wynza ERP
 
-Internal ERP system built for **Wynza Digital Marketing** — a full-stack platform to manage clients, shoots, content pipeline, staff, attendance, invoicing, assets, and real-time notifications.
+A multi-tenant B2B ERP for agencies and production teams. It manages clients, shoots, the content pipeline, staff and attendance, invoicing and assets in a single Next.js app, with real-time updates and role-based access.
 
 ---
 
-## Tech Stack
+## Features
+
+### Operations
+- **Dashboard and analytics**: KPI cards, revenue trend, shoot activity, task completion and attendance overview.
+- **Clients**: client profiles, team assignment, billing cycle, posting schedules and monthly client topics.
+- **Shoots**: scheduling and stage tracking per client.
+- **Content pipeline**: drag-and-drop Kanban board with topic tags, due dates, assignee notifications and a personal "My work" dashboard. Topics flow through script, shoot and reels stages.
+- **Scripts**: AI-assisted script generation (OpenAI) with a persistent library.
+- **Assets**: S3 uploads, an approval workflow and a deliverables area for clients.
+
+### Finance
+- **Invoicing**: invoices are sent automatically on creation (PDF, email and in-app notification). A daily cron endpoint marks overdue invoices and sends reminders.
+- **Salary**: salary records with loss-of-pay deductions calculated from leave taken.
+
+### Staff and HR
+- **Staff management**: profiles, roles, skills and account creation.
+- **Attendance**: daily check-in and check-out, work from home and leave.
+- **Leave**: requests, approvals, monthly balances, carry-over and a team leave calendar.
+- **Permission requests**: half-day and short-leave approval flow.
+
+### Platform
+- **Three audiences, one app**: staff (`src/app/*`), a client portal for the `CLIENT` role (`src/app/client-portal/`) and a super-admin area (`src/app/super-admin/`). `src/app/api/mobile/` serves a mobile app.
+- **Real-time notifications** over Ably, with channels namespaced per organization.
+- **Activity logs** for major actions.
+
+---
+
+## Architecture
+
+- **Multi-tenancy in the data layer.** A Prisma client extension (`src/lib/db/tenant-extension.ts`) filters every tenant-scoped model by the caller's `organizationId`, so individual queries don't have to. Any new model with an `organizationId` column must be added to `TENANT_SCOPED_MODELS`. Use `src/lib/db/assert-owned.ts` before trusting a client-supplied id as a foreign key.
+- **Two-layer authorization.** `middleware.ts` gates routes with `canAccessRoute` (`src/lib/rbac/config.ts`). Write-path API routes check `hasPermission` / `ACTION_PERMISSIONS` (`src/lib/rbac/guard.ts`). Roles are the `UserRole` enum in `prisma/schema.prisma`, including `UNASSIGNED` and `SUPER_ADMIN`.
+- **Scoped real-time.** The browser gets short-lived Ably tokens from `/api/ably/token` and never sees `ABLY_API_KEY`.
+- **Invoice automation.** `src/lib/invoices/dispatch.ts` handles PDF, email and notification. Overdue marking and reminders run from `POST /api/cron/invoices`, authenticated with `CRON_SECRET`.
+
+---
+
+## Tech stack
 
 | Layer | Technology |
 |---|---|
 | Framework | Next.js 15 (App Router, Turbopack) |
 | Language | TypeScript |
 | Styling | Tailwind CSS v4 + shadcn/ui |
-| Auth | NextAuth.js v5 |
+| Auth | NextAuth.js v5 (JWT sessions) |
 | Database | PostgreSQL + Prisma ORM |
-| Cache | Redis (Upstash) |
-| Real-time | Ably (pub/sub) |
-| File Storage | AWS S3 (ap-south-1) |
+| Cache / rate limiting | Redis |
+| Real-time | Ably |
+| File storage | AWS S3 |
 | Email | Resend |
-| AI | OpenAI (script generation) |
+| AI | OpenAI |
 | Validation | Zod + React Hook Form |
+| Tests | Playwright |
 
 ---
 
-## Features
-
-### Core Modules
-- **Dashboard** — KPI cards, revenue trend, shoot activity, task completion, attendance overview
-- **Clients** — Client profiles, team assignment, billing cycle, posting schedules, client portal
-- **Shoots** — Shoot scheduling, stage tracking, shoot pipeline per client
-- **Pipeline & Tasks** — Kanban board (drag-and-drop), task detail/edit dialog, due dates, assignee notifications
-- **Assets** — S3 file upload, approval workflow, client deliverables portal
-- **Invoicing** — Invoice creation, status tracking (Draft → Sent → Paid → Overdue), financial analytics
-- **Scripts** — AI-powered script generator (OpenAI), persistent library with View/Edit/Download
-- **Analytics** — Revenue trend, invoice status, shoot activity, task completion, attendance breakdown
-
-### Staff & HR
-- **Staff Management** — Profiles, roles, hire date, skills, account creation
-- **Attendance** — Daily check-in/check-out, WFH, leave, hourly check-ins
-- **Leave Requests** — Apply, approve/reject, monthly balance tracking
-- **Permission Requests** — Half-day/short leave approval flow
-
-### System
-- **Real-time Notifications** — Ably-powered bell notifications (task assigned, asset approved/rejected)
-- **Settings** — Profile edit, password change, sidebar customization, system status
-- **Logs** — Activity log for all major actions
-- **Client Portal** — Separate login for clients to view approved deliverables
-
-### RBAC (6 roles)
-`DIRECTOR` · `PROJECT_MANAGER` · `TEAM_MANAGER` · `TEAM_MEMBER` · `ACCOUNTANT` · `CLIENT`
-
----
-
-## Getting Started
+## Getting started
 
 ### Prerequisites
 - Node.js 18+
 - PostgreSQL 14+
-- Redis (Upstash or local)
+- Redis
 
-### Installation
+### Setup
 
 ```bash
-# 1. Clone and install
-git clone https://github.com/AravindBaranitharan/Mark-BOT.git
-cd Mark-BOT
+git clone <your-repo-url>
+cd <repo>
 npm install
 
-# 2. Set up environment variables
-cp .env.example .env
-# Fill in DATABASE_URL, NEXTAUTH_SECRET, AWS keys, Ably key, Resend key, OpenAI key
+cp .env.example .env        # then fill in the values below
 
-# 3. Run database migrations
-npx prisma migrate deploy
-npx prisma generate
+npm run db:migrate:deploy   # apply migrations
+npm run db:generate         # generate the Prisma client
+npm run db:seed             # optional sample data
 
-# 4. Seed initial data (optional)
-npx prisma db seed
-
-# 5. Start development server
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000)
+Open [http://localhost:3000](http://localhost:3000).
 
----
+### Environment variables
 
-## Environment Variables
+See `.env.example` for the full list. The main ones:
 
-```env
-# Database
-DATABASE_URL="postgresql://user:password@localhost:5432/wynza_erp"
-
-# Auth
-NEXTAUTH_URL="http://localhost:3000"
-NEXTAUTH_SECRET="your-secret"
-
-# AWS S3
-AWS_ACCESS_KEY_ID=
-AWS_SECRET_ACCESS_KEY=
-AWS_REGION=ap-south-1
-AWS_S3_BUCKET_NAME=
-
-# Redis (Upstash)
-UPSTASH_REDIS_REST_URL=
-UPSTASH_REDIS_REST_TOKEN=
-
-# Ably (real-time) — server-only; the browser gets short-lived tokens from /api/ably/token
-ABLY_API_KEY=
-
-# Email (Resend)
-RESEND_API_KEY=
-
-# AI (OpenAI)
-OPENAI_API_KEY=
-```
-
----
-
-## Database
-
-```bash
-npx prisma migrate deploy     # Apply migrations
-npx prisma generate           # Regenerate client
-npx prisma studio             # Open DB GUI
-npx prisma db seed            # Seed sample data
-```
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `AUTH_SECRET`, `AUTH_TRUST_HOST` | NextAuth configuration |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_S3_BUCKET_NAME` | S3 file storage |
+| `REDIS_URL`, `REDIS_PASSWORD`, `REDIS_TLS` | Redis (also backs login rate limiting, which is disabled if unset) |
+| `ABLY_API_KEY` | Real-time, server-side only |
+| `RESEND_API_KEY` | Transactional email |
+| `OPENAI_API_KEY`, `OPENAI_SCRIPT_MODEL` | Script generation |
+| `CRON_SECRET` | Bearer token for `/api/cron/*` |
+| `SEED_ORGANIZATION_ID` | Optional: org to seed clients and staff into |
 
 ---
 
 ## Scripts
 
 ```bash
-npm run dev        # Development server (Turbopack)
-npm run build      # Production build
-npm run start      # Production server
-npm run lint       # ESLint
+npm run dev                 # development server (Turbopack)
+npm run build               # production build (runs prisma generate first)
+npm run start               # production server
+npm run lint                # ESLint
+npm run validate            # post-build deployment checks
+
+npm run db:migrate          # create/apply a migration in development
+npm run db:migrate:deploy   # apply existing migrations (production)
+npm run db:studio           # Prisma Studio
+npm run db:seed             # base seed
+npm run db:seed:clients     # seed clients
+npm run db:seed:staff       # seed staff
+npm run db:seed:superadmin  # seed a super-admin user
+```
+
+Production only applies migrations (never `db push`), so schema changes need a new folder under `prisma/migrations/`.
+
+### Tests
+
+Tests use Playwright and expect the app on `localhost:3001`.
+
+```bash
+npm test                                      # everything
+npm run test:e2e                              # frontend project
+npm run test:api                              # API project
+npx playwright test tests/e2e/03-clients.spec.ts   # a single spec
 ```
 
 ---
 
-## Project Structure
+## Deployment
+
+- **Docker Compose**: the `migrate` service must finish before `app` starts.
+- **Vercel**: `vercel.json` is included (region `sin1`, 30s API max duration).
+- **Invoice reminders**: a scheduled job must call `POST /api/cron/invoices` daily with `Authorization: Bearer $CRON_SECRET`. The bundled GitHub Actions workflow (`.github/workflows/invoice-reminders.yml`) does this, and needs `CRON_SECRET` and `APP_URL` repository secrets.
+
+---
+
+## Project structure
 
 ```
 src/
-├── app/
-│   ├── api/              # API routes
-│   ├── dashboard/        # Dashboard page
-│   ├── clients/          # Client management
-│   ├── shoots/           # Shoot management
-│   ├── pipeline/         # Kanban task board
-│   ├── assets/           # Asset manager
-│   ├── invoicing/        # Invoicing
-│   ├── analytics/        # Analytics & reports
-│   ├── scripts/          # AI script generator
-│   ├── logs/             # Activity logs
-│   ├── settings/         # System settings
-│   └── client-portal/    # Client-facing portal
-├── components/
-│   ├── layout/           # Sidebar, dashboard layout
-│   ├── pipeline/         # Kanban board, task dialogs
-│   ├── ui/               # shadcn/ui base components
-│   └── settings/         # Settings components
-├── lib/
-│   ├── auth/             # NextAuth config
-│   ├── cache/            # Redis cache helpers
-│   ├── db/               # Prisma client & services
-│   ├── email/            # Resend email templates
-│   ├── rbac/             # Role-based access config
-│   └── pubsub/           # Ably publish helpers
+├── app/            # staff pages, client-portal/, super-admin/, api/
+├── components/     # layout, pipeline, settings, ui (shadcn)
+└── lib/
+    ├── auth/       # NextAuth config, tenant context
+    ├── db/         # Prisma client, tenant extension, ownership checks
+    ├── invoices/   # dispatch and recipient resolution
+    ├── rbac/       # route and action permissions
+    └── realtime/   # org-scoped Ably channels
 prisma/
-├── schema.prisma         # Database schema (40+ models)
-├── migrations/           # Migration history
-└── seed.ts               # Seed data
+├── schema.prisma
+├── migrations/
+└── seed*.ts
+docs/               # audits, implementation plans, changelog, security notes
+tests/              # Playwright specs
 ```
 
 ---
 
 ## License
 
-Private — All rights reserved © Wynza Digital Marketing
+Add a license here.
