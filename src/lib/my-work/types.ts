@@ -30,6 +30,8 @@ export interface MyWorkTopic {
 export interface MyWork {
   tasks: MyWorkTask[];
   scriptTopics: MyWorkTopic[];
+  /** Unassigned topics on teams where the user is a script writer: the shared queue they can claim from. */
+  openScriptTopics: MyWorkTopic[];
 }
 
 /** Where a script writer opens an assigned topic (works for every staff role). */

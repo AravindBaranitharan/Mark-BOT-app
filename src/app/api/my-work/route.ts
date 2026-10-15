@@ -5,13 +5,16 @@ import { prisma } from "@/lib/db";
 import { getTenantContext } from "@/lib/auth/tenant";
 import type { MyWork } from "@/lib/my-work/types";
 import { WRITER_EDITABLE_SCRIPT_STATUSES } from "@/lib/client-topics/constants";
+import { isManagementRole } from "@/lib/work-roles/resolve";
+import { scriptWriterTeamIds } from "@/lib/my-work/script-queue";
 
 const MAX_ITEMS = 50;
 
 const PRIORITY_RANK: Record<string, number> = { URGENT: 3, HIGH: 2, MEDIUM: 1, LOW: 0 };
 
 // GET: what the signed-in user has to do — open Tasks-board cards assigned to
-// them, and topics they are the script writer for whose script isn't approved.
+// them, topics they are the script writer for whose script isn't approved, and the
+// unassigned topics of teams where they are a script writer (the shared queue).
 export async function GET() {
   try {
     const ctx = await getTenantContext();
@@ -19,10 +22,20 @@ export async function GET() {
 
     // Nothing in a tenant is "assigned" to a platform super admin
     if (ctx.isSuperAdmin) {
-      return NextResponse.json({ success: true, data: { tasks: [], scriptTopics: [] } satisfies MyWork });
+      return NextResponse.json({
+        success: true,
+        data: { tasks: [], scriptTopics: [], openScriptTopics: [] } satisfies MyWork,
+      });
     }
 
-    const [taskRows, topicRows] = await Promise.all([
+    // Teams whose script queue they work: one query over their memberships, no per-team lookups
+    const memberships = await prisma.teamMembership.findMany({
+      where: { userId: ctx.userId, user: { isActive: true } },
+      select: { teamId: true, role: true, title: true },
+    });
+    const queueTeamIds = isManagementRole(ctx.role) ? [] : scriptWriterTeamIds(memberships);
+
+    const [taskRows, topicRows, openTopicRows] = await Promise.all([
       prisma.boardTask.findMany({
         // Open cards roll forward each week, so don't filter on the week here
         where: {
@@ -69,6 +82,28 @@ export async function GET() {
         orderBy: [{ month: "asc" }, { createdAt: "asc" }],
         take: MAX_ITEMS,
       }),
+      queueTeamIds.length > 0
+        ? prisma.clientTopic.findMany({
+            where: {
+              // Nobody owns it yet, it isn't dead and its script isn't locked (see canClaimTopic)
+              scriptWriterId: null,
+              scriptStatus: { in: [...WRITER_EDITABLE_SCRIPT_STATUSES] },
+              status: { not: "rejected" },
+              client: { isClosed: false, teamId: { in: queueTeamIds } },
+            },
+            select: {
+              id: true,
+              name: true,
+              month: true,
+              status: true,
+              scriptStatus: true,
+              script: true,
+              client: { select: { id: true, name: true } },
+            },
+            orderBy: [{ month: "asc" }, { createdAt: "asc" }],
+            take: MAX_ITEMS,
+          })
+        : Promise.resolve([]),
     ]);
 
     // Each client's finishing column, for the "mark done" action
@@ -109,9 +144,14 @@ export async function GET() {
       hasScript: !!script?.trim(),
     }));
 
+    const openScriptTopics = openTopicRows.map(({ script, ...topic }) => ({
+      ...topic,
+      hasScript: !!script?.trim(),
+    }));
+
     return NextResponse.json({
       success: true,
-      data: { tasks, scriptTopics } satisfies MyWork,
+      data: { tasks, scriptTopics, openScriptTopics } satisfies MyWork,
     });
   } catch (error) {
     logger.error("Get my work error:", error);

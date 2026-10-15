@@ -91,6 +91,45 @@ function TopicRow({ topic, currentMonth }: { topic: MyWorkTopic; currentMonth: s
   );
 }
 
+function OpenTopicRow({
+  topic,
+  currentMonth,
+  claiming,
+  onClaim,
+}: {
+  topic: MyWorkTopic;
+  currentMonth: string;
+  claiming: boolean;
+  onClaim: (topic: MyWorkTopic) => void;
+}) {
+  const overdue = topic.month < currentMonth;
+  return (
+    <div className="flex items-center gap-3 rounded-lg border bg-card p-3 animate-in fade-in-0 slide-in-from-bottom-1 duration-200">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{topic.name}</p>
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+          <span className="truncate">{topic.client.name}</span>
+          <span aria-hidden>·</span>
+          <span className={cn(overdue && "font-medium text-red-600")}>
+            {overdue ? `${monthLabel(topic.month)} · Overdue` : monthLabel(topic.month)}
+          </span>
+        </p>
+      </div>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="shrink-0"
+        disabled={claiming}
+        aria-label={`Claim "${topic.name}"`}
+        onClick={() => onClaim(topic)}
+      >
+        {claiming ? "Claiming..." : "Claim"}
+      </Button>
+    </div>
+  );
+}
+
 function TaskRow({
   task,
   finishing,
@@ -158,7 +197,9 @@ export function MyWorkCard() {
   const [error, setError] = useState(false);
   const [showAllTopics, setShowAllTopics] = useState(false);
   const [showAllTasks, setShowAllTasks] = useState(false);
+  const [showAllOpenTopics, setShowAllOpenTopics] = useState(false);
   const [finishingId, setFinishingId] = useState<string | null>(null);
+  const [claimingId, setClaimingId] = useState<string | null>(null);
   const fetching = useRef(false);
 
   const load = useCallback(async () => {
@@ -211,11 +252,33 @@ export function MyWorkCard() {
     }
   };
 
+  // Take a topic from the shared script queue; it then shows under "Scripts to write"
+  const claimTopic = async (topic: MyWorkTopic) => {
+    if (claimingId) return;
+    setClaimingId(topic.id);
+    try {
+      const res = await fetch(`/api/clients/${topic.client.id}/topics/${topic.id}/claim`, {
+        method: "POST",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.success === false) throw new Error(json.error);
+      toast.success("Topic claimed");
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Couldn't claim the topic");
+    } finally {
+      setClaimingId(null);
+      // Refresh either way: on a lost race the topic should drop out of the queue
+      load();
+    }
+  };
+
   const currentMonth = monthKeyOf(new Date());
   const topics = work?.scriptTopics ?? [];
+  const openTopics = work?.openScriptTopics ?? [];
   const tasks = work?.tasks ?? [];
   const total = topics.length + tasks.length;
   const visibleTopics = showAllTopics ? topics : topics.slice(0, PREVIEW_COUNT);
+  const visibleOpenTopics = showAllOpenTopics ? openTopics : openTopics.slice(0, PREVIEW_COUNT);
   const visibleTasks = showAllTasks ? tasks : tasks.slice(0, PREVIEW_COUNT);
 
   return (
@@ -253,7 +316,7 @@ export function MyWorkCard() {
               Retry
             </button>
           </p>
-        ) : total === 0 ? (
+        ) : total === 0 && openTopics.length === 0 ? (
           <div className="flex flex-col items-center py-8 text-center">
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
               <Check className="h-6 w-6 text-muted-foreground" />
@@ -284,6 +347,33 @@ export function MyWorkCard() {
                     onClick={() => setShowAllTopics((v) => !v)}
                   >
                     {showAllTopics ? "Show fewer" : `Show all ${topics.length} scripts`}
+                  </Button>
+                )}
+              </section>
+            )}
+
+            {openTopics.length > 0 && (
+              <section className="space-y-2" aria-label="Open script topics">
+                <SectionHeader icon={FileText} title="Open script topics" count={openTopics.length} />
+                <div className="space-y-2">
+                  {visibleOpenTopics.map((topic) => (
+                    <OpenTopicRow
+                      key={topic.id}
+                      topic={topic}
+                      currentMonth={currentMonth}
+                      claiming={claimingId === topic.id}
+                      onClaim={claimTopic}
+                    />
+                  ))}
+                </div>
+                {openTopics.length > PREVIEW_COUNT && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-full"
+                    onClick={() => setShowAllOpenTopics((v) => !v)}
+                  >
+                    {showAllOpenTopics ? "Show fewer" : `Show all ${openTopics.length} open topics`}
                   </Button>
                 )}
               </section>
