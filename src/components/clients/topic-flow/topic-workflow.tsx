@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, History, MessageSquareText } from "lucide-react";
 import { logger } from "@/lib/logger";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { TopicHistoryDialog } from "@/components/clients/topic-history-dialog";
+import { ClientFeedbackDialog } from "@/components/clients/client-feedback-dialog";
 import { formatMonthKey as monthLabel, getTopicStatus } from "@/lib/client-topics/constants";
 import { FlowStepper } from "./flow-stepper";
 import { ScriptStep } from "./script-step";
@@ -45,6 +48,7 @@ export function TopicWorkflow({
   const [topic, setTopic] = useState<FlowTopic | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>("script");
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [direction, setDirection] = useState<"forward" | "back" | "none">("none");
   const paneRef = useRef<HTMLDivElement>(null);
   const hasNavigated = useRef(false);
@@ -216,6 +220,16 @@ export function TopicWorkflow({
           <Badge variant="secondary" className={status.badge}>
             {status.label}
           </Badge>
+          <TopicHistoryDialog clientId={clientId} topicId={topicId} topicName={topic.name}>
+            <Button type="button" variant="outline" size="sm">
+              <History className="h-4 w-4" />
+              History
+            </Button>
+          </TopicHistoryDialog>
+          <Button type="button" variant="outline" size="sm" onClick={() => setFeedbackOpen(true)}>
+            <MessageSquareText className="h-4 w-4" />
+            Client feedback
+          </Button>
         </div>
         {topic.description && (
           <p className="mt-3 max-w-3xl whitespace-pre-wrap text-sm text-muted-foreground">
@@ -223,6 +237,15 @@ export function TopicWorkflow({
           </p>
         )}
       </div>
+
+      <ClientFeedbackDialog
+        open={feedbackOpen}
+        onOpenChange={setFeedbackOpen}
+        clientId={clientId}
+        subjectType="topic"
+        subjectId={topicId}
+        subjectLabel={topic.name}
+      />
 
       <div className="grid items-start gap-6 lg:grid-cols-[272px_minmax(0,1fr)]">
         <aside className="rounded-xl border bg-card p-5 shadow-sm lg:sticky lg:top-4">

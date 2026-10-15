@@ -2,9 +2,11 @@
 
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, CalendarDays, Check, FileUp, Play, Trash2 } from "lucide-react";
+import { ArrowLeft, CalendarDays, Check, FileUp, Play, ShieldCheck, Trash2 } from "lucide-react";
 import { logger } from "@/lib/logger";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { ReelQcPanel } from "@/components/content/reel-qc-panel";
 import {
   formatFileSize,
   formatShootDate,
@@ -64,6 +66,7 @@ export function ReelsStep({ topic, perms, onChanged, onBack, onFinish }: Props) 
   const [upload, setUpload] = useState<Upload | null>(null);
   const [over, setOver] = useState(false);
   const [playing, setPlaying] = useState<PlayableReel | null>(null);
+  const [qcReel, setQcReel] = useState<{ id: string; name: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const uploaded = topic.reels.filter((r) => r.videoAsset);
@@ -284,6 +287,16 @@ export function ReelsStep({ topic, perms, onChanged, onBack, onFinish }: Props) 
                 >
                   <Play className="h-4 w-4" />
                 </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="tf-press"
+                  aria-label={`Quality check for ${reel.videoAsset!.name}`}
+                  onClick={() => setQcReel({ id: reel.id, name: reel.videoAsset!.name })}
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                </Button>
                 {perms.deleteReel && (
                   <Button
                     type="button"
@@ -383,6 +396,13 @@ export function ReelsStep({ topic, perms, onChanged, onBack, onFinish }: Props) 
       )}
 
       <ReelPlayerDialog reel={playing} onClose={() => setPlaying(null)} />
+      <Dialog open={!!qcReel} onOpenChange={(open) => !open && setQcReel(null)}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogTitle className="truncate pr-6">Quality check: {qcReel?.name}</DialogTitle>
+          <DialogDescription>Both the Editing Head and the Content Head approve before this reel goes to the client.</DialogDescription>
+          {qcReel && <ReelQcPanel reelId={qcReel.id} />}
+        </DialogContent>
+      </Dialog>
     </StepLayout>
   );
 }

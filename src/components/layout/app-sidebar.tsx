@@ -30,6 +30,7 @@ import {
   Upload,
   Inbox,
   KanbanSquare,
+  Target,
 } from "lucide-react";
 import {
   Sidebar,
@@ -71,7 +72,7 @@ interface NavigationItem {
 
 const DEFAULT_ORDER = {
   Production: ["dashboard", "shoots", "assets", "scripts", "content-pipeline", "tasks", "client-requests", "calendar", "client-overview", "client-content", "client-approvals", "client-calendar", "client-invoices", "client-uploads", "client-assets"],
-  Management: ["peoples", "attendance", "check-in", "billing", "salary", "reports", "logs"],
+  Management: ["peoples", "leads", "attendance", "check-in", "billing", "salary", "reports", "logs"],
 };
 
 const ITEM_ID_MAP: Record<string, NavigationItem> = {
@@ -109,6 +110,7 @@ const ITEM_ID_MAP: Record<string, NavigationItem> = {
   "content-pipeline": { name: "Content Flow", href: "/content-pipeline", icon: GitBranch },
   "client-requests": { name: "Client Requests", href: "/client-requests", icon: Inbox },
   tasks: { name: "Tasks", href: "/tasks", icon: KanbanSquare },
+  leads: { name: "Leads", href: "/leads", icon: Target },
 };
 
 export function AppSidebar() {
@@ -127,6 +129,26 @@ export function AppSidebar() {
     pathname.startsWith("/teams/");
 
   const [peoplesOpen, setPeoplesOpen] = useState(isPeoplesActive);
+
+  // Leads are for sales people and management only; /leads is open to every team role at the
+  // route level, so the menu entry depends on the work function (the API enforces it too)
+  const [canSeeLeads, setCanSeeLeads] = useState(false);
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    let cancelled = false;
+    fetch("/api/work-roles/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled || !d?.success) return;
+        setCanSeeLeads(!!d.data?.isManagement || (d.data?.functions ?? []).includes("sales"));
+      })
+      .catch(() => {
+        // the entry just stays hidden
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user?.id]);
 
   // Pending client requests (badge on the "Client Requests" item)
   const [pendingRequests, setPendingRequests] = useState(0);
@@ -398,6 +420,7 @@ export function AppSidebar() {
       .map((itemId) => {
         const item = ITEM_ID_MAP[itemId];
         if (!item || hiddenItems.includes(itemId)) return null;
+        if (itemId === "leads" && !canSeeLeads) return null;
 
         // If item has children (e.g. Peoples dropdown)
         if (item.children && item.children.length > 0) {
@@ -429,6 +452,7 @@ export function AppSidebar() {
     session?.user?.role,
     session?.user?.id,
     allowPersistedRole,
+    canSeeLeads,
   ]);
 
   const isActive = (href: string) => {
