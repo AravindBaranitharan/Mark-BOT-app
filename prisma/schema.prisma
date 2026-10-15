@@ -95,6 +95,10 @@ model Organization {
   boardColumns            BoardColumn[]
   boardTasks              BoardTask[]
   clientCaseSheets        ClientCaseSheet[]
+  leads                   Lead[]
+  reelQcReviews           ReelQcReview[]
+  clientTopicRevisions    ClientTopicRevision[]
+  clientFeedbackRecords   ClientFeedback[]
   boardTaskComments       BoardTaskComment[]
 
   @@index([status])
@@ -344,6 +348,7 @@ model Client {
   boardColumns                 BoardColumn[]
   boardTasks                   BoardTask[]
   caseSheet                    ClientCaseSheet?
+  convertedFromLead            Lead?
   clientTopics                 ClientTopic[]
 
   @@index([teamId])
@@ -398,6 +403,7 @@ model ClientTopic {
   // Who writes the script; must be a member of the client's team (enforced in the API)
   scriptWriterId String?
   scriptWriter   User?   @relation("ClientTopicScriptWriter", fields: [scriptWriterId], references: [id], onDelete: SetNull)
+  revisions      ClientTopicRevision[]
 
   organizationId String?
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -1190,6 +1196,7 @@ model Reel {
 
   contentComments ContentComment[]
   boardTasks      BoardTask[]      @relation("BoardTaskReels")
+  qcReviews       ReelQcReview[]
 
   // Multi-tenancy
   organizationId String?
@@ -1555,4 +1562,105 @@ model ContentComment {
   @@index([reelId])
   @@index([organizationId])
   @@map("content_comments")
+}
+
+// A sales lead, before it becomes a client. Owned by a Sales team member. The case
+// sheet answers live in `caseSheet` (same field keys as ClientCaseSheet) and move to
+// the client's own case sheet when a Project Manager converts the lead.
+// `stage` values live in src/lib/leads/constants.ts.
+model Lead {
+  id                String    @id @default(cuid())
+  name              String // Business / brand name
+  contactName       String?
+  email             String?
+  phone             String?
+  source            String?
+  stage             String    @default("new")
+  ownerId           String? // Sales team member working the lead (plain id; checked in the API)
+  caseSheet         Json?
+  notes             String?   @db.Text
+  lostReason        String?
+  wonAt             DateTime?
+  createdById       String?
+  convertedClientId String?   @unique
+  convertedClient   Client?   @relation(fields: [convertedClientId], references: [id], onDelete: SetNull)
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([organizationId, stage])
+  @@index([ownerId])
+  @@map("leads")
+}
+
+// One internal quality-check decision on a reel. Both an Editing Head and a Content
+// Head must approve before the reel counts as QC-passed. A reviewer's newest row per
+// reviewerFunction is the one that counts; older rows stay as history.
+model ReelQcReview {
+  id               String   @id @default(cuid())
+  reelId           String
+  reel             Reel     @relation(fields: [reelId], references: [id], onDelete: Cascade)
+  reviewerId       String
+  reviewerFunction String // "editing_head" | "content_head"
+  decision         String // "approved" | "changes_requested"
+  note             String?  @db.Text
+  createdAt        DateTime @default(now())
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([reelId, reviewerFunction, createdAt])
+  @@index([organizationId])
+  @@map("reel_qc_reviews")
+}
+
+// A snapshot of a client topic's script (or name/description) each time it changes,
+// so earlier versions can be read back. `version` counts up per topic and kind.
+model ClientTopicRevision {
+  id          String      @id @default(cuid())
+  topicId     String
+  topic       ClientTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  kind        String // "script" | "topic"
+  version     Int
+  content     String      @db.Text
+  status      String? // script status / topic status at that point
+  changedById String?
+  note        String?
+  createdAt   DateTime    @default(now())
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([topicId, kind, version])
+  @@index([organizationId])
+  @@map("client_topic_revisions")
+}
+
+// Staff-recorded client feedback. Clients don't use the platform, so a team member
+// notes when something was shared, how the client answered, and any remarks.
+// The subject is polymorphic (no foreign key): subjectType is "topic" | "script" | "reel".
+model ClientFeedback {
+  id            String    @id @default(cuid())
+  clientId      String
+  subjectType   String
+  subjectId     String
+  sharedAt      DateTime?
+  sharedById    String?
+  channel       String? // e.g. "whatsapp", "email", "call"
+  response      String    @default("pending") // "pending" | "approved" | "changes_requested" | "no_response"
+  respondedAt   DateTime?
+  notes         String?   @db.Text
+  recordedById  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, subjectType, subjectId])
+  @@index([organizationId])
+  @@map("client_feedback")
 }

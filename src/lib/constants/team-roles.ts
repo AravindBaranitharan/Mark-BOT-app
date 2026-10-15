@@ -11,6 +11,9 @@ export const TEAM_ROLE_PRESETS = [
   "Graphic Designer",
   "Social Media Manager",
   "Account Manager",
+  "Sales Executive",
+  "Content Head",
+  "Video Editing Head",
 ] as const;
 
 export const MAX_TEAM_ROLE_LENGTH = 50;
