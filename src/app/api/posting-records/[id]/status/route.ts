@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { notifyShootAvailabilityIfDue } from "@/lib/notifications/live-video-milestone";
 import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
@@ -312,6 +313,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
         logger.error("Failed to publish posting record event:", error);
       }
 
+      // Enough of this batch is live now? Ask the PM to get the client's shoot availability
+      await notifyShootAvailabilityIfDue(record.clientId, updatedRecord.videoMonth);
+
       return NextResponse.json({
         success: true,
         data: updatedRecord,
@@ -612,6 +616,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }
     } catch (error) {
       logger.error("Failed to publish posting record event:", error);
+    }
+
+    // A post just went live: if enough of this batch is live, ask the PM to get the client's
+    // shoot availability (sent once per client and batch month)
+    if (status === "posted" || status === "planned_posted") {
+      await notifyShootAvailabilityIfDue(record.clientId, updatedRecord.videoMonth);
     }
 
     return NextResponse.json({

@@ -1204,6 +1204,9 @@ model ClientPostingMonthCounter {
   videoMonth         String // YYYY-MM format
   activeCount        Int      @default(0) // Number of records with status "posting_date"
   lastSequenceNumber Int      @default(0) // Last assigned sequence number (0-15)
+  // When the PM was asked to get the client's shoot availability because enough of this
+  // month's videos went live. Claimed atomically so it is sent once per client and month.
+  shootPromptSentAt  DateTime?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
