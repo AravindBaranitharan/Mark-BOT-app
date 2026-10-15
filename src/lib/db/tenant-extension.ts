@@ -51,6 +51,7 @@ const TENANT_SCOPED_MODELS = new Set<string>([
   "MonthlyLeaveBalance",
   "ClientVoiceProfile",
   "ClientVoiceSample",
+  "ClientCaseSheet",
   "ShootRescheduleRequest",
   "BoardColumn",
   "BoardTask",

@@ -93,6 +93,7 @@ model Organization {
   clientVoiceSamples      ClientVoiceSample[]
   boardColumns            BoardColumn[]
   boardTasks              BoardTask[]
+  clientCaseSheets        ClientCaseSheet[]
   boardTaskComments       BoardTaskComment[]
 
   @@index([status])
@@ -340,11 +341,32 @@ model Client {
   rescheduleRequests           ShootRescheduleRequest[]
   boardColumns                 BoardColumn[]
   boardTasks                   BoardTask[]
+  caseSheet                    ClientCaseSheet?
 
   @@index([teamId])
   @@index([isActive, isClosed])
   @@index([organizationId])
   @@map("clients")
+}
+
+// Sales case sheet per client (one per client). The answers live in `data`, keyed by
+// the field keys in src/lib/case-sheet/fields.ts, so the questions can change
+// without a migration.
+model ClientCaseSheet {
+  id          String  @id @default(cuid())
+  clientId    String  @unique
+  client      Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  data        Json
+  updatedById String?
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([organizationId])
+  @@map("client_case_sheets")
 }
 
 // AI voice profile per client. One profile per client; created lazily when the

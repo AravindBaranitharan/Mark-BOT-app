@@ -54,6 +54,7 @@ import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { ClientDetailSkeleton } from "@/components/layout/skeletons";
 import { ClientShootDrawer } from "@/components/teams/client-shoot-drawer";
 import { ShootPipelineCards } from "@/components/teams/shoot-pipeline-cards";
+import { CaseSheetCard } from "@/components/clients/case-sheet-card";
 
 interface Reel {
   id: string;
@@ -836,6 +837,9 @@ export default function ClientDetailsPage({
             </div>
           </CardContent>
         </Card>
+
+        {/* Sales Case Sheet */}
+        <CaseSheetCard clientId={client.id} canEdit={canEditClient} />
 
         {/* Upcoming Shoot Dates */}
         <Card className="mb-8">
