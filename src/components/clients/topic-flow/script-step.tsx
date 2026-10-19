@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/select";
 import {
   MAX_SCRIPT_LENGTH,
-  TOPIC_STATUSES,
+  SCRIPT_STATUSES,
   WRITER_EDITABLE_SCRIPT_STATUSES,
   WRITER_SCRIPT_STATUSES,
   getTopicStatus,
@@ -52,8 +52,8 @@ export function ScriptStep({
   const team = useClientTeamMembers(topic.clientId, canEdit);
   // A writer without manager rights can only move the script between draft and in review
   const statusOptions = canEdit
-    ? TOPIC_STATUSES
-    : TOPIC_STATUSES.filter(
+    ? SCRIPT_STATUSES
+    : SCRIPT_STATUSES.filter(
         (s) => WRITER_SCRIPT_STATUSES.includes(s.value) || s.value === topic.scriptStatus,
       );
   const statusEditable = canWrite;

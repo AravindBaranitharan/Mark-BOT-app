@@ -21,6 +21,7 @@ async function paidUsedByMonth(
   from: Date,
   to: Date,
   includePending: boolean,
+  includeUnapprovedAbsent = false,
 ): Promise<Map<number, number>> {
   const used = new Map<number, number>();
   const add = (month: number, n: number) =>
@@ -38,6 +39,20 @@ async function paidUsedByMonth(
     select: { date: true },
   });
   approved.forEach((a) => add(new Date(a.date).getMonth() + 1, 1));
+
+  // Payroll: a day marked Absent with no leave request still uses up the paid allowance
+  if (includeUnapprovedAbsent) {
+    const unapproved = await db.attendance.findMany({
+      where: {
+        userId,
+        status: "ABSENT",
+        date: { gte: from, lt: to },
+        leaveRequest: { is: null },
+      },
+      select: { date: true },
+    });
+    unapproved.forEach((a) => add(new Date(a.date).getMonth() + 1, 1));
+  }
 
   if (includePending) {
     const pending = await db.leaveRequest.findMany({
@@ -79,7 +94,7 @@ export async function getCarryIn(
   userId: string,
   year: number,
   month: number,
-  opts: { includePending?: boolean } = {},
+  opts: { includePending?: boolean; includeUnapprovedAbsent?: boolean } = {},
 ): Promise<number> {
   if (month <= 1) return 0;
 
@@ -102,6 +117,7 @@ export async function getCarryIn(
     new Date(year, firstMonth - 1, 1),
     new Date(year, month - 1, 1),
     !!opts.includePending,
+    !!opts.includeUnapprovedAbsent,
   );
   return carryIntoMonth(month, firstMonth, (m) => used.get(m) ?? 0);
 }
@@ -112,7 +128,7 @@ export async function getMonthAllowance(
   userId: string,
   year: number,
   month: number,
-  opts: { includePending?: boolean } = {},
+  opts: { includePending?: boolean; includeUnapprovedAbsent?: boolean } = {},
 ) {
   const [carriedOver, usedMap] = await Promise.all([
     getCarryIn(db, userId, year, month, opts),
@@ -122,6 +138,7 @@ export async function getMonthAllowance(
       new Date(year, month - 1, 1),
       new Date(year, month, 1),
       !!opts.includePending,
+      !!opts.includeUnapprovedAbsent,
     ),
   ]);
   const used = usedMap.get(month) ?? 0;

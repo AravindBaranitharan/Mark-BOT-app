@@ -6,6 +6,10 @@ import {
   getCachedPostingCounter,
   cachePostingCounter,
 } from "@/lib/cache/posting";
+import {
+  nextFreeSequenceNumber,
+  resolveMonthlyVideoTarget,
+} from "@/lib/clients/monthly-target";
 
 type RouteContext = {
   params: Promise<{
@@ -44,6 +48,13 @@ export async function GET(request: NextRequest, context: RouteContext) {
         cached: true,
       });
     }
+
+    // Monthly cap comes from the client's own target (defaults to 15)
+    const clientRow = await prisma.client.findUnique({
+      where: { id: clientId },
+      select: { monthlyVideoTarget: true },
+    });
+    const capacity = resolveMonthlyVideoTarget(clientRow?.monthlyVideoTarget);
 
     // Get or create counter
     const counter = await prisma.clientPostingMonthCounter.upsert({
@@ -91,13 +102,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       .sort((a, b) => a - b);
 
     // Calculate next available sequence number
-    let nextSequenceNumber = 1;
-    for (let i = 1; i <= 15; i++) {
-      if (!usedNumbers.includes(i)) {
-        nextSequenceNumber = i;
-        break;
-      }
-    }
+    const nextSequenceNumber = nextFreeSequenceNumber(usedNumbers, capacity);
 
     // Sync counter if there's a discrepancy (shouldn't happen, but safety check)
     if (counter.activeCount !== actualCount) {
@@ -120,7 +125,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       activeCount: actualCount,
       nextSequenceNumber,
       usedNumbers,
-      totalCapacity: 15,
+      totalCapacity: capacity,
     };
     await cachePostingCounter(clientId, videoMonth, responseData);
 

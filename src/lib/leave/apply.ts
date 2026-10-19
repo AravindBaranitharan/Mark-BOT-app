@@ -98,6 +98,7 @@ export async function applyLeaveToAttendance(params: {
           leaveRequest.userId,
           months[0].year,
           months[0].month,
+          { includeUnapprovedAbsent: true },
         )
       : 0;
 

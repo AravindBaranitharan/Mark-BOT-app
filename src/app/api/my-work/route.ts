@@ -5,8 +5,10 @@ import { prisma } from "@/lib/db";
 import { getTenantContext } from "@/lib/auth/tenant";
 import type { MyWork } from "@/lib/my-work/types";
 import { WRITER_EDITABLE_SCRIPT_STATUSES } from "@/lib/client-topics/constants";
+import { onTeamWhere, inAnyTeamWhere } from "@/lib/clients/team-scope";
 import { isManagementRole } from "@/lib/work-roles/resolve";
 import { scriptWriterTeamIds } from "@/lib/my-work/script-queue";
+import { EDITOR_QUEUE_STATUSES } from "@/lib/reel-editor/rules";
 
 const MAX_ITEMS = 50;
 
@@ -24,7 +26,7 @@ export async function GET() {
     if (ctx.isSuperAdmin) {
       return NextResponse.json({
         success: true,
-        data: { tasks: [], scriptTopics: [], openScriptTopics: [] } satisfies MyWork,
+        data: { tasks: [], scriptTopics: [], editingReels: [], openScriptTopics: [] } satisfies MyWork,
       });
     }
 
@@ -35,7 +37,7 @@ export async function GET() {
     });
     const queueTeamIds = isManagementRole(ctx.role) ? [] : scriptWriterTeamIds(memberships);
 
-    const [taskRows, topicRows, openTopicRows] = await Promise.all([
+    const [taskRows, topicRows, openTopicRows, reelRows] = await Promise.all([
       prisma.boardTask.findMany({
         // Open cards roll forward each week, so don't filter on the week here
         where: {
@@ -66,7 +68,7 @@ export async function GET() {
           client: {
             isClosed: false,
             // Their writing rights follow team membership, so a topic drops off once they leave
-            team: { members: { some: { userId: ctx.userId, user: { isActive: true } } } },
+            ...onTeamWhere({ userId: ctx.userId, user: { isActive: true } }),
           },
         },
         select: {
@@ -89,7 +91,7 @@ export async function GET() {
               scriptWriterId: null,
               scriptStatus: { in: [...WRITER_EDITABLE_SCRIPT_STATUSES] },
               status: { not: "rejected" },
-              client: { isClosed: false, teamId: { in: queueTeamIds } },
+              client: { isClosed: false, ...inAnyTeamWhere(queueTeamIds) },
             },
             select: {
               id: true,
@@ -104,6 +106,25 @@ export async function GET() {
             take: MAX_ITEMS,
           })
         : Promise.resolve([]),
+      // Reels assigned to them to edit that are still in editing or waiting on QC
+      prisma.reel.findMany({
+        where: {
+          videoEditorId: ctx.userId,
+          videoStatus: { in: [...EDITOR_QUEUE_STATUSES] },
+          client: { isClosed: false },
+        },
+        select: {
+          id: true,
+          topics: true,
+          videoStatus: true,
+          clientTopicId: true,
+          topic: { select: { name: true } },
+          clientTopic: { select: { name: true } },
+          client: { select: { id: true, name: true } },
+        },
+        orderBy: { createdAt: "asc" },
+        take: MAX_ITEMS,
+      }),
     ]);
 
     // Each client's finishing column, for the "mark done" action
@@ -149,9 +170,17 @@ export async function GET() {
       hasScript: !!script?.trim(),
     }));
 
+    const editingReels = reelRows.map((r) => ({
+      id: r.id,
+      name: r.clientTopic?.name || r.topic?.name || r.topics?.trim() || "Untitled reel",
+      videoStatus: r.videoStatus ?? "not_started",
+      client: r.client,
+      clientTopicId: r.clientTopicId,
+    }));
+
     return NextResponse.json({
       success: true,
-      data: { tasks, scriptTopics, openScriptTopics } satisfies MyWork,
+      data: { tasks, scriptTopics, editingReels, openScriptTopics } satisfies MyWork,
     });
   } catch (error) {
     logger.error("Get my work error:", error);

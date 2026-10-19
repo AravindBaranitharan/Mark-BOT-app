@@ -277,7 +277,12 @@ export default function ClientsPage() {
   );
 
   const userRole = session?.user?.role || "TEAM_MEMBER";
-  const canCreateClients = ["DIRECTOR", "PROJECT_MANAGER"].includes(userRole);
+  const canCreateClients = [
+    "DIRECTOR",
+    "PROJECT_MANAGER",
+    "TEAM_MANAGER",
+    "TEAM_MEMBER",
+  ].includes(userRole);
 
   // Search and status filtering now happen server-side (FRONT-03); this page
   // already only holds the current, server-filtered page of results. Only

@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Users, MoreHorizontal, Edit, Trash2 } from "lucide-react";
+import { Users, MoreHorizontal, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,7 +51,6 @@ interface Team {
 
 interface TeamCardProps {
   team: Team;
-  onEdit?: (team: Team) => void;
   onDelete?: (team: Team) => void;
   onViewDetails?: (team: Team) => void;
   userRole: string;
@@ -60,15 +59,11 @@ interface TeamCardProps {
 
 export function TeamCard({
   team,
-  onEdit,
   onDelete,
   onViewDetails,
   userRole,
   className = "",
 }: TeamCardProps) {
-  // Only DIRECTOR and PROJECT_MANAGER can edit teams
-  // TEAM_MANAGER and TEAM_MEMBER are view-only
-  const canEdit = ["DIRECTOR", "PROJECT_MANAGER"].includes(userRole);
   const canDelete = userRole === "DIRECTOR";
   const TeamIcon = getTeamTypeIconComponent(team.teamType?.icon);
 
@@ -115,12 +110,6 @@ export function TeamCard({
                 <DropdownMenuItem onClick={() => onViewDetails(team)}>
                   <Users className="h-4 w-4 mr-2" />
                   View Details
-                </DropdownMenuItem>
-              )}
-              {canEdit && onEdit && (
-                <DropdownMenuItem onClick={() => onEdit(team)}>
-                  <Edit className="h-4 w-4 mr-2" />
-                  Edit Team
                 </DropdownMenuItem>
               )}
               {canDelete && onDelete && (

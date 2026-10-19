@@ -32,7 +32,10 @@ export async function GET() {
       },
     });
 
-    return NextResponse.json({ reels });
+    // The editor shows as a name (videoEditor); the staff user id stays internal
+    return NextResponse.json({
+      reels: reels.map(({ videoEditorId: _videoEditorId, ...reel }) => reel),
+    });
   } catch (error) {
     console.error("[client-portal/content]", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

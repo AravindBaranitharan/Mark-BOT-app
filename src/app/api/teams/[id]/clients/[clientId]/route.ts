@@ -32,7 +32,10 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const client = await prisma.client.findUnique({ where: { id: clientId } });
+    const client = await prisma.client.findUnique({
+      where: { id: clientId },
+      include: { extraTeams: { select: { teamId: true }, orderBy: { createdAt: "asc" } } },
+    });
     if (!client) {
       return NextResponse.json(
         { success: false, error: "Client not found" },
@@ -40,10 +43,17 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       );
     }
 
-    await prisma.client.update({
-      where: { id: clientId },
-      data: { teamId: null },
-    });
+    // Take the client off this team only. If this was its primary team, the next team (if any)
+    // becomes the primary one.
+    if (client.teamId === teamId) {
+      const [next] = client.extraTeams.map((e) => e.teamId);
+      await prisma.$transaction([
+        prisma.clientTeam.deleteMany({ where: { clientId, teamId: next ?? "" } }),
+        prisma.client.update({ where: { id: clientId }, data: { teamId: next ?? null } }),
+      ]);
+    } else {
+      await prisma.clientTeam.deleteMany({ where: { clientId, teamId } });
+    }
 
     await createActivityLog({
       userId: session.user.id,

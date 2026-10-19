@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { notifyUsers } from "@/lib/notifications/notify";
+import { shootPromptThreshold } from "@/lib/clients/monthly-target";
 
 /**
  * Every client gets a batch of videos each month (15). Once this many of a batch are live,
@@ -32,7 +33,15 @@ export async function notifyShootAvailabilityIfDue(
     const live = await prisma.clientPostingRecord.count({
       where: { clientId, videoMonth, status: { in: LIVE_POSTING_STATUSES } },
     });
-    if (live < LIVE_VIDEOS_BEFORE_SHOOT_PROMPT) return { sent: false, live };
+    const target = await prisma.client.findUnique({
+      where: { id: clientId },
+      select: { monthlyVideoTarget: true },
+    });
+    const threshold = shootPromptThreshold(
+      LIVE_VIDEOS_BEFORE_SHOOT_PROMPT,
+      target?.monthlyVideoTarget,
+    );
+    if (live < threshold) return { sent: false, live };
 
     // The counter row normally exists already; make sure, then claim the "sent" marker
     await prisma.clientPostingMonthCounter.upsert({

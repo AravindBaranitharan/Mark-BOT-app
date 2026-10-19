@@ -5,6 +5,8 @@ import { InvoiceStatus } from "@prisma/client";
 import { hasPermission } from "@/lib/rbac/guard";
 import { dispatchInvoiceAlerts } from "@/lib/invoices/dispatch";
 import { getInvoiceRecipientOptions, resolveRecipientEmails } from "@/lib/invoices/recipients";
+import { breakdownSchema, buildInvoiceItems, summarizeItems, type DraftInvoiceItem } from "@/lib/invoices/breakdown";
+import { resolveBillableReels } from "@/lib/invoices/billable-reels";
 
 export async function GET(req: NextRequest) {
   try {
@@ -69,11 +71,47 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const body = await req.json();
+    let body: any;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
     const { clientId, amount, dueDate } = body;
 
-    if (!clientId || !amount || !dueDate) {
+    // With a cost breakdown the total is computed here from the lines; a bare amount is the
+    // older single-line invoice.
+    const hasBreakdown = body.breakdown !== undefined && body.breakdown !== null;
+    if (!clientId || !dueDate || (!hasBreakdown && !amount)) {
       return NextResponse.json({ error: "clientId, amount, and dueDate are required" }, { status: 400 });
+    }
+    if (Number.isNaN(new Date(dueDate).getTime())) {
+      return NextResponse.json({ error: "dueDate is not a valid date" }, { status: 400 });
+    }
+
+    let items: DraftInvoiceItem[] | null = null;
+    if (hasBreakdown) {
+      const parsed = breakdownSchema.safeParse(body.breakdown);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message ?? "Invalid cost breakdown" },
+          { status: 400 },
+        );
+      }
+      const client = await prisma.client.findUnique({ where: { id: clientId }, select: { id: true } });
+      if (!client) return NextResponse.json({ error: "Client not found" }, { status: 404 });
+
+      const resolved = await resolveBillableReels(
+        clientId,
+        parsed.data.reels.map((r) => r.reelId),
+      );
+      if (resolved.ok === false) {
+        return NextResponse.json(
+          { error: "Some reels are not available to invoice (not this client's, not uploaded, or already invoiced)", reelIds: resolved.invalid },
+          { status: 409 },
+        );
+      }
+      items = buildInvoiceItems(parsed.data, resolved.reels);
     }
 
     // Empty / missing recipient means "all contacts". A specific address must belong to this client.
@@ -96,19 +134,45 @@ export async function POST(req: NextRequest) {
     const year = new Date().getFullYear();
     const number = `INV-${year}-${String(count + 1).padStart(4, "0")}`;
 
-    const invoice = await prisma.invoice.create({
-      data: {
-        number,
-        clientId,
-        amount: parseFloat(amount),
-        dueDate: new Date(dueDate),
-        // Invoices go out immediately; there is no draft step on creation
-        status: InvoiceStatus.SENT,
-        creatorId: session.user.id,
-        recipientEmail,
-      },
-      include: { client: { select: { id: true, name: true, email: true } } },
-    });
+    const total = items ? summarizeItems(items).total : parseFloat(amount);
+    if (!Number.isFinite(total) || total <= 0) {
+      return NextResponse.json({ error: "The invoice total must be more than zero" }, { status: 400 });
+    }
+
+    let invoice;
+    try {
+      invoice = await prisma.invoice.create({
+        data: {
+          number,
+          clientId,
+          amount: total,
+          dueDate: new Date(dueDate),
+          // Invoices go out immediately; there is no draft step on creation
+          status: InvoiceStatus.SENT,
+          creatorId: session.user.id,
+          recipientEmail,
+          ...(items
+            ? {
+                items: {
+                  create: items.map((i) => ({
+                    description: i.description,
+                    amount: i.amount,
+                    kind: i.kind,
+                    reelId: i.reelId ?? null,
+                  })),
+                },
+              }
+            : {}),
+        },
+        include: { client: { select: { id: true, name: true, email: true } } },
+      });
+    } catch (error: any) {
+      // The unique reelId on invoice_items: someone invoiced the same reel a moment ago
+      if (error?.code === "P2002" && String(error?.meta?.target ?? "").includes("reelId")) {
+        return NextResponse.json({ error: "One of these reels was just added to another invoice" }, { status: 409 });
+      }
+      throw error;
+    }
 
     await dispatchInvoiceAlerts(invoice, "SENT");
 

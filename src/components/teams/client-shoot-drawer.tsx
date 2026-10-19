@@ -2,6 +2,11 @@
 
 import React, { useEffect, useLayoutEffect, useMemo, useState, useRef, useCallback } from "react";
 import { logger } from "@/lib/logger";
+import {
+  ReelEditorSelect,
+  useReelEditorOptions,
+  type ReelEditorChange,
+} from "@/components/teams/reel-editor-select";
 import { useAblyChannel } from "@/contexts/ably-provider";
 import {
   Drawer,
@@ -138,6 +143,8 @@ interface DrawerReel {
   topics: string;
   writersName?: string | null;
   videoEditor?: string | null;
+  videoEditorId?: string | null;
+  videoEditorUser?: { id: string; name: string | null } | null;
   videoStatus?: string | null;
   completedDate?: string | null;
   qc?: string | null;
@@ -181,19 +188,6 @@ interface TeamMember {
   email: string;
   position?: string;
   isActive?: boolean;
-}
-
-/** Positions used for Video Editor dropdown – fetch all active staff with these titles. */
-const VIDEO_EDITOR_POSITIONS = [
-  "Video Editing Head",
-  "Executive Video Editor",
-] as const;
-
-interface StaffForDropdown {
-  id: string;
-  name: string;
-  position?: string | null;
-  isActive?: boolean | null;
 }
 
 const VIDEO_STATUS_OPTIONS: Array<{ value: VideoStatus; label: string }> = [
@@ -285,9 +279,6 @@ export function ClientShootDrawer({
   const [uploadingReelId, setUploadingReelId] = useState<string | null>(null);
   const videoInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
-  const [videoEditorsList, setVideoEditorsList] = useState<StaffForDropdown[]>(
-    []
-  );
   const [socialMediaManagers, setSocialMediaManagers] = useState<TeamMember[]>(
     []
   );
@@ -334,35 +325,8 @@ export function ClientShootDrawer({
     }
   }, [open, shoot?.team?.id]);
 
-  // Load video editors from all staff (not team-specific)
-  useEffect(() => {
-    const loadWriterAndEditorStaff = async () => {
-      try {
-        const response = await fetch("/api/staff");
-        if (!response.ok) {
-          setVideoEditorsList([]);
-          return;
-        }
-        const result = await response.json();
-        const staff: StaffForDropdown[] = result.data ?? [];
-        const active = staff.filter((s: StaffForDropdown) => s.isActive !== false);
-        const pos = (p: string) => (p || "").trim().toLowerCase();
-        const editors = active.filter((s) =>
-          VIDEO_EDITOR_POSITIONS.some(
-            (title) => pos(s.position) === pos(title)
-          )
-        );
-        setVideoEditorsList(editors);
-      } catch (error) {
-        logger.error("Failed to load writer/editor staff:", error);
-        setVideoEditorsList([]);
-      }
-    };
-
-    if (open) {
-      loadWriterAndEditorStaff();
-    }
-  }, [open]);
+  // Staff who can be picked as a reel's editor (the client's team plus video editors)
+  const videoEditorOptions = useReelEditorOptions(shoot?.client?.id, open);
 
   // Load Social Media Managers
   useEffect(() => {
@@ -580,6 +544,8 @@ export function ClientShootDrawer({
       topics: raw.topics ?? "",
       writersName: raw.writersName ?? null,
       videoEditor: raw.videoEditor ?? null,
+      videoEditorId: raw.videoEditorId ?? null,
+      videoEditorUser: raw.videoEditorUser ?? null,
       videoStatus: raw.videoStatus ?? null,
       completedDate: raw.completedDate ?? null,
       qc: raw.qc ?? null,
@@ -828,6 +794,57 @@ export function ClientShootDrawer({
     } catch (error) {
       logger.error("Failed to add row:", error);
       toast.error("Failed to add row");
+    } finally {
+      setIsAutoSaving(false);
+    }
+  };
+
+  // Assign (or clear) a reel's video editor: saved right away, the name text is kept in step
+  const handleEditorChange = async (rowId: string, change: ReelEditorChange) => {
+    const previous = allReels.find((r) => r.id === rowId);
+    if (!previous) return;
+    const apply = (patch: Partial<DrawerReel>) =>
+      setAllReels((prevReels) =>
+        prevReels.map((reel) => (reel.id === rowId ? { ...reel, ...patch } : reel))
+      );
+    apply({
+      videoEditorId: change.videoEditorId,
+      videoEditor: change.videoEditor,
+      videoEditorUser: null,
+    });
+    try {
+      setIsAutoSaving(true);
+      const response = await fetch(`/api/reels`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reels: [
+            change.videoEditorId
+              ? { id: rowId, videoEditorId: change.videoEditorId }
+              : change.videoEditor
+                ? { id: rowId, videoEditor: change.videoEditor }
+                : { id: rowId, videoEditorId: null },
+          ],
+          teamId: shoot?.team?.id || undefined,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) {
+        apply({
+          videoEditorId: previous.videoEditorId ?? null,
+          videoEditor: previous.videoEditor ?? null,
+          videoEditorUser: previous.videoEditorUser ?? null,
+        });
+        toast.error(result.error || "Failed to update the video editor");
+      }
+    } catch (error) {
+      apply({
+        videoEditorId: previous.videoEditorId ?? null,
+        videoEditor: previous.videoEditor ?? null,
+        videoEditorUser: previous.videoEditorUser ?? null,
+      });
+      logger.error("Failed to update video editor:", error);
+      toast.error("Failed to save. Please try again.");
     } finally {
       setIsAutoSaving(false);
     }
@@ -1461,35 +1478,15 @@ export function ClientShootDrawer({
                               />
                       </TableCell>
                             <TableCell className="w-40">
-                              <Select
-                                value={videoEditorValue || ""}
-                                onValueChange={(value) =>
-                                  handleValueChange(
-                                    reel.id,
-                                    "videoEditor",
-                                    value
-                                  )
+                              <ReelEditorSelect
+                                options={videoEditorOptions}
+                                videoEditorId={reel.videoEditorId}
+                                videoEditorUserName={reel.videoEditorUser?.name}
+                                videoEditor={reel.videoEditor}
+                                onChange={(change) =>
+                                  handleEditorChange(reel.id, change)
                                 }
-                              >
-                                <SelectTrigger className="h-8 text-sm">
-                                  <SelectValue placeholder="Select editor" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {videoEditorsList
-                                    .filter((member) => member.name)
-                                    .map((member) => (
-                                      <SelectItem
-                                        key={member.id}
-                                        value={member.name}
-                                      >
-                                        {member.name}
-                                      </SelectItem>
-                                    ))}
-                                  <SelectItem value="Freelancer">
-                                    Freelancer
-                                  </SelectItem>
-                                </SelectContent>
-                              </Select>
+                              />
                       </TableCell>
                             <TableCell className="w-40">
                               <Select

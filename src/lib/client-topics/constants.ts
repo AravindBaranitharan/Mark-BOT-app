@@ -1,6 +1,7 @@
 // Shared by API routes and client components — keep free of Node-only imports.
 
-export const TOPIC_STATUSES = [
+/** Approval statuses: the only ones a script can have. */
+export const SCRIPT_STATUSES = [
   { value: "draft", label: "Draft", badge: "bg-gray-100 text-gray-700" },
   { value: "in_review", label: "In Review", badge: "bg-blue-100 text-blue-800" },
   { value: "approved", label: "Approved", badge: "bg-green-100 text-green-800" },
@@ -13,11 +14,36 @@ export const TOPIC_STATUSES = [
   { value: "on_hold", label: "On Hold", badge: "bg-purple-100 text-purple-800" },
 ] as const;
 
+/**
+ * Production stages, the same ones (keys and labels) as the columns of the content dashboard
+ * and the client tracker (REEL_STAGES in src/lib/tracker/progress.ts), so a topic's status and
+ * the dashboard read alike.
+ */
+export const PRODUCTION_STATUSES = [
+  { value: "shot", label: "Shot", badge: "bg-sky-100 text-sky-800" },
+  { value: "editing", label: "In editing", badge: "bg-indigo-100 text-indigo-800" },
+  { value: "qc_pending", label: "QC pending", badge: "bg-amber-100 text-amber-800" },
+  { value: "qc_passed", label: "QC passed", badge: "bg-teal-100 text-teal-800" },
+  { value: "completed", label: "Completed", badge: "bg-emerald-100 text-emerald-800" },
+  { value: "delivered", label: "Delivered", badge: "bg-cyan-100 text-cyan-800" },
+  { value: "posted", label: "Posted", badge: "bg-green-200 text-green-900" },
+] as const;
+
+/** Everything a topic's status can be: the approval statuses, then the production stages. */
+export const TOPIC_STATUSES = [...SCRIPT_STATUSES, ...PRODUCTION_STATUSES] as const;
+
 export type TopicStatus = (typeof TOPIC_STATUSES)[number]["value"];
+export type ScriptStatus = (typeof SCRIPT_STATUSES)[number]["value"];
 
 export const TOPIC_STATUS_VALUES = TOPIC_STATUSES.map((s) => s.value) as [
   TopicStatus,
   ...TopicStatus[],
+];
+
+/** A script only ever has an approval status, never a production stage. */
+export const SCRIPT_STATUS_VALUES = SCRIPT_STATUSES.map((s) => s.value) as [
+  ScriptStatus,
+  ...ScriptStatus[],
 ];
 
 export const DEFAULT_TOPIC_STATUS: TopicStatus = "draft";
@@ -52,6 +78,13 @@ export function parseTopicStatus(raw: unknown): TopicStatus | null {
     needs_changes: "changes_requested",
     declined: "rejected",
     hold: "on_hold",
+    in_editing: "editing",
+    edited: "editing",
+    qc: "qc_pending",
+    in_qc: "qc_pending",
+    qc_done: "qc_passed",
+    done: "completed",
+    live: "posted",
   };
   return aliases[key] ?? null;
 }

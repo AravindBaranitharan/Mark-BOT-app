@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { logger } from "@/lib/logger";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -31,6 +32,7 @@ import {
   MapPin,
   Calendar,
   Camera,
+  BarChart3,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -40,6 +42,7 @@ import { ClientShootDrawer } from "@/components/teams/client-shoot-drawer";
 import { ClientTopicsSection } from "@/components/clients/client-topics-section";
 import { ClientTeamCard } from "@/components/clients/client-team-card";
 import { CaseSheetCard } from "@/components/clients/case-sheet-card";
+import { OnboardingNotesCard } from "@/components/clients/onboarding-notes-card";
 import { EditClientDialog } from "@/components/clients/edit-client-dialog";
 import { canPerformAction } from "@/lib/rbac/config";
 
@@ -68,6 +71,7 @@ interface Client {
   niche?: string;
   invoiceFormat?: string;
   startDate?: string;
+  monthlyVideoTarget?: number;
   isActive: boolean;
   team?: {
     id: string;
@@ -355,6 +359,12 @@ export default function ClientDetailsPage({
               </div>
 
               <div className="flex items-center space-x-2 flex-shrink-0">
+                <Button variant="outline" asChild className="text-xs sm:text-sm">
+                  <Link href={`/clients/${client.id}/tracker`}>
+                    <BarChart3 className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
+                    Tracker
+                  </Link>
+                </Button>
                 {canEditClient && (
                   <Button variant="outline" onClick={handleEditClient} className="text-xs sm:text-sm">
                     <Edit className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
@@ -376,7 +386,10 @@ export default function ClientDetailsPage({
 
           {/* Team + Client Details */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <ClientTeamCard clientId={client.id} />
+            <ClientTeamCard
+              clientId={client.id}
+              canManageTeams={userRole === "DIRECTOR" || userRole === "PROJECT_MANAGER"}
+            />
 
             <Card>
               <CardHeader>
@@ -411,6 +424,12 @@ export default function ClientDetailsPage({
                     <span className="text-muted-foreground">{client.invoiceFormat}</span>
                   </div>
                 )}
+                {client.monthlyVideoTarget != null && (
+                  <div className="text-sm">
+                    <span className="font-medium">Videos per month: </span>
+                    <span className="text-muted-foreground">{client.monthlyVideoTarget}</span>
+                  </div>
+                )}
                 {client.startDate && (
                   <div className="text-sm">
                     <span className="font-medium">Start Date: </span>
@@ -425,6 +444,9 @@ export default function ClientDetailsPage({
 
           {/* Sales Case Sheet */}
           <CaseSheetCard clientId={client.id} canEdit={canEditClient} />
+
+          {/* Onboarding meeting date and notes */}
+          <OnboardingNotesCard clientId={client.id} canEdit={canEditClient} />
 
           {/* Upcoming Shoot Dates */}
           <Card>

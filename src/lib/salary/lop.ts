@@ -79,6 +79,22 @@ export function parseSalaryAmount(
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * Absent days with no leave request use the paid allowance like any other leave day.
+ * `allowanceUsed` counts approved capped leave AND every unapproved Absent day this
+ * month; unapproved days take whatever allowance the approved ones left, the rest are LOP.
+ */
+export function splitUnapprovedAbsent(
+  allowance: number,
+  allowanceUsed: number,
+  unapprovedAbsentDays: number,
+): { paid: number; lop: number } {
+  const unapproved = Math.max(0, unapprovedAbsentDays);
+  const approvedUsed = Math.max(0, allowanceUsed - unapproved);
+  const paid = Math.min(unapproved, Math.max(0, allowance - approvedUsed));
+  return { paid, lop: unapproved - paid };
+}
+
 export interface LopInput {
   monthlySalary: number;
   /** Leave days beyond the paid allowance (Loss of Pay). */

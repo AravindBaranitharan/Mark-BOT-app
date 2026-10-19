@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { Check, ChevronRight, ClipboardList, FileText, KanbanSquare } from "lucide-react";
+import { Check, ChevronRight, ClipboardList, FileText, Film, KanbanSquare } from "lucide-react";
 import { logger } from "@/lib/logger";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -19,11 +19,13 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { PRIORITY_META } from "@/components/tasks/priority";
 import { formatMonthKey, getTopicStatus } from "@/lib/client-topics/constants";
+import { PipelineWaiting } from "@/components/dashboard/pipeline-waiting";
 
 const monthLabel = (key: string) => formatMonthKey(key, "short");
 import {
   myWorkTopicHref,
   type MyWork,
+  type MyWorkReel,
   type MyWorkTask,
   type MyWorkTopic,
 } from "@/lib/my-work/types";
@@ -88,6 +90,38 @@ function TopicRow({ topic, currentMonth }: { topic: MyWorkTopic; currentMonth: s
       </Badge>
       <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
     </Link>
+  );
+}
+
+const REEL_STATUS_LABEL: Record<string, string> = {
+  not_started: "Not started",
+  in_editing: "In editing",
+  in_qc: "In QC",
+};
+
+function ReelRow({ reel }: { reel: MyWorkReel }) {
+  const body = (
+    <>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{reel.name}</p>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground">{reel.client.name}</p>
+      </div>
+      <Badge variant="secondary">{REEL_STATUS_LABEL[reel.videoStatus] ?? reel.videoStatus}</Badge>
+    </>
+  );
+  const className =
+    "group flex items-center gap-3 rounded-lg border bg-card p-3 animate-in fade-in-0 slide-in-from-bottom-1 duration-200";
+  // A reel made for a monthly topic opens in that topic's flow; others have no page to open
+  return reel.clientTopicId ? (
+    <Link
+      href={myWorkTopicHref(reel.client.id, reel.clientTopicId)}
+      className={cn(className, "transition-colors hover:border-primary/40 hover:bg-primary/5")}
+    >
+      {body}
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+    </Link>
+  ) : (
+    <div className={className}>{body}</div>
   );
 }
 
@@ -198,6 +232,7 @@ export function MyWorkCard() {
   const [showAllTopics, setShowAllTopics] = useState(false);
   const [showAllTasks, setShowAllTasks] = useState(false);
   const [showAllOpenTopics, setShowAllOpenTopics] = useState(false);
+  const [showAllReels, setShowAllReels] = useState(false);
   const [finishingId, setFinishingId] = useState<string | null>(null);
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const fetching = useRef(false);
@@ -276,10 +311,12 @@ export function MyWorkCard() {
   const topics = work?.scriptTopics ?? [];
   const openTopics = work?.openScriptTopics ?? [];
   const tasks = work?.tasks ?? [];
-  const total = topics.length + tasks.length;
+  const editingReels = work?.editingReels ?? [];
+  const total = topics.length + tasks.length + editingReels.length;
   const visibleTopics = showAllTopics ? topics : topics.slice(0, PREVIEW_COUNT);
   const visibleOpenTopics = showAllOpenTopics ? openTopics : openTopics.slice(0, PREVIEW_COUNT);
   const visibleTasks = showAllTasks ? tasks : tasks.slice(0, PREVIEW_COUNT);
+  const visibleReels = showAllReels ? editingReels : editingReels.slice(0, PREVIEW_COUNT);
 
   return (
     <Card>
@@ -292,11 +329,12 @@ export function MyWorkCard() {
           {total > 0 && <Badge variant="secondary">{total}</Badge>}
         </div>
         <CardDescription className="mt-1">
-          Board tasks assigned to you and scripts waiting on you
+          Board tasks assigned to you, scripts waiting on you and reels to edit
         </CardDescription>
       </CardHeader>
 
       <CardContent className="space-y-6">
+        <PipelineWaiting />
         {!work && !error ? (
           <div className="space-y-3" aria-busy="true">
             {[1, 2, 3].map((i) => (
@@ -347,6 +385,27 @@ export function MyWorkCard() {
                     onClick={() => setShowAllTopics((v) => !v)}
                   >
                     {showAllTopics ? "Show fewer" : `Show all ${topics.length} scripts`}
+                  </Button>
+                )}
+              </section>
+            )}
+
+            {editingReels.length > 0 && (
+              <section className="space-y-2" aria-label="Reels to edit">
+                <SectionHeader icon={Film} title="Reels to edit" count={editingReels.length} />
+                <div className="space-y-2">
+                  {visibleReels.map((reel) => (
+                    <ReelRow key={reel.id} reel={reel} />
+                  ))}
+                </div>
+                {editingReels.length > PREVIEW_COUNT && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-full"
+                    onClick={() => setShowAllReels((v) => !v)}
+                  >
+                    {showAllReels ? "Show fewer" : `Show all ${editingReels.length} reels`}
                   </Button>
                 )}
               </section>

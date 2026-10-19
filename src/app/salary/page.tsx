@@ -53,6 +53,8 @@ interface LeavePreview {
   lopDays: number;
   totalLeaves: number;
   unapprovedAbsentDays: number;
+  unapprovedPaidDays: number;
+  unapprovedLopDays: number;
   allowance: number;
   carriedOver: number;
   monthlySalary: number | null;
@@ -548,7 +550,8 @@ export default function SalaryPage() {
                 {leave && leave.unapprovedAbsentDays > 0 && (
                   <p className="rounded bg-amber-50 border border-amber-200 p-2 text-xs text-amber-800">
                     {leave.unapprovedAbsentDays} day{leave.unapprovedAbsentDays === 1 ? "" : "s"} marked Absent with no
-                    approved leave. These are not deducted; mark them as Loss of Pay in attendance if they should be.
+                    leave request. {leave.unapprovedPaidDays} used the paid allowance and {leave.unapprovedLopDays} count as
+                    Loss of Pay.
                   </p>
                 )}
                 {userRole === UserRole.DIRECTOR && leave && leave.lopDays > 0 && (

@@ -14,6 +14,7 @@ import {
   isFutureMonth,
   parseSalaryAmount,
   roundMoney,
+  splitUnapprovedAbsent,
 } from "../../src/lib/salary/lop";
 
 test.describe("LOP — SRD example", () => {
@@ -414,5 +415,31 @@ test.describe("parseSalaryAmount", () => {
     expect(parseSalaryAmount(-100)).toBeNull();
     expect(parseSalaryAmount(NaN)).toBeNull();
     expect(parseSalaryAmount(Infinity)).toBeNull();
+  });
+});
+
+test.describe("LOP — Absent days use the paid allowance", () => {
+  test("two Absent days inside a 2-day allowance are paid", () => {
+    expect(splitUnapprovedAbsent(2, 2, 2)).toEqual({ paid: 2, lop: 0 });
+  });
+
+  test("Absent days past the allowance are LOP (SRD: 2 LOP days on Rs 30,000)", () => {
+    const { paid, lop } = splitUnapprovedAbsent(2, 4, 4);
+    expect({ paid, lop }).toEqual({ paid: 2, lop: 2 });
+    expect(computeLop({ monthlySalary: 30000, lopDays: lop }).netSalary).toBe(28064.52);
+  });
+
+  test("approved leave uses the allowance first", () => {
+    // 1 approved + 2 unapproved Absent = 3 used of 2 -> only 1 unapproved day is paid
+    expect(splitUnapprovedAbsent(2, 3, 2)).toEqual({ paid: 1, lop: 1 });
+  });
+
+  test("carry-over widens the allowance", () => {
+    expect(splitUnapprovedAbsent(6, 4, 4)).toEqual({ paid: 4, lop: 0 });
+  });
+
+  test("no unapproved days, or an exhausted allowance", () => {
+    expect(splitUnapprovedAbsent(2, 0, 0)).toEqual({ paid: 0, lop: 0 });
+    expect(splitUnapprovedAbsent(2, 4, 1)).toEqual({ paid: 0, lop: 1 });
   });
 });

@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma, UserRole } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/rbac/guard";
 import { createActivityLog } from "@/lib/utils/activity-logger";
+import { canAccessClientData } from "@/lib/case-sheet/access";
 import {
   buildCaseSheetSchema,
   normalizeStoredData,
@@ -21,37 +22,6 @@ type RouteContext = {
 };
 
 const caseSheetSchema = buildCaseSheetSchema();
-
-/** Directors and Project Managers see every client in their organization. */
-const ORG_WIDE_ROLES: UserRole[] = [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER];
-
-/**
- * Whether this user may open the client. The Prisma client already scopes
- * `client` lookups to the caller's organization; on top of that, team
- * managers and members must be assigned to the client (same assignment rules
- * as the Tasks board, but closed or inactive clients stay readable).
- */
-async function canAccessClientData(
-  userId: string,
-  role: UserRole,
-  clientId: string,
-): Promise<{ id: string; name: string; organizationId: string | null } | null> {
-  const where: Prisma.ClientWhereInput = ORG_WIDE_ROLES.includes(role)
-    ? { id: clientId }
-    : {
-        id: clientId,
-        OR: [
-          { team: { members: { some: { userId } } } },
-          { socialMediaManagerAssignment: { managerId: userId } },
-          { designerAssignment: { designerId: userId } },
-          { boardTasks: { some: { assigneeId: userId } } },
-        ],
-      };
-  return prisma.client.findFirst({
-    where,
-    select: { id: true, name: true, organizationId: true },
-  });
-}
 
 async function serializeSheet(sheet: {
   data: unknown;

@@ -27,9 +27,23 @@ export interface MyWorkTopic {
   client: { id: string; name: string };
 }
 
+/** A reel the signed-in user is the assigned video editor of and hasn't finished editing. */
+export interface MyWorkReel {
+  id: string;
+  /** Topic title on the reel */
+  name: string;
+  /** Reel videoStatus value (not_started, in_editing, in_qc) */
+  videoStatus: string;
+  client: { id: string; name: string };
+  /** The monthly client topic the reel belongs to, when it has one (for the link) */
+  clientTopicId: string | null;
+}
+
 export interface MyWork {
   tasks: MyWorkTask[];
   scriptTopics: MyWorkTopic[];
+  /** Reels assigned to the user to edit */
+  editingReels: MyWorkReel[];
   /** Unassigned topics on teams where the user is a script writer: the shared queue they can claim from. */
   openScriptTopics: MyWorkTopic[];
 }

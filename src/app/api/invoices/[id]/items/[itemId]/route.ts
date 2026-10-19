@@ -8,6 +8,15 @@ export const dynamic = "force-dynamic";
 
 const invoiceItemModel = (prisma as any).invoiceItem;
 
+// InvoiceItem is not tenant-scoped, so the invoice (which is) must be found first and the
+// item must really be one of its lines
+async function itemBelongsToCallerInvoice(invoiceId: string, itemId: string) {
+  const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId }, select: { id: true } });
+  if (!invoice) return false;
+  const item = await invoiceItemModel.findFirst({ where: { id: itemId, invoiceId }, select: { id: true } });
+  return !!item;
+}
+
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; itemId: string }> }
@@ -23,6 +32,10 @@ export async function PATCH(
     const { id, itemId } = await params;
     const body = await req.json();
     const { description, amount } = body;
+
+    if (!(await itemBelongsToCallerInvoice(id, itemId))) {
+      return NextResponse.json({ error: "Item not found" }, { status: 404 });
+    }
 
     const item = await invoiceItemModel.update({
       where: { id: itemId },
@@ -57,6 +70,9 @@ export async function DELETE(
     }
 
     const { id, itemId } = await params;
+    if (!(await itemBelongsToCallerInvoice(id, itemId))) {
+      return NextResponse.json({ error: "Item not found" }, { status: 404 });
+    }
     await invoiceItemModel.delete({ where: { id: itemId } });
 
     // Recalculate total

@@ -56,6 +56,7 @@ interface ClientDetails {
   invoiceFormat: string;
   startDate: string;
   billingCycle?: string | null;
+  monthlyVideoTarget?: number;
   shoots: Array<{
     id: string;
     date: string;
@@ -229,6 +230,10 @@ export function ClientDetailsDialog({
               <div className="space-y-2">
                 <p className="text-sm text-gray-500">Billing Cycle</p>
                 <p className="font-medium">{client.billingCycle || "—"}</p>
+              </div>
+              <div className="space-y-2">
+                <p className="text-sm text-gray-500">Videos per month</p>
+                <p className="font-medium">{client.monthlyVideoTarget ?? "—"}</p>
               </div>
             </div>
           </div>

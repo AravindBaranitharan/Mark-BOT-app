@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { getAuthenticatedUser } from "@/lib/auth/mobile-auth";
 import { prisma } from "@/lib/db";
+import { isOwnedByCallerOrg } from "@/lib/db/assert-owned";
 import { UserRole } from "@prisma/client";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { format } from "date-fns";
@@ -206,6 +207,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (!(await isOwnedByCallerOrg("user", assignedToId))) {
+      return NextResponse.json(
+        createErrorResponse("Invalid assignee", 400, "VALIDATION_ERROR", requestId),
+        { status: 400 },
+      );
+    }
+
     // Create the daily todo
     // If topic is provided, append it to description
     const finalDescription = topic
@@ -292,10 +300,14 @@ export async function POST(request: NextRequest) {
         });
         const editorName = assignedUser?.name || "Unknown";
 
-        await prisma.reel.update({
-          where: { id: reel.id },
-          data: { videoEditor: editorName },
-        });
+        // The lookup is org-scoped: an id from another org finds nothing, and must not
+        // be stored as the reel's editor
+        if (assignedUser) {
+          await prisma.reel.update({
+            where: { id: reel.id },
+            data: { videoEditor: editorName, videoEditorId: assignedToId },
+          });
+        }
       }
     }
 

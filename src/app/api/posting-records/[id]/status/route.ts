@@ -2,13 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { notifyShootAvailabilityIfDue } from "@/lib/notifications/live-video-milestone";
 import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
-import { prisma } from "@/lib/db";
+import { prisma, prismaUnscoped } from "@/lib/db";
+import { syncTopicStatuses } from "@/lib/client-topics/status-sync-server";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
 import { format } from "date-fns";
 import { invalidatePostingCounterCache } from "@/lib/cache/posting";
 import { invalidatePostingRecordsListCache } from "@/lib/cache/posting-records-list";
 import { hasPermission } from "@/lib/rbac/guard";
+import { QC_GATE_MESSAGE } from "@/lib/qc/gate";
+import { loadQcGateBlocks } from "@/lib/qc/server";
+import { syncEditTaskFromReelStatus } from "@/lib/board/status-sync-server";
 import {
   parseDateLocal,
   parseDateTimeLocal,
@@ -323,6 +327,32 @@ export async function POST(request: NextRequest, context: RouteContext) {
       });
     }
 
+    // Posting a record that carries a reel also marks that reel "posted". A reel made for a
+    // monthly client topic may not be finished before both heads passed QC, so the same gate
+    // as PUT /api/reels applies; refuse before anything is written.
+    if (reelId && (status === "posted" || status === "planned_posted")) {
+      const reelToPost = await prisma.reel.findUnique({
+        where: { id: reelId },
+        select: { clientTopicId: true, videoStatus: true },
+      });
+      if (reelToPost) {
+        const blocked = await loadQcGateBlocks([
+          {
+            reelId,
+            clientTopicId: reelToPost.clientTopicId,
+            currentStatus: reelToPost.videoStatus,
+            nextStatus: "posted",
+          },
+        ]);
+        if (blocked.length > 0) {
+          return NextResponse.json(
+            { success: false, error: QC_GATE_MESSAGE, code: "QC_REQUIRED", reelIds: blocked },
+            { status: 409 },
+          );
+        }
+      }
+    }
+
     // Normal status update for other cases - use transaction for atomic counter + record update
     const updatedRecord = await prisma.$transaction(async (tx) => {
       // Handle counter updates for status changes (within transaction)
@@ -491,6 +521,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
       });
     });
 
+    // The reel was marked posted inside the transaction; its topic follows once that has committed
+    if (reelId) {
+      const postedReel = await prisma.reel.findUnique({ where: { id: reelId }, select: { clientTopicId: true } });
+      await syncTopicStatuses(prismaUnscoped, [postedReel?.clientTopicId]);
+    }
+
     // Update reel status if reelId is provided (after transaction succeeds)
     if (reelId && (status === "posted" || status === "planned_posted")) {
       try {
@@ -520,6 +556,18 @@ export async function POST(request: NextRequest, context: RouteContext) {
             postedBy: session.user.name || session.user.email || "Unknown",
           },
         });
+
+        // The reel's "Edit: ..." card follows it to done (best-effort, never throws; a
+        // no-op when the card is already done, which is the case if the transaction above
+        // already marked the reel posted)
+        if (existingReel) {
+          await syncEditTaskFromReelStatus({
+            reelId,
+            clientId: existingReel.clientId,
+            videoStatus: "posted",
+            userId: session.user.id,
+          });
+        }
 
         // Log reel status change activity
         if (existingReel && existingReel.videoStatus !== "posted") {

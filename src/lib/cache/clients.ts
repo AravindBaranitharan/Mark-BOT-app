@@ -54,6 +54,16 @@ export async function cacheClient(clientId: string, data: any): Promise<void> {
 /**
  * Invalidate client cache (list and optionally single client by ID)
  */
+/** Several clients at once: each client's own entry, then a single sweep of the lists. */
+export async function invalidateManyClientCaches(clientIds: string[]): Promise<void> {
+  try {
+    await Promise.all(clientIds.map((id) => deleteCache(clientByIdKey(id))));
+    await deleteCacheByPattern("clients:list:*");
+  } catch (error) {
+    logger.error("Failed to invalidate client caches:", error);
+  }
+}
+
 export async function invalidateClientCache(
   teamId?: string,
   clientId?: string,

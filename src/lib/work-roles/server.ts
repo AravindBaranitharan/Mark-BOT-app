@@ -10,14 +10,14 @@ import type { WorkFunction } from "./constants";
  */
 export async function getWorkFunctions(
   userId: string,
-  opts: { teamId?: string | null } = {},
+  opts: { teamId?: string | null; teamIds?: string[] } = {},
 ): Promise<Set<WorkFunction>> {
-  if (opts.teamId === null) return new Set();
+  if (opts.teamId === null || (opts.teamIds && opts.teamIds.length === 0)) return new Set();
   const user = await prisma.user.findFirst({
     where: { id: userId, isActive: true },
     select: {
       teamMemberships: {
-        where: opts.teamId ? { teamId: opts.teamId } : undefined,
+        where: opts.teamIds ? { teamId: { in: opts.teamIds } } : opts.teamId ? { teamId: opts.teamId } : undefined,
         select: { title: true },
       },
     },

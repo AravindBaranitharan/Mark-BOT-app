@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { tenantExtension } from "./tenant-extension";
+import { topicStatusExtension } from "./topic-status-extension";
 
 import { devLog, logger } from "@/lib/logger";
 
@@ -22,7 +23,7 @@ function createPrismaBase(): PrismaClient {
 }
 
 function createExtendedPrisma(base: PrismaClient) {
-  return base.$extends(tenantExtension);
+  return base.$extends(tenantExtension).$extends(topicStatusExtension(base));
 }
 
 type ExtendedPrismaClient = ReturnType<typeof createExtendedPrisma>;

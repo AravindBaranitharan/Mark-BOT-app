@@ -53,6 +53,7 @@ const TENANT_SCOPED_MODELS = new Set<string>([
   "ClientVoiceProfile",
   "ClientVoiceSample",
   "ClientCaseSheet",
+  "ClientOnboardingNote",
   "Lead",
   "ReelQcReview",
   "ClientTopicRevision",

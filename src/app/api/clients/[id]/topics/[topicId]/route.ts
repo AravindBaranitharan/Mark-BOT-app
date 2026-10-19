@@ -11,11 +11,13 @@ import {
   MAX_TOPIC_NAME,
   MAX_TOPIC_TYPE,
   TOPIC_STATUS_VALUES,
+  SCRIPT_STATUS_VALUES,
   WRITER_EDITABLE_SCRIPT_STATUSES,
   WRITER_SCRIPT_STATUSES,
   topicNameKey,
 } from "@/lib/client-topics/constants";
 import { recordTopicRevisions } from "@/lib/topic-revisions/record";
+import { clientTeamIds } from "@/lib/clients/team-ids";
 
 type RouteContext = { params: Promise<{ id: string; topicId: string }> };
 
@@ -26,7 +28,7 @@ const updateTopicSchema = z
     status: z.enum(TOPIC_STATUS_VALUES),
     type: z.string().trim().max(MAX_TOPIC_TYPE).nullable(),
     script: z.string().max(MAX_SCRIPT_LENGTH).nullable(),
-    scriptStatus: z.enum(TOPIC_STATUS_VALUES),
+    scriptStatus: z.enum(SCRIPT_STATUS_VALUES),
     shootId: z.string().min(1).nullable(),
     scriptWriterId: z.string().min(1).nullable(),
   })
@@ -136,13 +138,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
       // The writer's right to the topic follows their team membership: re-check it now,
       // not just when they were assigned.
-      const writerClient = await prisma.client.findUnique({
-        where: { id: clientId },
-        select: { teamId: true },
-      });
-      const stillOnTeam = writerClient?.teamId
+      const writerTeamIds = await clientTeamIds(clientId);
+      const stillOnTeam = writerTeamIds.length
         ? await prisma.teamMembership.findFirst({
-            where: { teamId: writerClient.teamId, userId: session.user.id, user: { isActive: true } },
+            where: { teamId: { in: writerTeamIds }, userId: session.user.id, user: { isActive: true } },
             select: { id: true },
           })
         : null;
@@ -214,14 +213,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     // A script writer must be an active member of the team assigned to this client
     if (data.scriptWriterId) {
-      const client = await prisma.client.findUnique({
-        where: { id: clientId },
-        select: { teamId: true },
-      });
-      const member = client?.teamId
+      const teamIds = await clientTeamIds(clientId);
+      const member = teamIds.length
         ? await prisma.teamMembership.findFirst({
             where: {
-              teamId: client.teamId,
+              teamId: { in: teamIds },
               userId: data.scriptWriterId,
               user: { isActive: true },
             },
@@ -232,7 +228,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         return NextResponse.json(
           {
             success: false,
-            error: client?.teamId
+            error: teamIds.length
               ? "Script writer must be an active member of this client's team"
               : "Assign a team to this client before choosing a script writer",
           },

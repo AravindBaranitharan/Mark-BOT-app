@@ -37,7 +37,6 @@ interface Team {
 
 interface SortableTeamCardProps {
   team: Team;
-  onEdit?: (team: Team) => void;
   onDelete?: (team: Team) => void;
   onViewDetails?: (team: Team) => void;
   userRole: string;
@@ -47,7 +46,6 @@ interface SortableTeamCardProps {
 
 export function SortableTeamCard({
   team,
-  onEdit,
   onDelete,
   onViewDetails,
   userRole,
@@ -108,7 +106,6 @@ export function SortableTeamCard({
       <div className={isEditMode ? "pointer-events-none" : ""}>
         <TeamCard
           team={team}
-          onEdit={isEditMode ? undefined : onEdit}
           onDelete={isEditMode ? undefined : onDelete}
           onViewDetails={isEditMode ? undefined : onViewDetails}
           userRole={userRole}

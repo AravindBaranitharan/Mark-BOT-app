@@ -9,7 +9,7 @@ type RouteContext = { params: Promise<{ id: string }> };
 
 const userSelect = { id: true, name: true, email: true, avatar: true } as const;
 
-// GET - the client's assigned team and its active members. People assigned to
+// GET - the client's assigned teams (primary first) and their active members. People assigned to
 // the client individually (social media manager, designer) but not on the team
 // are intentionally left out.
 export async function GET(_request: NextRequest, context: RouteContext) {
@@ -27,41 +27,41 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       return NextResponse.json({ success: false, error: "Client not found" }, { status: 404 });
     }
 
+    const teamSelect = {
+      id: true,
+      name: true,
+      color: true,
+      members: {
+        where: { user: { isActive: true } },
+        select: { role: true, title: true, user: { select: userSelect } },
+        orderBy: { role: "asc" },
+      },
+    } as const;
     const client = await prisma.client.findUnique({
       where: { id: clientId },
       select: {
-        team: {
-          select: {
-            id: true,
-            name: true,
-            color: true,
-            members: {
-              where: { user: { isActive: true } },
-              select: { role: true, title: true, user: { select: userSelect } },
-              orderBy: { role: "asc" },
-            },
-          },
-        },
+        team: { select: teamSelect },
+        extraTeams: { select: { team: { select: teamSelect } }, orderBy: { createdAt: "asc" } },
       },
     });
     if (!client) {
       return NextResponse.json({ success: false, error: "Client not found" }, { status: 404 });
     }
 
+    const shape = (t: NonNullable<typeof client.team>) => ({
+      id: t.id,
+      name: t.name,
+      color: t.color,
+      members: t.members.map((m) => ({ ...m.user, teamRole: m.role, title: m.title })),
+    });
+    // Primary team first, then the further teams. `team` stays the primary one for older callers.
+    const teams = [client.team, ...client.extraTeams.map((e) => e.team)]
+      .filter((t): t is NonNullable<typeof client.team> => !!t)
+      .map(shape);
+
     return NextResponse.json({
       success: true,
-      data: {
-        team: client.team && {
-          id: client.team.id,
-          name: client.team.name,
-          color: client.team.color,
-          members: client.team.members.map((m) => ({
-            ...m.user,
-            teamRole: m.role,
-            title: m.title,
-          })),
-        },
-      },
+      data: { team: teams[0] ?? null, teams },
     });
   } catch (error) {
     logger.error("Get client team error:", error);

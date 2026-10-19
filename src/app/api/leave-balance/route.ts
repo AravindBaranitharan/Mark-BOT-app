@@ -82,7 +82,9 @@ export async function GET(request: NextRequest) {
     }
 
     // Unused paid leaves from earlier months of the year roll into this month
-    const carriedOver = await getCarryIn(prisma, queryUserId, year, month);
+    const carriedOver = await getCarryIn(prisma, queryUserId, year, month, {
+      includeUnapprovedAbsent: true,
+    });
     const allowance = MONTHLY_PAID_LEAVE_LIMIT + carriedOver;
     const remainingPaidLeaves = Math.max(
       0,

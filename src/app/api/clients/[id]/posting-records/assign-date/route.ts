@@ -8,6 +8,10 @@ import { UserRole } from "@prisma/client";
 import { invalidatePostingCounterCache } from "@/lib/cache/posting";
 import { invalidatePostingRecordsListCache } from "@/lib/cache/posting-records-list";
 import { parseDateLocal, startOfDayLocal } from "@/lib/utils";
+import {
+  nextFreeSequenceNumber,
+  resolveMonthlyVideoTarget,
+} from "@/lib/clients/monthly-target";
 
 type RouteContext = {
   params: Promise<{
@@ -120,6 +124,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
+    // Monthly cap comes from the client's own target (defaults to 15)
+    const capacity = resolveMonthlyVideoTarget(client.monthlyVideoTarget);
+
     // Parse date in local timezone (IST) and set to start of day
     const scheduledDateObj = startOfDayLocal(parseDateLocal(scheduledDate));
 
@@ -143,9 +150,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
       });
 
       // Check if we've reached the limit
-      if (counter.activeCount >= 15) {
+      if (counter.activeCount >= capacity) {
         throw new Error(
-          "Maximum 15 reels allowed per month. This month already has 15 reels assigned for posting.",
+          `Maximum ${capacity} reels allowed per month. This month already has ${capacity} reels assigned for posting.`,
         );
       }
 
@@ -169,13 +176,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         .sort((a, b) => a - b);
 
       // Find next available number (prefer gaps, then increment)
-      let nextSequenceNumber = 1;
-      for (let i = 1; i <= 15; i++) {
-        if (!usedNumbers.includes(i)) {
-          nextSequenceNumber = i;
-          break;
-        }
-      }
+      const nextSequenceNumber = nextFreeSequenceNumber(usedNumbers, capacity);
 
       // Check if record already exists for this date
       const existingRecord = await tx.clientPostingRecord.findUnique({

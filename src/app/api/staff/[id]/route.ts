@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth/config";
-import { staffService } from "@/lib/db/services";
+import { staffService, StaffInUseError } from "@/lib/db/services";
 import { updateMemberSchema } from "@/lib/validations";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { publish } from "@/lib/pubsub";
@@ -295,7 +295,20 @@ export async function DELETE(
     }
 
     // Delete the staff member
-    await staffService.delete(staffId);
+    try {
+      await staffService.delete(staffId);
+    } catch (error) {
+      if (error instanceof StaffInUseError) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `${existingStaff.name} can't be deleted because they created ${error.records.join(", ")}. Deactivate them instead to keep that history.`,
+          },
+          { status: 409 }
+        );
+      }
+      throw error;
+    }
 
     // Log the activity
     await createActivityLog({
