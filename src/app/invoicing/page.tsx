@@ -17,6 +17,8 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { InvoiceCostFields, type BillableReelRow } from "@/components/invoicing/invoice-cost-fields";
+import { costToPayload, costTotals, emptyCostForm, latestReelMonth, reelsForMonth, selectMonth, type CostFormState } from "@/lib/invoices/cost-form";
 import {
   DollarSign, Search, Plus, FileText, CheckCircle2,
   Clock, AlertTriangle, Send, Eye, Pencil, X, Download, Layers, Trash2,
@@ -77,7 +79,11 @@ export default function InvoicingPage() {
   // Create dialog
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState({ clientId: "", amount: "", dueDate: "", recipientEmail: ALL_RECIPIENTS });
+  const [form, setForm] = useState({ clientId: "", dueDate: "", recipientEmail: ALL_RECIPIENTS });
+  const [cost, setCost] = useState<CostFormState>(emptyCostForm());
+  const [billableReels, setBillableReels] = useState<BillableReelRow[]>([]);
+  const [reelsLoading, setReelsLoading] = useState(false);
+  const [reelsFailed, setReelsFailed] = useState(false);
   const [recipients, setRecipients] = useState<RecipientOption[]>([]);
   const [recipientsLoading, setRecipientsLoading] = useState(false);
   const [showBreakageFees, setShowBreakageFees] = useState(false);
@@ -178,9 +184,54 @@ export default function InvoicingPage() {
     .filter((o) => selectedBreakageFeeIds.has(o.shootStageId))
     .reduce((s, o) => s + o.amount, 0);
 
+  const baseCostTotal = costTotals(cost, reelsForMonth(billableReels, cost.month).map((r) => r.id)).total;
+
+  // Load the client's uploaded, not-yet-invoiced reels; all start ticked
+  useEffect(() => {
+    setBillableReels([]);
+    setReelsFailed(false);
+    setCost((c) => ({ ...c, selected: {}, prices: {}, month: "" }));
+    if (!form.clientId) return;
+    let cancelled = false;
+    setReelsLoading(true);
+    fetch(`/api/invoices/billable-reels?clientId=${encodeURIComponent(form.clientId)}`)
+      .then((r) => {
+        if (!r.ok) throw new Error("load failed");
+        return r.json();
+      })
+      .then((d) => {
+        if (cancelled) return;
+        const reels: BillableReelRow[] = d.reels || [];
+        // Open on the newest month only: older reels may already have been billed on
+        // one-amount invoices, so they must be ticked on purpose
+        const month = latestReelMonth(reels);
+        setBillableReels(reels);
+        setCost((c) => ({ ...c, month, selected: selectMonth(reels, month) }));
+      })
+      .catch(() => { if (!cancelled) { setBillableReels([]); setReelsFailed(true); } })
+      .finally(() => { if (!cancelled) setReelsLoading(false); });
+    return () => { cancelled = true; };
+  }, [form.clientId]);
+
+  const resetCreateForm = () => {
+    setForm({ clientId: "", dueDate: "", recipientEmail: ALL_RECIPIENTS });
+    setCost(emptyCostForm());
+    setBillableReels([]);
+    setReelsFailed(false);
+  };
+
   const handleCreate = async () => {
-    if (!form.clientId || !form.amount || !form.dueDate) {
-      toast.error("All fields are required");
+    if (!form.clientId || !form.dueDate) {
+      toast.error("Select a client and a due date");
+      return;
+    }
+    if (cost.mode !== "single" && (reelsLoading || reelsFailed)) {
+      toast.error(reelsLoading ? "Wait for the reels to finish loading" : "The reels could not be loaded");
+      return;
+    }
+    const payload = costToPayload(cost, reelsForMonth(billableReels, cost.month).map((r) => r.id));
+    if (payload.ok === false) {
+      toast.error(payload.error);
       return;
     }
     setCreating(true);
@@ -190,6 +241,7 @@ export default function InvoicingPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
+          ...payload.body,
           recipientEmail: form.recipientEmail === ALL_RECIPIENTS ? null : form.recipientEmail,
         }),
       });
@@ -198,13 +250,17 @@ export default function InvoicingPage() {
         const selectedFees = breakageFeeOptions.filter((o) => selectedBreakageFeeIds.has(o.shootStageId));
 
         if (selectedFees.length > 0) {
-          // POST .../items recalculates invoice.amount as the sum of all items, so the
-          // base amount has to be re-added as its own item first or it'd be dropped.
-          await fetch(`/api/invoices/${invoice.id}/items`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ description: "Digital Marketing Services", amount: form.amount }),
-          });
+          // In "single" mode the invoice has no items yet (just a flat amount), so the base
+          // amount has to be re-added as its own item first or POST .../items' recalculation
+          // (sum of all items) would drop it. In breakdown mode the server already created the
+          // reel/shoot items on the invoice, so re-adding a base item here would double-count.
+          if (cost.mode === "single") {
+            await fetch(`/api/invoices/${invoice.id}/items`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ description: "Digital Marketing Services", amount: cost.singleAmount }),
+            });
+          }
           for (const fee of selectedFees) {
             await fetch(`/api/invoices/${invoice.id}/items`, {
               method: "POST",
@@ -219,7 +275,7 @@ export default function InvoicingPage() {
 
         toast.success("Invoice created and sent");
         setShowCreate(false);
-        setForm({ clientId: "", amount: "", dueDate: "", recipientEmail: ALL_RECIPIENTS });
+        resetCreateForm();
         setShowBreakageFees(false);
         setBreakageFeeOptions([]);
         setSelectedBreakageFeeIds(new Set());
@@ -496,8 +552,8 @@ export default function InvoicingPage() {
       </div>
 
       {/* Create Invoice Dialog */}
-      <Dialog open={showCreate} onOpenChange={setShowCreate}>
-        <DialogContent className="rounded-2xl max-w-md">
+      <Dialog open={showCreate} onOpenChange={(o) => { setShowCreate(o); if (!o) resetCreateForm(); }}>
+        <DialogContent className="rounded-2xl max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-[#0E0F0C]">New Invoice</DialogTitle>
           </DialogHeader>
@@ -540,16 +596,14 @@ export default function InvoicingPage() {
                 Who receives the invoice email and the in-app alert when it is sent.
               </p>
             </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-[#454745]">Amount (₹)</label>
-              <Input
-                type="number"
-                placeholder="e.g. 25000"
-                value={form.amount}
-                onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
-                className="h-11 rounded-xl border-[rgba(14,15,12,0.15)]"
-              />
-            </div>
+            <InvoiceCostFields
+              state={cost}
+              onChange={setCost}
+              reels={billableReels}
+              loading={reelsLoading}
+              loadFailed={reelsFailed}
+              clientSelected={!!form.clientId}
+            />
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label className="text-sm font-medium text-[#454745]">Add breakage fees</label>
@@ -637,7 +691,9 @@ export default function InvoicingPage() {
                   {selectedBreakageFeeIds.size > 0 && (
                     <p className="text-xs font-medium text-[#163300] pt-1 border-t border-[rgba(14,15,12,0.06)]">
                       + ₹{selectedBreakageFeeTotal.toLocaleString("en-IN")} breakage fee
-                      {form.amount ? ` (total ₹${(Number(form.amount) + selectedBreakageFeeTotal).toLocaleString("en-IN")})` : ""}
+                      {baseCostTotal > 0
+                        ? ` (total ₹${(baseCostTotal + selectedBreakageFeeTotal).toLocaleString("en-IN")})`
+                        : ""}
                     </p>
                   )}
                 </div>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { getAuthenticatedUser } from "@/lib/auth/mobile-auth";
 import { prisma } from "@/lib/db";
+import { isOwnedByCallerOrg } from "@/lib/db/assert-owned";
 import { taskService } from "@/lib/db/services";
 import { createTaskSchema } from "@/lib/validations";
 import { createActivityLog } from "@/lib/utils/activity-logger";
@@ -159,6 +160,23 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const validatedData = createTaskSchema.parse(body);
+
+    // projectId/assigneeId come from the body: they must belong to the caller's own org
+    if (!(await isOwnedByCallerOrg("project", validatedData.projectId))) {
+      return NextResponse.json(
+        createErrorResponse("Invalid project", 400, "VALIDATION_ERROR", requestId),
+        { status: 400 },
+      );
+    }
+    if (
+      validatedData.assigneeId &&
+      !(await isOwnedByCallerOrg("user", validatedData.assigneeId))
+    ) {
+      return NextResponse.json(
+        createErrorResponse("Invalid assignee", 400, "VALIDATION_ERROR", requestId),
+        { status: 400 },
+      );
+    }
 
     const task = await taskService.create({
       ...validatedData,

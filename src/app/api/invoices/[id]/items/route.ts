@@ -17,9 +17,13 @@ export async function GET(
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const { id } = await params;
+    // InvoiceItem is not tenant-scoped: go through the (scoped) invoice first
+    if (!(await prisma.invoice.findUnique({ where: { id }, select: { id: true } }))) {
+      return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    }
     const items = await invoiceItemModel.findMany({
       where: { invoiceId: id },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
 
     return NextResponse.json({ success: true, items });
@@ -47,6 +51,10 @@ export async function POST(
 
     if (!description?.trim() || !amount) {
       return NextResponse.json({ error: "description and amount required" }, { status: 400 });
+    }
+
+    if (!(await prisma.invoice.findUnique({ where: { id }, select: { id: true } }))) {
+      return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
     }
 
     const item = await invoiceItemModel.create({

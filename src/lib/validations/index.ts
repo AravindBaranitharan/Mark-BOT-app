@@ -5,6 +5,10 @@ import {
   PipelineStage,
   InvoiceStatus,
 } from "@prisma/client";
+import {
+  MIN_MONTHLY_VIDEO_TARGET,
+  MAX_MONTHLY_VIDEO_TARGET,
+} from "@/lib/clients/monthly-target";
 
 // Re-export Prisma enums
 export { UserRole, TaskStatus, PipelineStage, InvoiceStatus };
@@ -104,6 +108,13 @@ const pointOfContactSchema = z.object({
   designation: z.string().optional().nullable(),
 });
 
+// Videos delivered per month for a client. Whole number, 1-100.
+export const monthlyVideoTargetSchema = z
+  .number({ error: "Videos per month must be a number" })
+  .int("Videos per month must be a whole number")
+  .min(MIN_MONTHLY_VIDEO_TARGET, "Videos per month must be at least 1")
+  .max(MAX_MONTHLY_VIDEO_TARGET, "Videos per month cannot exceed 100");
+
 export const createClientSchema = z.object({
   name: z.string().min(2, "Client name must be at least 2 characters"),
   email: z.string().email("Invalid email address"),
@@ -118,6 +129,7 @@ export const createClientSchema = z.object({
   projectType: z.string().min(1, "Project type is required"),
   onboardingDate: z.string().min(1, "Onboarding date is required"),
   billingCycle: z.string().optional().nullable(),
+  monthlyVideoTarget: monthlyVideoTargetSchema.optional(),
 });
 
 export const updateClientSchema = z.object({
@@ -139,6 +151,7 @@ export const updateClientSchema = z.object({
   projectType: z.string().optional(),
   onboardingDate: z.string().optional(),
   billingCycle: z.string().nullable().optional(),
+  monthlyVideoTarget: monthlyVideoTargetSchema.optional(),
 });
 
 // Project Schemas

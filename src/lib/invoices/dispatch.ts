@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { sendInvoiceSentEmail } from "@/lib/email/service";
 import { generateInvoicePDF } from "@/lib/pdf/invoice";
 import { notifyUsers } from "@/lib/notifications/notify";
+import { invoicePdfInclude, toInvoicePdfData } from "@/lib/invoices/pdf-data";
 import {
   getInvoiceRecipientOptions,
   invoiceTargetsPortalUser,
@@ -56,23 +57,11 @@ export async function dispatchInvoiceAlerts(
 
     const fullInvoice = await prisma.invoice.findUnique({
       where: { id: invoice.id },
-      include: {
-        client: { select: { name: true, email: true, phone: true, company: true } },
-        creator: { select: { name: true } },
-      },
+      include: invoicePdfInclude,
     });
     let pdfBytes: Uint8Array | undefined;
     if (fullInvoice) {
-      pdfBytes = await generateInvoicePDF({
-        number: fullInvoice.number,
-        amount: Number(fullInvoice.amount),
-        status: fullInvoice.status,
-        dueDate: fullInvoice.dueDate,
-        paidDate: fullInvoice.paidDate,
-        createdAt: fullInvoice.createdAt,
-        client: fullInvoice.client,
-        creator: fullInvoice.creator,
-      });
+      pdfBytes = await generateInvoicePDF(toInvoicePdfData(fullInvoice));
     }
 
     // One failing address must not stop the others

@@ -455,7 +455,6 @@ export default function TeamsPage() {
                 <SortableTeamCard
                   key={team.id}
                   team={team as any}
-                  onEdit={handleEditTeam as any}
                   onDelete={handleDeleteTeam as any}
                   onViewDetails={handleViewDetails as any}
                   userRole={userRole}
@@ -493,6 +492,10 @@ export default function TeamsPage() {
         open={showTeamDetails}
         onOpenChange={setShowTeamDetails}
         onTeamUpdated={handleTeamUpdated}
+        onEditTeam={(t) => {
+          setShowTeamDetails(false);
+          handleEditTeam(t as any);
+        }}
       />
 
       {/* Edit Team Dialog */}

@@ -27,6 +27,7 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     "/client-requests",
     "/tasks",
     "/leads",
+    "/content-dashboard",
   ],
   [UserRole.PROJECT_MANAGER]: [
     "/dashboard",
@@ -49,6 +50,7 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     "/client-requests",
     "/tasks",
     "/leads",
+    "/content-dashboard",
   ],
   [UserRole.TEAM_MANAGER]: [
     "/dashboard",
@@ -63,6 +65,7 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     "/client-requests",
     "/tasks",
     "/leads",
+    "/content-dashboard",
     "/my-work",
   ],
   [UserRole.TEAM_MEMBER]: [
@@ -128,7 +131,13 @@ export const ACTION_PERMISSIONS = {
   MANAGE_TEAM_TYPES: [UserRole.DIRECTOR],
 
   // Client Management
-  CREATE_CLIENT: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
+  // Team managers and members can add clients too (a client they add defaults to their own team).
+  CREATE_CLIENT: [
+    UserRole.DIRECTOR,
+    UserRole.PROJECT_MANAGER,
+    UserRole.TEAM_MANAGER,
+    UserRole.TEAM_MEMBER,
+  ],
   // Covers clients/[id] PUT, assign-team, close, reopen, posting-schedule —
   // all already required exactly DIRECTOR+PROJECT_MANAGER.
   UPDATE_CLIENT: [UserRole.DIRECTOR, UserRole.PROJECT_MANAGER],
@@ -297,6 +306,7 @@ export const ACTION_PERMISSIONS = {
     UserRole.DIRECTOR,
     UserRole.PROJECT_MANAGER,
     UserRole.TEAM_MANAGER,
+    UserRole.TEAM_MEMBER,
   ],
   UPDATE_TASK: [
     UserRole.DIRECTOR,

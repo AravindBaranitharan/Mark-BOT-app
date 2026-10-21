@@ -1,5 +1,6 @@
 import type { prisma } from "@/lib/db";
 import { getMonthAllowance } from "@/lib/leave/allowance";
+import { splitUnapprovedAbsent } from "./lop";
 
 // Works with the Prisma client itself or an interactive-transaction client
 type Db = Pick<typeof prisma, "attendance" | "leaveRequest" | "user">;
@@ -7,18 +8,27 @@ type Db = Pick<typeof prisma, "attendance" | "leaveRequest" | "user">;
 export interface LeaveSummary {
   year: number;
   month: number;
-  /** Approved leave days covered by the paid allowance (`ABSENT` + a leave request). */
+  /**
+   * Leave days covered by the paid allowance: approved leave (`ABSENT` + a leave request)
+   * plus Absent days with no request, while the allowance lasts.
+   */
   paidLeaves: number;
-  /** Leave days that are Loss of Pay (attendance `LEAVE`). */
+  /**
+   * Loss of Pay days: attendance `LEAVE`, plus Absent days with no request once the
+   * paid allowance is used up.
+   */
   lopDays: number;
   /** paidLeaves + lopDays */
   totalLeaves: number;
   /**
-   * Days marked `ABSENT` with no approved leave request. The leave policy gives
-   * no rule for these, so they are NOT deducted; payroll should review them
-   * (mark as Loss of Pay in attendance if they are to be deducted).
+   * Days marked `ABSENT` with no leave request. They use the paid allowance like any
+   * other leave day; the ones past the allowance are LOP (see `unapprovedLopDays`).
    */
   unapprovedAbsentDays: number;
+  /** Of the unapproved Absent days, how many fell inside the paid allowance. */
+  unapprovedPaidDays: number;
+  /** Of the unapproved Absent days, how many are beyond the allowance (counted in `lopDays`). */
+  unapprovedLopDays: number;
   /** Paid allowance for the month: base days plus carry-over. */
   allowance: number;
   carriedOver: number;
@@ -41,7 +51,7 @@ export async function getLeaveSummary(
   const to = new Date(year, month, 1);
   const inMonth = { userId, date: { gte: from, lt: to } };
 
-  const [paidLeaves, unapprovedAbsentDays, lopDays, allowance] = await Promise.all([
+  const [approvedPaid, unapprovedAbsentDays, leaveRows, allowance] = await Promise.all([
     db.attendance.count({
       where: { ...inMonth, status: "ABSENT", leaveRequest: { isNot: null } },
     }),
@@ -49,8 +59,20 @@ export async function getLeaveSummary(
       where: { ...inMonth, status: "ABSENT", leaveRequest: { is: null } },
     }),
     db.attendance.count({ where: { ...inMonth, status: "LEAVE" } }),
-    getMonthAllowance(db, userId, year, month),
+    // Absent days with no request use up the paid allowance, including in earlier months
+    // (they reduce what carries over)
+    getMonthAllowance(db, userId, year, month, { includeUnapprovedAbsent: true }),
   ]);
+
+  // `allowance.used` = approved capped leave + every unapproved Absent day this month.
+  // Unapproved days take whatever is left after the approved ones.
+  const { paid: unapprovedPaidDays, lop: unapprovedLopDays } = splitUnapprovedAbsent(
+    allowance.allowance,
+    allowance.used,
+    unapprovedAbsentDays,
+  );
+  const paidLeaves = approvedPaid + unapprovedPaidDays;
+  const lopDays = leaveRows + unapprovedLopDays;
 
   return {
     year,
@@ -59,6 +81,8 @@ export async function getLeaveSummary(
     lopDays,
     totalLeaves: paidLeaves + lopDays,
     unapprovedAbsentDays,
+    unapprovedPaidDays,
+    unapprovedLopDays,
     allowance: allowance.allowance,
     carriedOver: allowance.carriedOver,
   };

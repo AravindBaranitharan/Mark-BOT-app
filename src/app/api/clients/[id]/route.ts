@@ -14,6 +14,7 @@ import {
   cacheClient,
 } from "@/lib/cache/clients";
 import { invalidateDashboardStats } from "@/lib/cache/dashboard-stats";
+import { invalidatePostingCounterCache } from "@/lib/cache/posting";
 
 type RouteContext = {
   params: Promise<{
@@ -335,6 +336,8 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     }
     if (validatedData.billingCycle !== undefined)
       updatePayload.billingCycle = validatedData.billingCycle ?? null;
+    if (validatedData.monthlyVideoTarget !== undefined)
+      updatePayload.monthlyVideoTarget = validatedData.monthlyVideoTarget;
 
     // Update the client
     const updatedClient = await prisma.client.update({
@@ -365,6 +368,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
         niche: existingClient.niche,
         teamId: existingClient.teamId,
         isClosed: existingClient.isClosed,
+        monthlyVideoTarget: existingClient.monthlyVideoTarget,
       },
       newValues: {
         name: updatedClient.name,
@@ -375,6 +379,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
         niche: updatedClient.niche,
         teamId: updatedClient.teamId,
         isClosed: updatedClient.isClosed,
+        monthlyVideoTarget: updatedClient.monthlyVideoTarget,
       },
       teamId: updatedClient.teamId || undefined,
     });
@@ -385,6 +390,10 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       await invalidateClientCache(updatedClient.teamId || undefined, clientId);
     }
     await invalidateDashboardStats(); // Invalidate global overview
+    if (existingClient.monthlyVideoTarget !== updatedClient.monthlyVideoTarget) {
+      // The posting counter caches the monthly cap
+      await invalidatePostingCounterCache(clientId);
+    }
 
     // Publish to Redis for SSE
     try {

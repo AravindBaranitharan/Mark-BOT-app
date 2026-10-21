@@ -23,6 +23,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:clients": "tsx prisma/seed-clients.ts",
     "db:seed:staff": "tsx prisma/seed-staff.ts",
+    "db:seed:wynza": "tsx prisma/seed-wynza-team.ts",
+    "db:sync:topics": "tsx prisma/sync-topic-statuses.ts",
     "db:seed:superadmin": "tsx prisma/seed-superadmin.ts",
     "db:studio": "prisma studio"
   },

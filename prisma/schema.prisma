@@ -99,6 +99,7 @@ model Organization {
   reelQcReviews           ReelQcReview[]
   clientTopicRevisions    ClientTopicRevision[]
   clientFeedbackRecords   ClientFeedback[]
+  clientOnboardingNotes   ClientOnboardingNote[]
   boardTaskComments       BoardTaskComment[]
   stageBreakageFees       StageBreakageFee[]
 
@@ -222,6 +223,7 @@ model User {
   assignedTasks             Task[]
   createdTasks              Task[]                         @relation("TaskCreator")
   assignedBoardTasks        BoardTask[]                    @relation("BoardTaskAssignee")
+  editedReels               Reel[]                         @relation("ReelVideoEditor")
   createdBoardTasks         BoardTask[]                    @relation("BoardTaskCreator")
   boardTaskComments         BoardTaskComment[]             @relation("BoardCommentAuthor")
   comments                  Comment[]
@@ -279,6 +281,7 @@ model Team {
   // Relations
   members      TeamMembership[]
   clients      Client[]
+  extraClients ClientTeam[]
   shoots       Shoot[]
   deadlines    Deadline[]
   dailyTodos   DailyTodo[]
@@ -286,6 +289,22 @@ model Team {
 
   @@index([organizationId])
   @@map("teams")
+}
+
+// A client can be worked on by several teams. Client.teamId is the primary team; every
+// further team is a row here. No organizationId: scoped through the client and the team.
+model ClientTeam {
+  id        String   @id @default(cuid())
+  clientId  String
+  teamId    String
+  createdAt DateTime @default(now())
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, teamId])
+  @@index([teamId])
+  @@map("client_teams")
 }
 
 // Team Membership
@@ -320,6 +339,7 @@ model Client {
   isActive               Boolean   @default(true)
   isClosed               Boolean   @default(false) // Marks client as closed (no longer managing their content)
   inventoryVideos        Int       @default(0)
+  monthlyVideoTarget     Int       @default(15) // Videos delivered per month; drives the client tracker
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
@@ -330,6 +350,8 @@ model Client {
   // Relations
   teamId                       String?
   team                         Team?                         @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  // Further teams working on this client (teamId stays the primary one)
+  extraTeams                   ClientTeam[]
   shoots                       Shoot[]
   projects                     Project[]
   accounts                     ClientAccount[]
@@ -351,6 +373,7 @@ model Client {
   caseSheet                    ClientCaseSheet?
   convertedFromLead            Lead?
   feedbackRecords              ClientFeedback[]
+  onboardingNotes              ClientOnboardingNote[]
   clientTopics                 ClientTopic[]
 
   @@index([teamId])
@@ -377,6 +400,29 @@ model ClientCaseSheet {
 
   @@index([organizationId])
   @@map("client_case_sheets")
+}
+
+// A dated note from a client onboarding call (SRD stage 2: "record the onboarding meeting
+// date and notes"). A client can have several: follow-up onboarding calls are logged as
+// further entries. Read/write rules mirror the sales case sheet.
+model ClientOnboardingNote {
+  id          String   @id @default(cuid())
+  clientId    String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  meetingDate DateTime @db.Date
+  notes       String   @db.Text
+  createdById String? // The PM who took the notes
+  updatedById String?
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId, meetingDate])
+  @@index([organizationId])
+  @@map("client_onboarding_notes")
 }
 
 // A content topic planned for a client in a given month. Separate from `Topic`,
@@ -696,12 +742,15 @@ model BoardTask {
   shoots     Shoot[]            @relation("BoardTaskShoots") // shoots this task is tagged with
   reels      Reel[]             @relation("BoardTaskReels") // reels this task is tagged with
   topics     ClientTopic[]      @relation("BoardTaskTopics") // monthly client topics this task is tagged with
+  // Set on tasks the system creates (e.g. "edit:<reelId>") so creating them twice is a no-op
+  autoKey    String?
 
   @@index([columnId, position])
   @@index([clientId])
   @@index([clientId, weekStart])
   @@index([assigneeId])
   @@index([organizationId])
+  @@unique([clientId, autoKey])
   @@map("board_tasks")
 }
 
@@ -800,6 +849,7 @@ model Asset {
   fileUploads  FileUpload[]
   approvals    Approval[]
   reelVideoFor Reel?        @relation("ReelVideoAsset")
+  postingThumbnailFor ClientPostingRecord? @relation("PostingRecordThumbnail")
 
   @@index([clientId])
   @@index([shootId])
@@ -843,6 +893,11 @@ model InvoiceItem {
   id          String  @id @default(cuid())
   description String
   amount      Decimal
+  kind        String  @default("service") // "reel" | "shoot" | "service": how the invoice PDF groups the cost
+  // The reel this line bills. Unique, so a reel can only be on one invoice; deleting the line
+  // (or the invoice) frees it. Null for shoot expenses and free-form lines.
+  reelId      String?  @unique
+  reel        Reel?    @relation(fields: [reelId], references: [id], onDelete: SetNull)
 
   invoiceId String
   invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
@@ -1184,7 +1239,9 @@ model Reel {
   clientTopic   ClientTopic? @relation(fields: [clientTopicId], references: [id], onDelete: SetNull)
   writersName   String? // Writer's name
   // roughCut        String?  // Rough cut status - REMOVED: No longer used
-  videoEditor   String? // Video editor name
+  videoEditor   String? // Video editor name (legacy free text; videoEditorId is the real assignee)
+  videoEditorId String?
+  videoEditorUser User? @relation("ReelVideoEditor", fields: [videoEditorId], references: [id], onDelete: SetNull)
   videoStatus   String? // Video status (Posted, Delivered, etc.)
   completedDate DateTime?
   qc            String? // Quality control person
@@ -1216,12 +1273,14 @@ model Reel {
   contentComments ContentComment[]
   boardTasks      BoardTask[]      @relation("BoardTaskReels")
   qcReviews       ReelQcReview[]
+  invoiceItem     InvoiceItem?
 
   // Multi-tenancy
   organizationId String?
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([clientTopicId])
+  @@index([videoEditorId])
   @@index([organizationId])
   @@map("reels")
 }
@@ -1289,12 +1348,22 @@ model ClientPostingRecord {
   reelTitle          String? // Title of the reel posted (either from reel topics or manually entered)
   isBacklog          Boolean   @default(false) // True if this was a missed post that hasn't been handled
   notes              String?
+  // Posting details the social media manager prepares for the post (all optional).
+  // The uploaded reel video (Reel.videoAssetId) is the deliverable, so no live-URL field.
+  platform           String? // "instagram" | "youtube" | "facebook" | "linkedin" | "tiktok" | "x" | "other"
+  scheduledTime      String? // "HH:mm" (IST) the post is scheduled to go out at
+  caption            String?   @db.Text
+  hashtags           String?   @db.Text
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
   // Relations
   client   Client                @relation(fields: [clientId], references: [id], onDelete: Cascade)
   schedule ClientPostingSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  // Thumbnail image for the post. onDelete: SetNull so deleting the Asset never deletes the record.
+  thumbnailAssetId String? @unique
+  thumbnailAsset   Asset?  @relation("PostingRecordThumbnail", fields: [thumbnailAssetId], references: [id], onDelete: SetNull)
 
   @@unique([clientId, scheduledDate]) // One record per client per date
   @@unique([clientId, videoMonth, reelSequenceNumber]) // Unique sequence number per videoMonth

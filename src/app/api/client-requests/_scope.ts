@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
+import { inAnyTeamWhere } from "@/lib/clients/team-scope";
 import { requirePermission } from "@/lib/rbac/guard";
 
 export interface RequestScope {
@@ -51,7 +52,7 @@ export async function resolveRequestScope(): Promise<{ scope: RequestScope | nul
     };
   }
   const clients = await prisma.client.findMany({
-    where: { teamId: { in: teamIds } },
+    where: inAnyTeamWhere(teamIds),
     select: { id: true },
   });
   return {

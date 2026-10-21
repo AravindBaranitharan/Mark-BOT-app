@@ -1,5 +1,6 @@
 import { prisma } from "./index";
 import { logger } from "@/lib/logger";
+import { inTeamWhere } from "@/lib/clients/team-scope";
 import { UserRole, TaskStatus, InvoiceStatus } from "@prisma/client";
 import {
   DEFAULT_TEAM_TYPE_ID,
@@ -145,13 +146,17 @@ export const teamService = {
           include: { user: true },
         },
         clients: true,
+        extraClients: { include: { client: true } },
       },
       orderBy: {
         displayOrder: "asc",
       },
     });
 
-    return this.transformTeams(teams);
+    // A team's clients are those it holds as the primary team and those it was added to
+    return this.transformTeams(
+      teams.map((t) => ({ ...t, clients: [...t.clients, ...t.extraClients.map((e) => e.client)] })),
+    );
   },
 
   async findAllForUser(userId: string, userRole: UserRole) {
@@ -234,10 +239,12 @@ export const teamService = {
         clients: {
           include: { projects: true },
         },
+        extraClients: { include: { client: { include: { projects: true } } } },
       },
     });
 
     if (!team) return null;
+    team.clients = [...team.clients, ...team.extraClients.map((e) => e.client)];
 
     // Parse team type from description and add teamType field
     const typeMatch = team.description?.match(/\[TYPE:(.+?)\]/);
@@ -509,7 +516,8 @@ function buildClientListWhere(
       : includeInactive
         ? {}
         : { isActive: true }),
-    ...(teamId && { teamId }),
+    // A client belongs to a team as its primary team or as one of its further teams
+    ...(teamId && { AND: [inTeamWhere(teamId)] }),
     ...(trimmedSearch && {
       OR: [
         { name: { contains: trimmedSearch, mode: "insensitive" as const } },
@@ -580,6 +588,7 @@ export const clientService = {
         teamId: true,
         isActive: true,
         isClosed: true,
+        monthlyVideoTarget: true,
         team: true,
         shoots: {
           select: { status: true },
@@ -619,7 +628,7 @@ export const clientService = {
     const clients = await prisma.client.findMany({
       where: {
         ...(includeInactive ? {} : { isActive: true }), // Include inactive only if requested
-        ...(teamId && { teamId }),
+        ...(teamId && inTeamWhere(teamId)),
       },
       include: {
         team: true,
@@ -731,6 +740,7 @@ export const clientService = {
     invoiceFormat?: string;
     startDate?: string;
     billingCycle?: string | null;
+    monthlyVideoTarget?: number;
   }) {
     return await prisma.client.create({
       data: {
@@ -745,6 +755,9 @@ export const clientService = {
         invoiceFormat: data.invoiceFormat,
         startDate: data.startDate ? new Date(data.startDate) : null,
         billingCycle: data.billingCycle ?? null,
+        ...(data.monthlyVideoTarget !== undefined && {
+          monthlyVideoTarget: data.monthlyVideoTarget,
+        }),
       },
       include: { team: true },
     });
@@ -1429,15 +1442,55 @@ export const staffService = {
     return this.findById(id);
   },
 
-  async delete(id: string) {
-    // Delete team memberships first (cascade should handle this, but being explicit)
-    await prisma.teamMembership.deleteMany({
-      where: { userId: id },
-    });
+  /**
+   * Work this person authored (invoices, uploads, comments, scripts, ...). The database refuses
+   * to delete someone these rows still point to, and deleting them would wipe other people's
+   * records, so such a person can only be deactivated.
+   */
+  async findBlockingRecords(id: string) {
+    const [invoices, assets, comments, contentComments, scripts, tasks, deadlines, approvals] =
+      await Promise.all([
+        prisma.invoice.count({ where: { creatorId: id } }),
+        prisma.asset.count({ where: { uploadedById: id } }),
+        prisma.comment.count({ where: { userId: id } }),
+        prisma.contentComment.count({ where: { authorId: id } }),
+        prisma.script.count({ where: { createdById: id } }),
+        prisma.task.count({ where: { creatorId: id } }),
+        prisma.deadline.count({ where: { createdById: id } }),
+        prisma.approval.count({ where: { userId: id } }),
+      ]);
+    return [
+      ["invoices", invoices],
+      ["uploaded files", assets],
+      ["comments", comments + contentComments],
+      ["scripts", scripts],
+      ["tasks", tasks],
+      ["deadlines", deadlines],
+      ["approvals", approvals],
+    ]
+      .filter(([, n]) => (n as number) > 0)
+      .map(([label, n]) => `${n} ${label}`);
+  },
 
-    // Delete the user
-    return await prisma.user.delete({
-      where: { id },
-    });
+  async delete(id: string) {
+    const blocking = await this.findBlockingRecords(id);
+    if (blocking.length > 0) {
+      throw new StaffInUseError(blocking);
+    }
+
+    // Their own notifications go with them; team memberships too (explicit, though cascade covers it)
+    await prisma.$transaction([
+      prisma.notification.deleteMany({ where: { userId: id } }),
+      prisma.teamMembership.deleteMany({ where: { userId: id } }),
+      prisma.user.delete({ where: { id } }),
+    ]);
   },
 };
+
+/** Thrown when a staff member can't be deleted because records they created still exist. */
+export class StaffInUseError extends Error {
+  constructor(public readonly records: string[]) {
+    super(`This staff member created ${records.join(", ")}`);
+    this.name = "StaffInUseError";
+  }
+}

@@ -16,13 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -59,16 +54,38 @@ export function TeamClientsSection({
 
   const [open, setOpen] = useState(false);
   const [allClients, setAllClients] = useState<TeamClient[]>([]);
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
   const [saving, setSaving] = useState(false);
 
   const available = allClients.filter(
     (c) => !clients.some((tc) => tc.id === c.id),
   );
+  const query = search.trim().toLowerCase();
+  const visible = query
+    ? available.filter((c) =>
+        `${c.name} ${c.company ?? ""} ${c.email ?? ""}`.toLowerCase().includes(query),
+      )
+    : available;
+  const allVisibleSelected =
+    visible.length > 0 && visible.every((c) => selectedIds.includes(c.id));
 
-  const loadClients = useCallback(async () => {
+  const toggle = (id: string) =>
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  const toggleAllVisible = () =>
+    setSelectedIds((prev) =>
+      allVisibleSelected
+        ? prev.filter((id) => !visible.some((c) => c.id === id))
+        : Array.from(new Set([...prev, ...visible.map((c) => c.id)])),
+    );
+
+  const loadClients = useCallback(async (term: string) => {
     try {
-      const res = await fetch("/api/clients");
+      // The server searches, so clients past the first 200 can still be found
+      const qs = term ? `&search=${encodeURIComponent(term)}` : "";
+      const res = await fetch(`/api/clients?limit=200${qs}`);
       const result = await res.json();
       if (result.success) setAllClients(result.data);
     } catch (error) {
@@ -78,23 +95,33 @@ export function TeamClientsSection({
 
   useEffect(() => {
     if (open) {
-      setSelectedId("");
-      loadClients();
+      setSelectedIds([]);
+      setSearch("");
     }
-  }, [open, loadClients]);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(() => loadClients(search.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [open, search, loadClients]);
 
   const assign = async () => {
-    if (!selectedId) return;
+    if (selectedIds.length === 0) return;
     setSaving(true);
     try {
       const res = await fetch(`/api/teams/${teamId}/clients`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clientId: selectedId }),
+        body: JSON.stringify({ clientIds: selectedIds }),
       });
       const result = await res.json();
       if (result.success) {
-        toast.success("Client assigned to team");
+        toast.success(
+          selectedIds.length === 1
+            ? "Client assigned to team"
+            : `${selectedIds.length} clients assigned to team`,
+        );
         setOpen(false);
         onChanged?.();
       } else {
@@ -193,34 +220,58 @@ export function TeamClientsSection({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-[460px]">
           <DialogHeader>
-            <DialogTitle>Assign Client to Team</DialogTitle>
+            <DialogTitle>Assign Clients to Team</DialogTitle>
             <DialogDescription>
-              Select a client to assign to {teamName}
+              Select one or more clients to assign to {teamName}
             </DialogDescription>
           </DialogHeader>
-          <Select
-            value={selectedId}
-            onValueChange={setSelectedId}
-            disabled={available.length === 0}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Select a client" />
-            </SelectTrigger>
-            <SelectContent>
-              {available.length === 0 ? (
-                <SelectItem value="__no_clients" disabled>
-                  No clients available
-                </SelectItem>
-              ) : (
-                available.map((client) => (
-                  <SelectItem key={client.id} value={client.id}>
-                    {client.name}
-                    {client.company ? ` — ${client.company}` : ""}
-                  </SelectItem>
-                ))
-              )}
-            </SelectContent>
-          </Select>
+          {available.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-4 text-center">
+              No clients available
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <Input
+                placeholder="Search clients"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <label className="flex items-center gap-2 px-1 text-sm font-medium">
+                <Checkbox
+                  checked={allVisibleSelected}
+                  onCheckedChange={toggleAllVisible}
+                  disabled={visible.length === 0}
+                />
+                Select all{query ? " shown" : ""} ({visible.length})
+              </label>
+              <div className="max-h-64 overflow-y-auto rounded-md border divide-y">
+                {visible.length === 0 ? (
+                  <p className="text-sm text-muted-foreground p-3 text-center">
+                    No clients match
+                  </p>
+                ) : (
+                  visible.map((client) => (
+                    <label
+                      key={client.id}
+                      className="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-muted/50"
+                    >
+                      <Checkbox
+                        checked={selectedIds.includes(client.id)}
+                        onCheckedChange={() => toggle(client.id)}
+                      />
+                      <span>
+                        {client.name}
+                        {client.company ? ` — ${client.company}` : ""}
+                      </span>
+                    </label>
+                  ))
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {selectedIds.length} selected
+              </p>
+            </div>
+          )}
           <DialogFooter>
             <Button
               type="button"
@@ -230,8 +281,12 @@ export function TeamClientsSection({
             >
               Cancel
             </Button>
-            <Button onClick={assign} disabled={saving || !selectedId}>
-              {saving ? "Assigning..." : "Assign Client"}
+            <Button onClick={assign} disabled={saving || selectedIds.length === 0}>
+              {saving
+                ? "Assigning..."
+                : selectedIds.length > 1
+                  ? `Assign ${selectedIds.length} Clients`
+                  : "Assign Client"}
             </Button>
           </DialogFooter>
         </DialogContent>

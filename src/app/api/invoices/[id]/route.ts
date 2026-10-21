@@ -72,6 +72,13 @@ export async function PATCH(
       include: { client: { select: { id: true, name: true, email: true } } },
     });
 
+    // A cancelled invoice no longer bills its reels: free them so they can go on another
+    // invoice. The lines stay for the record. (Runs after the scoped update above, which
+    // fails for an invoice outside the caller's organization.)
+    if (status?.toUpperCase() === "CANCELLED") {
+      await prisma.invoiceItem.updateMany({ where: { invoiceId: id }, data: { reelId: null } });
+    }
+
     // Alert / email the client when the invoice is sent (or turns overdue)
     const newStatus = status?.toUpperCase();
     if (newStatus === "SENT" || newStatus === "OVERDUE") {

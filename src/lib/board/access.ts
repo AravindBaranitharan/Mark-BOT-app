@@ -1,5 +1,6 @@
 import { Prisma, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { onTeamWhere } from "@/lib/clients/team-scope";
 
 /** Everyone who can open the Tasks board. */
 export const BOARD_ROLES: UserRole[] = [
@@ -42,7 +43,7 @@ function seesAllClients(role: UserRole): boolean {
 function assignedToClient(userId: string): Prisma.ClientWhereInput {
   return {
     OR: [
-      { team: { members: { some: { userId } } } },
+      ...(onTeamWhere({ userId }).OR as Prisma.ClientWhereInput[]),
       { socialMediaManagerAssignment: { managerId: userId } },
       { designerAssignment: { designerId: userId } },
       { boardTasks: { some: { assigneeId: userId } } },

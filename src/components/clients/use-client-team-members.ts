@@ -18,16 +18,16 @@ export interface ClientTeamInfo {
 
 // Several components on one page ask for the same client's team at once (the team card, the
 // topics list, the script step). Requests already in flight are shared, so it is one call.
-const inflight = new Map<string, Promise<ClientTeamInfo | null>>();
+const inflight = new Map<string, Promise<ClientTeamInfo[]>>();
 
-function fetchClientTeam(clientId: string): Promise<ClientTeamInfo | null> {
+function fetchClientTeams(clientId: string): Promise<ClientTeamInfo[]> {
   const existing = inflight.get(clientId);
   if (existing) return existing;
   const request = fetch(`/api/clients/${clientId}/team`)
     .then((res) => res.json())
     .then((json) => {
       if (!json.success) throw new Error(json.error);
-      return (json.data.team ?? null) as ClientTeamInfo | null;
+      return (json.data.teams ?? (json.data.team ? [json.data.team] : [])) as ClientTeamInfo[];
     })
     .finally(() => {
       inflight.delete(clientId);
@@ -36,9 +36,12 @@ function fetchClientTeam(clientId: string): Promise<ClientTeamInfo | null> {
   return request;
 }
 
-/** The team assigned to a client and its members (`team` is null when the client has none). */
+/**
+ * The teams assigned to a client, primary first. `team` is the primary team (null when the client
+ * has none); `members` is everyone on any of its teams, each person once.
+ */
 export function useClientTeamMembers(clientId: string, enabled = true) {
-  const [team, setTeam] = useState<ClientTeamInfo | null>(null);
+  const [teams, setTeams] = useState<ClientTeamInfo[]>([]);
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState(false);
 
@@ -47,9 +50,9 @@ export function useClientTeamMembers(clientId: string, enabled = true) {
     let cancelled = false;
     setLoading(true);
     setError(false);
-    fetchClientTeam(clientId)
+    fetchClientTeams(clientId)
       .then((result) => {
-        if (!cancelled) setTeam(result);
+        if (!cancelled) setTeams(result);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -64,12 +67,23 @@ export function useClientTeamMembers(clientId: string, enabled = true) {
     };
   }, [clientId, enabled]);
 
+  const members = teams
+    .flatMap((t) => t.members)
+    .filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i);
   return {
-    team,
-    members: team?.members ?? [],
+    team: teams[0] ?? null,
+    teams,
+    members,
     // Until it has loaded we can't say the client has no team, so don't claim it
-    hasTeam: loading || error ? true : team !== null,
+    hasTeam: loading || error ? true : teams.length > 0,
     loading,
     error,
+    reload: () => {
+      setLoading(true);
+      fetchClientTeams(clientId)
+        .then(setTeams)
+        .catch(() => setError(true))
+        .finally(() => setLoading(false));
+    },
   };
 }

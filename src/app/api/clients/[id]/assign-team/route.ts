@@ -32,13 +32,33 @@ export async function POST(
 
     const { id: clientId } = await context.params;
     const body = await request.json();
-    const { teamId } = body;
+    // Either one team (`teamId`, the primary team; null clears every team) or the full set of
+    // teams (`teamIds`). The primary team stays the same when it is still in the set.
+    const wantsSet = Array.isArray(body.teamIds);
+    const requestedIds: string[] = wantsSet
+      ? Array.from(
+          new Set(
+            (body.teamIds as unknown[]).filter(
+              (id): id is string => typeof id === "string" && id.length > 0,
+            ),
+          ),
+        )
+      : body.teamId
+        ? [body.teamId]
+        : [];
+    if (requestedIds.length > 50) {
+      return NextResponse.json(
+        { success: false, error: "A client can have at most 50 teams" },
+        { status: 400 },
+      );
+    }
 
     // Get existing client to capture old team
     const existingClient = await prisma.client.findUnique({
       where: { id: clientId },
       include: {
         team: true,
+        extraTeams: { select: { teamId: true } },
       },
     });
 
@@ -49,20 +69,55 @@ export async function POST(
       );
     }
 
-    // Update the client's team
-    const updatedClient = await prisma.client.update({
-      where: { id: clientId },
-      data: {
-        teamId: teamId || null,
-      },
-      include: {
-        team: true,
-      },
+    // Tenant-scoped, so a team id from another organization simply doesn't come back
+    const found = requestedIds.length
+      ? await prisma.team.findMany({ where: { id: { in: requestedIds } }, select: { id: true } })
+      : [];
+    if (found.length !== requestedIds.length) {
+      return NextResponse.json(
+        { success: false, error: "Team not found" },
+        { status: 404 },
+      );
+    }
+
+    const teamId = wantsSet
+      ? requestedIds.includes(existingClient.teamId ?? "")
+        ? existingClient.teamId
+        : (requestedIds[0] ?? null)
+      : (requestedIds[0] ?? null);
+    const extraIds = wantsSet
+      ? requestedIds.filter((id) => id !== teamId)
+      : // Single-team call: keep the further teams, except the one that just became primary
+        teamId
+        ? existingClient.extraTeams.map((e) => e.teamId).filter((id) => id !== teamId)
+        : [];
+
+    const updatedClient = await prisma.$transaction(async (tx) => {
+      await tx.clientTeam.deleteMany({ where: { clientId } });
+      if (extraIds.length > 0) {
+        await tx.clientTeam.createMany({
+          data: extraIds.map((id) => ({ clientId, teamId: id })),
+          skipDuplicates: true,
+        });
+      }
+      return tx.client.update({
+        where: { id: clientId },
+        data: { teamId: teamId || null },
+        include: {
+          team: true,
+          extraTeams: { select: { team: { select: { id: true, name: true, color: true } } } },
+        },
+      });
     });
 
     // Invalidate client cache FIRST to ensure fresh data on next fetch
-    await invalidateClientCache(existingClient.teamId || undefined, clientId);
-    await invalidateClientCache(updatedClient.teamId || undefined, clientId);
+    const touchedTeams = new Set<string>([
+      ...(existingClient.teamId ? [existingClient.teamId] : []),
+      ...existingClient.extraTeams.map((e) => e.teamId),
+      ...(teamId ? [teamId] : []),
+      ...extraIds,
+    ]);
+    for (const id of touchedTeams) await invalidateClientCache(id, clientId);
     await invalidateClientCache(undefined, clientId);
 
     // Log the activity

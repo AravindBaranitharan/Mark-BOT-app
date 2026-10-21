@@ -405,7 +405,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
           // Clear the videoEditor field
           await prisma.reel.update({
             where: { id: reel.id },
-            data: { videoEditor: null },
+            data: { videoEditor: null, videoEditorId: null },
           });
         }
       }

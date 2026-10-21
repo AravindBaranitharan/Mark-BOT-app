@@ -10,6 +10,8 @@ import { notifyClient } from "@/lib/notifications/notify";
 import { invalidateShootCache } from "@/lib/cache/shoots";
 import { invalidateNotificationsCache } from "@/lib/cache/notifications";
 import { sendShootCancelledEmail } from "@/lib/email/service";
+import { ensureEditTaskForReel } from "@/lib/board/auto-tasks";
+import { isReelEditingFinished } from "@/lib/board/auto-task-rules";
 
 const updateShootStatusSchema = z.object({
   status: z.enum(["scheduled", "completed", "cancelled", "postponed"]),
@@ -195,6 +197,25 @@ export async function PATCH(
         }
       } catch (emailErr) {
         logger.error("Failed to send shoot cancelled notifications:", emailErr);
+      }
+    }
+
+    // Footage is in: put an "Edit" card on the client's Tasks board for every
+    // reel of this shoot that still needs editing (a no-op for reels that
+    // already have one). Never blocks the status change.
+    if (status === "completed") {
+      try {
+        const reels = await prisma.reel.findMany({
+          where: { shootId: shoot.id },
+          select: { id: true, videoStatus: true },
+          orderBy: { createdAt: "asc" },
+        });
+        for (const reel of reels) {
+          if (isReelEditingFinished(reel)) continue;
+          await ensureEditTaskForReel(reel.id);
+        }
+      } catch (taskErr) {
+        logger.error("Failed to create edit tasks for completed shoot:", taskErr);
       }
     }
 

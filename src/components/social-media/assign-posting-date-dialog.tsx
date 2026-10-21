@@ -23,6 +23,7 @@ import { format, startOfMonth, subMonths, parse } from "date-fns";
 import { useCallback } from "react";
 import { Loader2, Calendar as CalendarIcon } from "lucide-react";
 import { toast } from "sonner";
+import { nextFreeSequenceNumber } from "@/lib/clients/monthly-target";
 
 interface AssignPostingDateDialogProps {
   open: boolean;
@@ -45,6 +46,8 @@ export function AssignPostingDateDialog({
   const [reelCount, setReelCount] = useState<number>(0);
   const [postingDateCount, setPostingDateCount] = useState<number>(0);
   const [nextSequenceNumber, setNextSequenceNumber] = useState<number | null>(null);
+  // Monthly reel cap for this client (server sends it; 15 until loaded)
+  const [totalCapacity, setTotalCapacity] = useState<number>(15);
   const [loadingCount, setLoadingCount] = useState(false);
 
   // Generate month options: current month + previous 2 months
@@ -99,6 +102,9 @@ export function AssignPostingDateDialog({
           setReelCount(activeCount);
           setPostingDateCount(activeCount);
           setNextSequenceNumber(nextSequenceNumber);
+          if (typeof totalCapacity === "number" && totalCapacity > 0) {
+            setTotalCapacity(totalCapacity);
+          }
         }
       } else {
         // Fallback to old method if counter API fails
@@ -119,13 +125,8 @@ export function AssignPostingDateDialog({
               .map((r: any) => r.reelSequenceNumber)
               .sort((a: number, b: number) => a - b);
             
-            let nextSeq = 1;
-            for (let i = 1; i <= 15; i++) {
-              if (!usedNumbers.includes(i)) {
-                nextSeq = i;
-                break;
-              }
-            }
+            // The cap is enforced by the server; here just find the first free number
+            const nextSeq = nextFreeSequenceNumber(usedNumbers, usedNumbers.length + 1);
             
             setReelCount(postingDateOnlyCount);
             setPostingDateCount(postingDateOnlyCount);
@@ -232,7 +233,7 @@ export function AssignPostingDateDialog({
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center gap-2">
                     <span className="text-2xl font-bold">{reelCount}</span>
-                    <span className="text-sm text-muted-foreground">/ 15 reels</span>
+                    <span className="text-sm text-muted-foreground">/ {totalCapacity} reels</span>
                   </div>
                   {nextSequenceNumber !== null && (
                     <div className="flex items-center gap-2">
@@ -245,7 +246,7 @@ export function AssignPostingDateDialog({
               )}
             </div>
             <p className="text-xs text-muted-foreground">
-              Number of reels assigned for posting in this month. Each reel gets a unique sequential number (1-15).
+              Number of reels assigned for posting in this month. Each reel gets a unique sequential number (1-{totalCapacity}).
             </p>
           </div>
 
@@ -262,7 +263,7 @@ export function AssignPostingDateDialog({
             </Button>
             <Button
               onClick={handleAssign}
-              disabled={loading || !selectedMonth || postingDateCount >= 15 || nextSequenceNumber === null}
+              disabled={loading || !selectedMonth || postingDateCount >= totalCapacity || nextSequenceNumber === null}
             >
               {loading ? (
                 <>

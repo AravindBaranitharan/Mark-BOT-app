@@ -7,6 +7,7 @@ import { canAccessClientData } from "@/lib/board/access";
 import { createActivityLog } from "@/lib/utils/activity-logger";
 import { getWorkFunctions } from "@/lib/work-roles/server";
 import { isManagementRole } from "@/lib/work-roles/resolve";
+import { clientTeamIds } from "@/lib/clients/team-ids";
 import { WRITER_EDITABLE_SCRIPT_STATUSES, WRITER_SCRIPT_STATUSES } from "@/lib/client-topics/constants";
 
 type RouteContext = { params: Promise<{ id: string; topicId: string }> };
@@ -37,12 +38,13 @@ export async function POST(_request: NextRequest, context: RouteContext) {
     if (client.isClosed) return apiError(409, "This client is closed");
 
     // Only a script writer on THIS client's team works its queue (no team => no queue)
-    const functions = await getWorkFunctions(ctx.userId, { teamId: client.teamId });
+    const teamIds = await clientTeamIds(clientId);
+    const functions = await getWorkFunctions(ctx.userId, { teamIds });
     if (!functions.has("script_writer")) {
       return apiError(403, "Only a script writer on this client's team can claim its topics");
     }
     const membership = await prisma.teamMembership.findFirst({
-      where: { teamId: client.teamId!, userId: ctx.userId },
+      where: { teamId: { in: teamIds }, userId: ctx.userId },
       select: { role: true },
     });
     if (membership?.role === "manager") {

@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth/config";
 import { prisma } from "@/lib/db";
 import { generateInvoicePDF } from "@/lib/pdf/invoice";
 import { canViewInvoice } from "@/lib/client-portal/invoice-access";
+import { invoicePdfInclude, toInvoicePdfData } from "@/lib/invoices/pdf-data";
 
 export const dynamic = "force-dynamic";
 
@@ -17,26 +18,14 @@ export async function GET(
     const { id } = await params;
     const invoice = await prisma.invoice.findUnique({
       where: { id },
-      include: {
-        client: { select: { name: true, email: true, phone: true, company: true } },
-        creator: { select: { name: true } },
-      },
+      include: invoicePdfInclude,
     });
 
     if (!invoice || !(await canViewInvoice(session.user, invoice))) {
       return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
     }
 
-    const pdfBytes = await generateInvoicePDF({
-      number: invoice.number,
-      amount: Number(invoice.amount),
-      status: invoice.status,
-      dueDate: invoice.dueDate,
-      paidDate: invoice.paidDate,
-      createdAt: invoice.createdAt,
-      client: invoice.client,
-      creator: invoice.creator,
-    });
+    const pdfBytes = await generateInvoicePDF(toInvoicePdfData(invoice));
 
     const buffer = Buffer.from(pdfBytes);
     return new NextResponse(buffer, {

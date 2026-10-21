@@ -41,6 +41,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   ArrowRightLeft,
+  Edit,
   MoreVertical,
   Pencil,
   UserPlus,
@@ -50,6 +51,8 @@ import {
 import { toast } from "sonner";
 import { getTeamTypeIconComponent } from "@/lib/icons/team-type-icon";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -103,6 +106,8 @@ interface TeamDetailsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onTeamUpdated?: () => void;
+  /** Opens the edit form for this team (shown to Directors and Project Managers) */
+  onEditTeam?: (team: Team) => void;
 }
 
 export function TeamDetailsDialog({
@@ -110,6 +115,7 @@ export function TeamDetailsDialog({
   open,
   onOpenChange,
   onTeamUpdated,
+  onEditTeam,
 }: TeamDetailsDialogProps) {
   const { data: session } = useSession();
   const [loading, setLoading] = useState(false);
@@ -137,8 +143,8 @@ export function TeamDetailsDialog({
   const [selectedStaffId, setSelectedStaffId] = useState<string>("");
   const [newMemberTitle, setNewMemberTitle] = useState<string>("");
   const [roleEditMember, setRoleEditMember] = useState<TeamMember | null>(null);
-  const [selectedClientIdForAssign, setSelectedClientIdForAssign] =
-    useState<string>("");
+  const [selectedClientIds, setSelectedClientIds] = useState<string[]>([]);
+  const [clientSearch, setClientSearch] = useState("");
   const [showTransferClientDialog, setShowTransferClientDialog] =
     useState(false);
   const [clientToTransfer, setClientToTransfer] = useState<Client | null>(null);
@@ -158,7 +164,8 @@ export function TeamDetailsDialog({
 
   useEffect(() => {
     if (!showAddClient) {
-      setSelectedClientIdForAssign("");
+      setSelectedClientIds([]);
+      setClientSearch("");
     }
   }, [showAddClient]);
 
@@ -426,39 +433,40 @@ export function TeamDetailsDialog({
     }
   };
 
-  const handleAssignClient = async (clientId: string) => {
-    if (!team) return;
+  const handleAssignClients = async (clientIds: string[]) => {
+    if (!team || clientIds.length === 0) return;
 
     try {
       setLoading(true);
       const response = await fetch(`/api/teams/${team.id}/clients`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clientId }),
+        body: JSON.stringify({ clientIds }),
       });
 
       const result = await response.json();
 
       if (result.success) {
-        const assignedClient = availableClients.find(
-          (client) => client.id === clientId
+        const assigned = availableClients.filter((client) =>
+          clientIds.includes(client.id)
         );
-        if (assignedClient) {
-          setClients((prev) => [...prev, assignedClient]);
-          setAvailableClients((prev) =>
-            prev.filter((client) => client.id !== clientId)
-          );
-        }
-        toast.success("Client assigned to team successfully!");
+        setClients((prev) => [...prev, ...assigned]);
+        setAvailableClients((prev) =>
+          prev.filter((client) => !clientIds.includes(client.id))
+        );
+        toast.success(
+          clientIds.length === 1
+            ? "Client assigned to team successfully!"
+            : `${clientIds.length} clients assigned to team successfully!`
+        );
         setShowAddClient(false);
-        setSelectedClientIdForAssign("");
         onTeamUpdated?.();
       } else {
-        toast.error(result.error || "Failed to assign client");
+        toast.error(result.error || "Failed to assign clients");
       }
     } catch (error) {
       logger.error("Assign client error:", error);
-      toast.error("Failed to assign client");
+      toast.error("Failed to assign clients");
     } finally {
       setLoading(false);
     }
@@ -518,6 +526,18 @@ export function TeamDetailsDialog({
 
       const result = await response.json();
 
+      // Adding to the target keeps the client here too, so take it off this team to finish the move
+      if (result.success && team) {
+        const removal = await fetch(
+          `/api/teams/${team.id}/clients/${clientToTransfer.id}`,
+          { method: "DELETE" }
+        );
+        const removed = await removal.json();
+        if (!removed.success) {
+          toast.error(removed.error || "Added to the new team, but could not remove it from this one");
+        }
+      }
+
       if (result.success) {
         toast.success("Client transferred successfully!");
         setClients((prev) =>
@@ -546,8 +566,6 @@ export function TeamDetailsDialog({
 
   if (!team) return null;
 
-  const isContentCreationTeam = team.teamTypeId === "content-creation";
-
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
@@ -557,6 +575,18 @@ export function TeamDetailsDialog({
               <span className="flex items-center gap-2">
                 <TeamIcon className="h-5 w-5 sm:h-6 sm:w-6 text-muted-foreground flex-shrink-0" />
                 <span className="truncate">{team.name}</span>
+                {canFullyManage && onEditTeam && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="ml-auto mr-6 flex-shrink-0"
+                    onClick={() => onEditTeam(team)}
+                  >
+                    <Edit className="h-4 w-4 mr-2" />
+                    Edit Team
+                  </Button>
+                )}
               </span>
             </DialogTitle>
             <div className="mt-2">
@@ -723,8 +753,8 @@ export function TeamDetailsDialog({
               </div>
             </div>
 
-            {/* Clients Section (only for Content Creation teams) */}
-            {isContentCreationTeam && (
+            {/* Clients Section */}
+            {(
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-lg font-semibold text-gray-900">
@@ -889,51 +919,100 @@ export function TeamDetailsDialog({
       <Dialog open={showAddClient} onOpenChange={setShowAddClient}>
         <DialogContent className="sm:max-w-[460px]">
           <DialogHeader>
-            <DialogTitle>Assign Client to Team</DialogTitle>
+            <DialogTitle>Assign Clients to Team</DialogTitle>
             <DialogDescription>
-              Select a client to assign to {team?.name}
+              Select one or more clients to assign to {team?.name}
             </DialogDescription>
           </DialogHeader>
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!selectedClientIdForAssign) {
-                toast.error("Please select a client");
+              if (selectedClientIds.length === 0) {
+                toast.error("Please select at least one client");
                 return;
               }
-              handleAssignClient(selectedClientIdForAssign);
+              handleAssignClients(selectedClientIds);
             }}
-            className="space-y-6"
+            className="space-y-4"
           >
-            <div className="space-y-2">
-              <Select
-                value={selectedClientIdForAssign}
-                onValueChange={setSelectedClientIdForAssign}
-                disabled={availableClients.length === 0}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select a client" />
-                </SelectTrigger>
-                <SelectContent>
-                  {availableClients.length === 0 ? (
-                    <SelectItem value="__no_clients" disabled>
-                      No clients available
-                    </SelectItem>
-                  ) : (
-                    availableClients.map((client) => (
-                      <SelectItem key={client.id} value={client.id}>
-                        <div>
-                          <div className="font-medium">{client.name}</div>
-                          <div className="text-sm text-muted-foreground">
-                            {client.company || client.email}
+            {(() => {
+              const term = clientSearch.trim().toLowerCase();
+              const visible = term
+                ? availableClients.filter((c) =>
+                    `${c.name} ${c.company ?? ""} ${c.email ?? ""}`
+                      .toLowerCase()
+                      .includes(term)
+                  )
+                : availableClients;
+              const allVisibleSelected =
+                visible.length > 0 &&
+                visible.every((c) => selectedClientIds.includes(c.id));
+              return (
+                <div className="space-y-2">
+                  <Input
+                    value={clientSearch}
+                    onChange={(e) => setClientSearch(e.target.value)}
+                    placeholder="Search clients"
+                  />
+                  <div className="flex items-center justify-between text-sm">
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <Checkbox
+                        checked={allVisibleSelected}
+                        disabled={visible.length === 0}
+                        onCheckedChange={(checked) =>
+                          setSelectedClientIds((prev) =>
+                            checked
+                              ? Array.from(
+                                  new Set([...prev, ...visible.map((c) => c.id)])
+                                )
+                              : prev.filter(
+                                  (id) => !visible.some((c) => c.id === id)
+                                )
+                          )
+                        }
+                      />
+                      Select all{term ? " shown" : ""}
+                    </label>
+                    <span className="text-muted-foreground">
+                      {selectedClientIds.length} selected
+                    </span>
+                  </div>
+                  <div className="max-h-64 space-y-1 overflow-y-auto rounded-md border p-2">
+                    {visible.length === 0 ? (
+                      <p className="p-2 text-sm text-muted-foreground">
+                        No clients available
+                      </p>
+                    ) : (
+                      visible.map((client) => (
+                        <label
+                          key={client.id}
+                          className="flex cursor-pointer items-center gap-3 rounded px-2 py-1.5 hover:bg-muted"
+                        >
+                          <Checkbox
+                            checked={selectedClientIds.includes(client.id)}
+                            onCheckedChange={() =>
+                              setSelectedClientIds((prev) =>
+                                prev.includes(client.id)
+                                  ? prev.filter((id) => id !== client.id)
+                                  : [...prev, client.id]
+                              )
+                            }
+                          />
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-medium">
+                              {client.name}
+                            </div>
+                            <div className="truncate text-xs text-muted-foreground">
+                              {client.company || client.email}
+                            </div>
                           </div>
-                        </div>
-                      </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
+                        </label>
+                      ))
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
             <DialogFooter>
               <Button
                 type="button"
@@ -945,9 +1024,13 @@ export function TeamDetailsDialog({
               </Button>
               <Button
                 type="submit"
-                disabled={loading || !selectedClientIdForAssign}
+                disabled={loading || selectedClientIds.length === 0}
               >
-                {loading ? "Assigning..." : "Assign Client"}
+                {loading
+                  ? "Assigning..."
+                  : selectedClientIds.length > 1
+                    ? `Assign ${selectedClientIds.length} Clients`
+                    : "Assign Client"}
               </Button>
             </DialogFooter>
           </form>

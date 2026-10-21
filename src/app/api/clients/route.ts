@@ -143,10 +143,9 @@ export async function POST(request: NextRequest) {
 
     const userRole = session.user.role;
 
-    // Only Directors and Project Managers can create clients
     if (!hasPermission(userRole, "CREATE_CLIENT")) {
       return NextResponse.json(
-        { success: false, error: "Only directors and PMs can create clients" },
+        { success: false, error: "You do not have permission to create clients" },
         { status: 403 },
       );
     }
@@ -172,7 +171,44 @@ export async function POST(request: NextRequest) {
       invoiceFormat: validatedData.projectType,
       startDate: validatedData.onboardingDate,
       billingCycle: validatedData.billingCycle ?? null,
+      monthlyVideoTarget: validatedData.monthlyVideoTarget,
     };
+
+    // A team manager or member adds the client to their own team when they don't pick one
+    // (the board and the client's work queues are team-based)
+    if (userRole === "TEAM_MANAGER" || userRole === "TEAM_MEMBER") {
+      const memberships = await prisma.teamMembership.findMany({
+        where: { userId: session.user.id },
+        select: { teamId: true },
+      });
+      if (!clientData.teamId) {
+        if (memberships.length === 1) clientData.teamId = memberships[0].teamId;
+      } else if (!memberships.some((m) => m.teamId === clientData.teamId)) {
+        return NextResponse.json(
+          { success: false, error: "You can only add clients to your own team" },
+          { status: 403 },
+        );
+      }
+      // A client with no team can't be opened by the person who created it
+      if (!clientData.teamId) {
+        return NextResponse.json(
+          { success: false, error: "Choose which of your teams this client belongs to" },
+          { status: 400 },
+        );
+      }
+    } else if (clientData.teamId) {
+      // The lookup is org-scoped, so a team id from another org is not found
+      const team = await prisma.team.findUnique({
+        where: { id: clientData.teamId },
+        select: { id: true },
+      });
+      if (!team) {
+        return NextResponse.json(
+          { success: false, error: "Team not found" },
+          { status: 404 },
+        );
+      }
+    }
 
     const client = await clientService.create(clientData);
 

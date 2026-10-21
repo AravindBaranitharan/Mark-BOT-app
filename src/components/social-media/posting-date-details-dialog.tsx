@@ -29,6 +29,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  PostingDetailsFields,
+  usePostingDetails,
+} from "./posting-details-fields";
 
 interface PostingDateDetailsDialogProps {
   open: boolean;
@@ -49,9 +53,14 @@ export function PostingDateDetailsDialog({
   const [loading, setLoading] = useState(false);
   const [actionType, setActionType] = useState<"posted" | "planned">(mode === "plan" ? "planned" : "posted");
   const [plannedDate, setPlannedDate] = useState<Date | undefined>(undefined);
+  // Caption, hashtags, platform, time and thumbnail the manager prepares for the post
+  const details = usePostingDetails(recordId, open && mode === "default");
 
   const handleMarkPosted = async () => {
     if (!recordId) return;
+
+    // Keep anything typed in the posting details before the status changes
+    if (!(await details.save())) return;
 
     // Optimistic update - close dialog and notify parent immediately
     onStatusUpdate?.(); // Notify parent optimistically
@@ -98,6 +107,8 @@ export function PostingDateDetailsDialog({
       toast.error("Please select a planned date");
       return;
     }
+
+    if (!(await details.save())) return;
 
     // Optimistic update - close dialog and notify parent immediately
     onStatusUpdate?.(); // Notify parent optimistically
@@ -153,7 +164,7 @@ export function PostingDateDetailsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[425px]">
         <DialogHeader>
           <DialogTitle>
             {mode === "plan" ? "Plan Post for Later Date" : "Update Posting Status"}
@@ -214,6 +225,10 @@ export function PostingDateDetailsDialog({
             </div>
           )}
 
+          {mode === "default" && (
+            <PostingDetailsFields details={details} disabled={loading} />
+          )}
+
           <div className="flex justify-end gap-2 pt-4">
             <Button
               variant="outline"
@@ -224,7 +239,7 @@ export function PostingDateDetailsDialog({
             </Button>
             <Button
               onClick={actionType === "posted" ? handleMarkPosted : handleMarkPlanned}
-              disabled={loading || (actionType === "planned" && !plannedDate)}
+              disabled={loading || details.saving || (actionType === "planned" && !plannedDate)}
             >
               {loading ? (
                 <>

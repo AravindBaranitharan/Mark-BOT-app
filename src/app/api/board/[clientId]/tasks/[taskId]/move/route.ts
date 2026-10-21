@@ -8,6 +8,8 @@ import { moveTaskSchema } from "@/lib/board/schemas";
 import { boardTaskInclude, serializeTask } from "@/lib/board/serialize";
 import { LOCKED_TASK_MESSAGE, isTaskLocked } from "@/lib/board/rollover";
 import { currentWeekStart } from "@/lib/board/weeks";
+import { syncReelFromTaskMove } from "@/lib/board/status-sync-server";
+import { hasPermission } from "@/lib/rbac/guard";
 
 type RouteContext = {
   params: Promise<{ clientId: string; taskId: string }>;
@@ -98,6 +100,28 @@ export async function POST(request: NextRequest, context: RouteContext) {
         entityId: taskId,
         description: `Moved task "${task.title}" from ${source?.name ?? "a column"} to ${destination.name}`,
         metadata: { clientId, fromColumnId: sourceColumnId, toColumnId: columnId },
+      });
+    }
+
+    // An auto "Edit: ..." task finished or reopened: move its reel to match.
+    // Moving a card is open to every board member, but changing the reel's
+    // status is not, so only someone who may update reels or the editor who owns
+    // the card (finishing their own edit is the intended flow) drives the reel.
+    // Best-effort and never throws, so it can not fail the move itself.
+    const mayDriveReel =
+      hasPermission(caller.role, "UPDATE_REEL") ||
+      task.assigneeId === caller.userId;
+    if (
+      task.autoKey &&
+      mayDriveReel &&
+      task.column.isDone !== destination.isDone
+    ) {
+      await syncReelFromTaskMove({
+        autoKey: task.autoKey,
+        clientId,
+        wasDone: task.column.isDone,
+        nowDone: destination.isDone,
+        userId: caller.userId,
       });
     }
 

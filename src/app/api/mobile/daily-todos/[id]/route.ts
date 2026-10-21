@@ -425,7 +425,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
         if (reel && reel.videoEditor) {
           await prisma.reel.update({
             where: { id: reel.id },
-            data: { videoEditor: null },
+            data: { videoEditor: null, videoEditorId: null },
           });
         }
       }

@@ -31,6 +31,7 @@ import {
   Inbox,
   KanbanSquare,
   Target,
+  Gauge,
 } from "lucide-react";
 import {
   Sidebar,
@@ -71,7 +72,7 @@ interface NavigationItem {
 }
 
 const DEFAULT_ORDER = {
-  Production: ["dashboard", "shoots", "assets", "scripts", "content-pipeline", "tasks", "client-requests", "calendar", "client-overview", "client-content", "client-approvals", "client-calendar", "client-invoices", "client-uploads", "client-assets"],
+  Production: ["dashboard", "shoots", "assets", "scripts", "content-pipeline", "tasks", "content-dashboard", "client-requests", "calendar", "client-overview", "client-content", "client-approvals", "client-calendar", "client-invoices", "client-uploads", "client-assets"],
   Management: ["peoples", "leads", "attendance", "check-in", "billing", "salary", "reports", "logs"],
 };
 
@@ -110,6 +111,7 @@ const ITEM_ID_MAP: Record<string, NavigationItem> = {
   "content-pipeline": { name: "Content Flow", href: "/content-pipeline", icon: GitBranch },
   "client-requests": { name: "Client Requests", href: "/client-requests", icon: Inbox },
   tasks: { name: "Tasks", href: "/tasks", icon: KanbanSquare },
+  "content-dashboard": { name: "Content Dashboard", href: "/content-dashboard", icon: Gauge },
   leads: { name: "Leads", href: "/leads", icon: Target },
 };
 

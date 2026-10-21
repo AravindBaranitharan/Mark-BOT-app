@@ -15,6 +15,20 @@ import {
 import { invalidateShootCache } from "@/lib/cache/shoots";
 import { QC_GATE_MESSAGE, isQcGatedStatus } from "@/lib/qc/gate";
 import { loadQcGateBlocks } from "@/lib/qc/server";
+import { editorChanged } from "@/lib/reel-editor/rules";
+import { resolveEditorUpdate } from "@/lib/reel-editor/rules";
+import {
+  afterReelEditorAssigned,
+  afterReelEditorCleared,
+  resolveReelEditor,
+} from "@/lib/reel-editor/server";
+import { syncEditTaskFromReelStatus } from "@/lib/board/status-sync-server";
+import { removeEditTasksForReels } from "@/lib/board/auto-tasks";
+import {
+  CLIENT_APPROVAL_RESET,
+  isClientReviewStatus,
+  shouldResetClientApproval,
+} from "@/lib/board/status-sync";
 
 const VIDEO_STATUS_VALUES = [
   "not_started",
@@ -33,6 +47,7 @@ const createReelSchema = z.object({
   topics: z.string(), // Allow empty string if other fields are filled
   writersName: z.string().optional(),
   videoEditor: z.string().optional(),
+  videoEditorId: z.string().min(1).nullable().optional(), // the assigned editor (a staff user)
   videoStatus: videoStatusEnum.optional(),
   completedDate: z.string().optional(),
   qc: z.string().optional(),
@@ -49,6 +64,7 @@ const updateReelSchema = z.object({
   topics: z.string().optional(),
   writersName: z.string().optional(),
   videoEditor: z.string().optional(),
+  videoEditorId: z.string().min(1).nullable().optional(), // null clears the assigned editor
   videoStatus: videoStatusEnum.optional(),
   completedDate: z.string().optional(),
   qc: z.string().optional(),
@@ -70,17 +86,6 @@ const statusLabelMap: Record<string, string> = {
 
 const getStatusLabel = (status?: string | null) =>
   status ? statusLabelMap[status] || status : "Not set";
-
-// Statuses at which a video is ready for the client to review
-const CLIENT_REVIEW_STATUSES = new Set([
-  "in_qc",
-  "stashed",
-  "completed",
-  "delivered",
-]);
-
-const isClientReviewStatus = (status?: string | null) =>
-  !!status && CLIENT_REVIEW_STATUSES.has(status);
 
 /** Tell the client a video is ready for review. Never throws. */
 async function notifyClientReelReady(reel: {
@@ -235,6 +240,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // An assigned editor must be an active member of this organization's staff who is on the
+    // client's team or holds an editor role. Their name is kept in the legacy text column.
+    const editorNames = new Map<string, string>();
+    for (const editorId of new Set(
+      validatedReels.map((r) => r.videoEditorId).filter((id): id is string => !!id),
+    )) {
+      const check = await resolveReelEditor(editorId, shoot.clientId);
+      if (!check.ok) {
+        return NextResponse.json({ error: check.error }, { status: 400 });
+      }
+      editorNames.set(editorId, check.name as string);
+    }
+
     // Create reels in database
     const createdReels = await Promise.all(
       validatedReels.map(async (reel) => {
@@ -252,7 +270,10 @@ export async function POST(request: NextRequest) {
             shootDate: reel.shootDate ? new Date(reel.shootDate) : null,
             topics: reel.topics,
             writersName: reel.writersName || null,
-            videoEditor: reel.videoEditor || null,
+            videoEditor: reel.videoEditorId
+              ? editorNames.get(reel.videoEditorId) || null
+              : reel.videoEditor || null,
+            videoEditorId: reel.videoEditorId || null,
             videoStatus: normalizedStatus,
             completedDate: reel.completedDate
               ? new Date(reel.completedDate)
@@ -292,6 +313,7 @@ export async function POST(request: NextRequest) {
             topic: topicName,
             writersName: reel.writersName,
             videoEditor: reel.videoEditor,
+            videoEditorId: reel.videoEditorId,
             videoStatus: getStatusLabel(reel.videoStatus || undefined),
           },
           newValues: {
@@ -319,6 +341,13 @@ export async function POST(request: NextRequest) {
     await syncClientInventory(shoot.clientId);
 
     await invalidateReelCache(shoot.clientId, shootId);
+
+    // A reel created with an editor gets its edit task, and the editor is told
+    for (const reel of createdReels) {
+      if (reel.videoEditorId) {
+        await afterReelEditorAssigned(reel, reel.videoEditorId, session.user.id);
+      }
+    }
 
     await advanceEditingStageOnReelCreate(shootId);
     try {
@@ -420,8 +449,15 @@ export async function PUT(request: NextRequest) {
       if (validatedReel.writersName !== undefined) {
         updatesByReel[reelId].writersName = validatedReel.writersName;
       }
-      if (validatedReel.videoEditor !== undefined) {
-        updatesByReel[reelId].videoEditor = validatedReel.videoEditor;
+      // An id is the real assignment (its name text is filled in below once the user is
+      // validated); null clears it but keeps any free text sent with it; free text alone
+      // (e.g. "Freelancer") replaces any assigned user.
+      const editorUpdate = resolveEditorUpdate(validatedReel);
+      if (editorUpdate.videoEditorId !== undefined) {
+        updatesByReel[reelId].videoEditorId = editorUpdate.videoEditorId;
+      }
+      if (editorUpdate.videoEditor !== undefined) {
+        updatesByReel[reelId].videoEditor = editorUpdate.videoEditor;
       }
       if (validatedReel.videoStatus !== undefined) {
         updatesByReel[reelId].videoStatus = validatedReel.videoStatus;
@@ -467,6 +503,7 @@ export async function PUT(request: NextRequest) {
             topics: true,
             videoStatus: true,
             videoEditor: true,
+            videoEditorId: true,
             writersName: true,
             shootId: true,
             clientId: true,
@@ -494,6 +531,24 @@ export async function PUT(request: NextRequest) {
         { error: QC_GATE_MESSAGE, code: "QC_REQUIRED", reelIds: qcBlocked },
         { status: 409 },
       );
+    }
+
+    // A newly assigned editor must be an active member of this organization's staff who is on
+    // the reel's client team or holds an editor role. Their name goes into the legacy text column.
+    for (const { reelId, data: existing } of existingReelsData) {
+      const editorId = updatesByReel[reelId]?.videoEditorId;
+      if (editorId === undefined) continue;
+      if (editorId === null) continue; // cleared: the text column was set when the request was read
+      if (!existing) continue; // unknown reel: the update below fails as it always has
+      if (editorId === existing.videoEditorId && existing.videoEditor) {
+        updatesByReel[reelId].videoEditor = existing.videoEditor; // unchanged
+        continue;
+      }
+      const check = await resolveReelEditor(editorId, existing.clientId);
+      if (!check.ok) {
+        return NextResponse.json({ error: check.error }, { status: 400 });
+      }
+      updatesByReel[reelId].videoEditor = check.name ?? null;
     }
 
     // Get shoot info for all reels
@@ -533,16 +588,8 @@ export async function PUT(request: NextRequest) {
       // approval so they are asked again. Intermediate moves such as
       // in_editing keep the client's note so the editor can still read it.
       const existing = existingDataMap.get(updateData.id);
-      if (
-        existing?.clientApprovalStatus === "changes_requested" &&
-        ((updateData.videoStatus !== undefined &&
-          updateData.videoStatus !== existing.videoStatus &&
-          isClientReviewStatus(updateData.videoStatus)) ||
-          (updateData.link !== undefined && updateData.link !== existing.link))
-      ) {
-        updateData.clientApprovalStatus = null;
-        updateData.clientApprovalNote = null;
-        updateData.clientApprovedAt = null;
+      if (existing && shouldResetClientApproval(existing, updateData)) {
+        Object.assign(updateData, CLIENT_APPROVAL_RESET);
         resetApprovalReelIds.add(updateData.id);
       }
       return updateData;
@@ -642,6 +689,30 @@ export async function PUT(request: NextRequest) {
 
     for (const reel of updatedReels) {
       await invalidateReelCache(reel.clientId, reel.shootId);
+    }
+
+    // A reel whose editor changed gets its edit task (which tells the new editor); one whose
+    // editor was cleared takes the old editor off the card
+    for (const reel of updatedReels) {
+      const previousEditorId = existingDataMap.get(reel.id)?.videoEditorId;
+      if (!editorChanged(previousEditorId, reel.videoEditorId)) continue;
+      if (reel.videoEditorId) {
+        await afterReelEditorAssigned(reel, reel.videoEditorId, session.user.id);
+      } else {
+        await afterReelEditorCleared(reel);
+      }
+    }
+
+    // A reel whose status changed finishes or reopens its "Edit: ..." task.
+    // Best-effort and never throws, so it can not fail the update.
+    for (const reel of updatedReels) {
+      if (existingDataMap.get(reel.id)?.videoStatus === reel.videoStatus) continue;
+      await syncEditTaskFromReelStatus({
+        reelId: reel.id,
+        clientId: reel.clientId,
+        videoStatus: reel.videoStatus,
+        userId: session.user.id,
+      });
     }
 
     // Notify the client when a video newly becomes ready for review (only on
@@ -802,6 +873,9 @@ export async function DELETE(request: NextRequest) {
       await invalidateReelCache(reel.clientId, reel.shootId);
     }
 
+    // Their still-open "Edit: ..." cards go with them (best-effort, never throws)
+    await removeEditTasksForReels(reelsToDelete);
+
     // Publish events for SSE
     try {
       for (const reel of reelsToDelete) {
@@ -861,11 +935,19 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    // Portal users see the editor's name only, never the staff user behind it
+    const forCaller = <T extends Record<string, any>>(rows: T[]) =>
+      session.user.role === "CLIENT"
+        ? rows.map(
+            ({ videoEditorId: _id, videoEditorUser: _user, ...reel }: any) => reel,
+          )
+        : rows;
+
     const cached = await getCachedReels(shootId);
     if (cached) {
       return NextResponse.json({
         success: true,
-        data: cached,
+        data: forCaller(cached as any[]),
         cached: true,
       });
     }
@@ -883,6 +965,7 @@ export async function GET(request: NextRequest) {
         videoAsset: {
           select: { id: true, name: true, fileSize: true, mimeType: true, createdAt: true },
         },
+        videoEditorUser: { select: { id: true, name: true } },
       },
     });
 
@@ -890,7 +973,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: reels,
+      data: forCaller(reels),
     });
   } catch (error) {
     logger.error("Error fetching reels:", error);

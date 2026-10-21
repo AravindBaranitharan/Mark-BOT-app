@@ -55,6 +55,7 @@ const emptyFormState = {
   teamId: "",
   projectType: "",
   billingCycle: "",
+  monthlyVideoTarget: "15",
   onboardingDate: null as Date | null,
 };
 
@@ -141,6 +142,17 @@ export function AddClientDialog({ onClientAdded }: AddClientDialogProps) {
       return;
     }
 
+    const monthlyVideoTarget = Number(formData.monthlyVideoTarget);
+    if (
+      formData.monthlyVideoTarget.trim() === "" ||
+      !Number.isInteger(monthlyVideoTarget) ||
+      monthlyVideoTarget < 1 ||
+      monthlyVideoTarget > 100
+    ) {
+      toast.error("Videos per month must be a whole number from 1 to 100.");
+      return;
+    }
+
     const sanitizedPOCs = pointsOfContact
       .map((poc) => ({
         name: poc.name.trim(),
@@ -184,6 +196,7 @@ export function AddClientDialog({ onClientAdded }: AddClientDialogProps) {
           projectType: formData.projectType,
           onboardingDate: toLocalISOString(formData.onboardingDate), // Use local timezone (IST)
           billingCycle: formData.billingCycle || null,
+          monthlyVideoTarget,
         }),
       });
 
@@ -464,6 +477,23 @@ export function AddClientDialog({ onClientAdded }: AddClientDialogProps) {
                     setFormData({ ...formData, billingCycle: e.target.value })
                   }
                   placeholder="e.g., 1st, 15th, 20th"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="monthlyVideoTarget">Videos per month</Label>
+                <Input
+                  id="monthlyVideoTarget"
+                  type="number"
+                  min={1}
+                  max={100}
+                  step={1}
+                  value={formData.monthlyVideoTarget}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      monthlyVideoTarget: e.target.value,
+                    })
+                  }
                 />
               </div>
               <div className="space-y-2">
