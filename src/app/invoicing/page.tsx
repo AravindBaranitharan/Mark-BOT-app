@@ -7,6 +7,9 @@ import { InvoicingSkeleton } from "@/components/layout/skeletons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
+import { BreakageFees } from "@/components/settings/breakage-fees";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -34,6 +37,14 @@ interface Invoice {
   creator?: { name: string };
 }
 interface RecipientOption { email: string; label: string }
+interface BreakageFeeOption {
+  shootStageId: string;
+  stage: string;
+  label: string;
+  shootTitle: string;
+  completedAt: string | null;
+  amount: number;
+}
 interface InvoiceItem {
   id: string;
   description: string;
@@ -69,6 +80,12 @@ export default function InvoicingPage() {
   const [form, setForm] = useState({ clientId: "", amount: "", dueDate: "", recipientEmail: ALL_RECIPIENTS });
   const [recipients, setRecipients] = useState<RecipientOption[]>([]);
   const [recipientsLoading, setRecipientsLoading] = useState(false);
+  const [showBreakageFees, setShowBreakageFees] = useState(false);
+  const [breakageFeeOptions, setBreakageFeeOptions] = useState<BreakageFeeOption[]>([]);
+  const [selectedBreakageFeeIds, setSelectedBreakageFeeIds] = useState<Set<string>>(new Set());
+  const [loadingBreakageFees, setLoadingBreakageFees] = useState(false);
+  const [breakageFeesError, setBreakageFeesError] = useState(false);
+  const [showFeeEditor, setShowFeeEditor] = useState(false);
 
   // Status update dialog
   const [editInvoice, setEditInvoice] = useState<Invoice | null>(null);
@@ -85,6 +102,9 @@ export default function InvoicingPage() {
   const [editItemDraft, setEditItemDraft] = useState({ description: "", amount: "" });
 
   const canManage = ["DIRECTOR", "ACCOUNTANT"].includes((session?.user as any)?.role ?? "");
+  // Settings → Fees (PUT /api/settings/breakage-fees) is DIRECTOR-only, so only show the
+  // inline "Edit fees" affordance to roles that can actually save it.
+  const canEditFees = (session?.user as any)?.role === "DIRECTOR";
 
   const fetchInvoices = useCallback(async () => {
     const params = new URLSearchParams();
@@ -118,6 +138,46 @@ export default function InvoicingPage() {
     return () => { cancelled = true; };
   }, [form.clientId]);
 
+  // Breakage fees are scoped to the selected client only — reload whenever it changes,
+  // and clear any selection made for a previously-selected client.
+  const loadBreakageFeeOptions = useCallback(async () => {
+    if (!form.clientId) return;
+    setLoadingBreakageFees(true);
+    setBreakageFeesError(false);
+    try {
+      const res = await fetch(`/api/invoices/breakage-fees?clientId=${encodeURIComponent(form.clientId)}`);
+      if (!res.ok) { setBreakageFeesError(true); setBreakageFeeOptions([]); return; }
+      const data = await res.json();
+      setBreakageFeeOptions(data.data?.options || []);
+    } catch {
+      setBreakageFeesError(true);
+      setBreakageFeeOptions([]);
+    } finally {
+      setLoadingBreakageFees(false);
+    }
+  }, [form.clientId]);
+
+  useEffect(() => {
+    setBreakageFeeOptions([]);
+    setSelectedBreakageFeeIds(new Set());
+    setBreakageFeesError(false);
+    if (!showBreakageFees || !form.clientId) return;
+    loadBreakageFeeOptions();
+  }, [showBreakageFees, form.clientId, loadBreakageFeeOptions]);
+
+  const toggleBreakageFee = (shootStageId: string) => {
+    setSelectedBreakageFeeIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(shootStageId)) next.delete(shootStageId);
+      else next.add(shootStageId);
+      return next;
+    });
+  };
+
+  const selectedBreakageFeeTotal = breakageFeeOptions
+    .filter((o) => selectedBreakageFeeIds.has(o.shootStageId))
+    .reduce((s, o) => s + o.amount, 0);
+
   const handleCreate = async () => {
     if (!form.clientId || !form.amount || !form.dueDate) {
       toast.error("All fields are required");
@@ -134,9 +194,35 @@ export default function InvoicingPage() {
         }),
       });
       if (res.ok) {
+        const { invoice } = await res.json();
+        const selectedFees = breakageFeeOptions.filter((o) => selectedBreakageFeeIds.has(o.shootStageId));
+
+        if (selectedFees.length > 0) {
+          // POST .../items recalculates invoice.amount as the sum of all items, so the
+          // base amount has to be re-added as its own item first or it'd be dropped.
+          await fetch(`/api/invoices/${invoice.id}/items`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ description: "Digital Marketing Services", amount: form.amount }),
+          });
+          for (const fee of selectedFees) {
+            await fetch(`/api/invoices/${invoice.id}/items`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                description: `Breakage fee — ${fee.label} (ref:${fee.shootStageId})`,
+                amount: fee.amount,
+              }),
+            });
+          }
+        }
+
         toast.success("Invoice created and sent");
         setShowCreate(false);
         setForm({ clientId: "", amount: "", dueDate: "", recipientEmail: ALL_RECIPIENTS });
+        setShowBreakageFees(false);
+        setBreakageFeeOptions([]);
+        setSelectedBreakageFeeIds(new Set());
         fetchInvoices();
       } else {
         const e = await res.json();
@@ -463,6 +549,99 @@ export default function InvoicingPage() {
                 onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
                 className="h-11 rounded-xl border-[rgba(14,15,12,0.15)]"
               />
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-sm font-medium text-[#454745]">Add breakage fees</label>
+                <Switch
+                  checked={showBreakageFees}
+                  onCheckedChange={setShowBreakageFees}
+                  disabled={!form.clientId}
+                />
+              </div>
+              <p className="text-xs text-[#6A6C6A]">
+                {form.clientId
+                  ? "Bill this client for their completed shoot stages that have a breakage fee configured."
+                  : "Select a client first."}
+              </p>
+              {showBreakageFees && form.clientId && (
+                <div className="rounded-xl border border-[rgba(14,15,12,0.1)] p-3 space-y-2 max-h-56 overflow-y-auto">
+                  {canEditFees && (
+                    <div className="flex items-center justify-between pb-1">
+                      <button
+                        type="button"
+                        onClick={() => setShowFeeEditor((v) => !v)}
+                        className="text-xs font-medium text-[#163300] hover:underline flex items-center gap-1"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        {showFeeEditor ? "Hide fee editor" : "Edit fees"}
+                      </button>
+                    </div>
+                  )}
+                  {showFeeEditor && canEditFees && (
+                    <div className="pb-2 mb-2 border-b border-[rgba(14,15,12,0.06)]">
+                      <BreakageFees
+                        onSaved={() => {
+                          setShowFeeEditor(false);
+                          loadBreakageFeeOptions();
+                        }}
+                      />
+                      <p className="text-xs text-[#6A6C6A] mt-2">
+                        These amounts apply org-wide (Settings → Fees), not just this invoice.
+                      </p>
+                    </div>
+                  )}
+                  {loadingBreakageFees ? (
+                    <p className="text-xs text-[#6A6C6A] text-center py-2">Loading…</p>
+                  ) : breakageFeesError ? (
+                    <div className="text-center py-2 space-y-1.5">
+                      <p className="text-xs text-red-600">Couldn't load breakage fees.</p>
+                      <button
+                        type="button"
+                        onClick={loadBreakageFeeOptions}
+                        className="text-xs font-medium text-[#163300] hover:underline"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  ) : breakageFeeOptions.length === 0 ? (
+                    <p className="text-xs text-[#6A6C6A] text-center py-2">
+                      No completed stages with a breakage fee for this client yet.
+                      {canEditFees && !showFeeEditor && " If a fee is missing, use \"Edit fees\" above."}
+                    </p>
+                  ) : (
+                    breakageFeeOptions.map((opt) => (
+                      <label
+                        key={opt.shootStageId}
+                        className="flex items-center gap-2.5 text-sm cursor-pointer"
+                      >
+                        <Checkbox
+                          checked={selectedBreakageFeeIds.has(opt.shootStageId)}
+                          onCheckedChange={() => toggleBreakageFee(opt.shootStageId)}
+                        />
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-[#0E0F0C] truncate">{opt.label}</span>
+                          <span className="block text-xs text-[#6A6C6A] truncate">
+                            {opt.shootTitle}
+                            {opt.completedAt
+                              ? ` · ${new Date(opt.completedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
+                              : ""}
+                          </span>
+                        </span>
+                        <span className="text-sm font-semibold text-[#0E0F0C]">
+                          ₹{opt.amount.toLocaleString("en-IN")}
+                        </span>
+                      </label>
+                    ))
+                  )}
+                  {selectedBreakageFeeIds.size > 0 && (
+                    <p className="text-xs font-medium text-[#163300] pt-1 border-t border-[rgba(14,15,12,0.06)]">
+                      + ₹{selectedBreakageFeeTotal.toLocaleString("en-IN")} breakage fee
+                      {form.amount ? ` (total ₹${(Number(form.amount) + selectedBreakageFeeTotal).toLocaleString("en-IN")})` : ""}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-[#454745]">Due Date</label>

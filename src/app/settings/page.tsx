@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
-import { User, Lock, Layout, Server, SunMoon, Sun, Moon } from "lucide-react";
+import { User, Lock, Layout, Server, SunMoon, Sun, Moon, IndianRupee } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +14,7 @@ import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { SettingsSkeleton } from "@/components/layout/skeletons";
 import { SidebarCustomization } from "@/components/settings/sidebar-customization";
 import { ServicesStatus } from "@/components/settings/services-status";
+import { BreakageFees } from "@/components/settings/breakage-fees";
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
@@ -139,6 +140,9 @@ export default function SettingsPage() {
           </TabsTrigger>
           <TabsTrigger value="system" className="rounded-lg data-[state=active]:bg-card data-[state=active]:shadow-sm">
             <Server className="h-4 w-4 mr-2" /> System
+          </TabsTrigger>
+          <TabsTrigger value="fees" className="rounded-lg data-[state=active]:bg-card data-[state=active]:shadow-sm">
+            <IndianRupee className="h-4 w-4 mr-2" /> Fees
           </TabsTrigger>
         </TabsList>
 
@@ -304,6 +308,16 @@ export default function SettingsPage() {
                 </div>
               ))}
             </div>
+          </Section>
+        </TabsContent>
+
+        {/* Fees Tab */}
+        <TabsContent value="fees" className="space-y-4">
+          <Section
+            title="Breakage Fees"
+            description="Mock, editable fee amount per content pipeline stage. Not yet applied to invoices."
+          >
+            <BreakageFees />
           </Section>
         </TabsContent>
       </Tabs>

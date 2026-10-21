@@ -61,6 +61,7 @@ const TENANT_SCOPED_MODELS = new Set<string>([
   "BoardColumn",
   "BoardTask",
   "BoardTaskComment",
+  "StageBreakageFee",
 ]);
 
 const READ_OPS = new Set([

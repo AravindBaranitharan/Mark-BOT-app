@@ -9,18 +9,20 @@ Wynza ERP (package name `markbot`) — a Next.js 15 App Router, multi-tenant B2B
 
 ## Commands
 
-- `npm run dev` (Turbopack), `npm run build` (the `prebuild` hook runs `scripts/pre-build.js` → `prisma generate`), `npm run lint`, `npm run validate` (post-build checks).
+- `npm run dev` (Turbopack) or `npm run dev:managed` (`scripts/dev-supervisor.js`, auto-restarts the dev server), `npm run build` (the `prebuild` hook runs `scripts/pre-build.js` → `prisma generate`), `npm run lint`, `npm run validate` (post-build checks).
 - Tests are Playwright only: `npm test`, `npm run test:e2e` (frontend project), `npm run test:api` (api project). Single spec: `npx playwright test tests/e2e/03-clients.spec.ts`. Config expects the app on `localhost:3001`, not 3000, and runs sequentially.
 - DB: `npm run db:generate | db:push | db:migrate | db:migrate:deploy | db:studio | db:seed | db:seed:clients | db:seed:staff | db:seed:superadmin`. Production only ever applies migrations (never `db push`), so schema changes need a new folder under `prisma/migrations/`.
 
 ## Architecture
 
 - **Tenancy is enforced in the Prisma client, not per query.** `src/lib/db/tenant-extension.ts` auto-filters every model in `TENANT_SCOPED_MODELS` by the caller's `organizationId`. A new model with an `organizationId` column must be added to that set or it leaks across orgs. Child rows scoped via a parent are deliberately left out. Use `src/lib/db/assert-owned.ts` before trusting a client-supplied id as a foreign key.
-- **Authorization has two layers.** `middleware.ts` gates routes via `canAccessRoute` in `src/lib/rbac/config.ts`; write-path API routes call `hasPermission`/`ACTION_PERMISSIONS` from `src/lib/rbac/guard.ts`. Roles are the `UserRole` enum in `prisma/schema.prisma` (including `UNASSIGNED` and `SUPER_ADMIN`). API routes get the caller via `getTenantContext()` in `src/lib/auth/tenant.ts`.
+- **Authorization has two layers.** `middleware.ts` gates routes via `canAccessRoute` in `src/lib/rbac/config.ts`; write-path API routes call `hasPermission`/`ACTION_PERMISSIONS` from `src/lib/rbac/guard.ts`. Roles are the `UserRole` enum in `prisma/schema.prisma` (`SUPER_ADMIN`, `DIRECTOR`, `PROJECT_MANAGER`, `TEAM_MANAGER`, `TEAM_MEMBER`, `ACCOUNTANT`, `CLIENT`, `UNASSIGNED`). API routes get the caller via `getTenantContext()` in `src/lib/auth/tenant.ts`.
+- **Work functions sit on top of RBAC, not instead of it.** `src/lib/work-roles/` derives a finer-grained job (sales, script_writer, editing_head, etc.) from `TeamMembership.title` text, scoped to the teams the person belongs to. A work function never grants a route/action the `UserRole` doesn't already allow — it only decides which queue/step a person sees. See `ROLES.md` before adding a role, queue, or permission.
 - **Real-time channels are org-namespaced** via `src/lib/realtime/channel-scope.ts`; it is shared by server and client code, so keep it free of Node-only imports. The browser gets scoped Ably tokens from `/api/ably/token` and never sees `ABLY_API_KEY`.
 - **Invoices** go out automatically on creation through `src/lib/invoices/dispatch.ts` (PDF + email + notification), with recipients resolved in `recipients.ts`. Overdue marking and reminders run from `POST /api/cron/invoices`, triggered daily by `.github/workflows/invoice-reminders.yml` using `CRON_SECRET`.
 - Three audiences share one app: staff (`src/app/*`), `src/app/client-portal/` (the `CLIENT` role), and `src/app/super-admin/`. `src/app/api/mobile/` serves the mobile app.
-- `docs/` holds audits, `implementation-plans/`, `changelog/` and `security/` notes. Check them before large changes.
+- `docs/` holds audits, `implementation-plans/`, `changelog/` and `security/` notes. Check them before large changes. `ROLES.md` (role/work-queue mapping) and `TEST_GUIDE.md` (manual test guide) live at the repo root.
+- Script generation (`src/app/api/scripts` and the Scripts feature) calls OpenAI (`OPENAI_API_KEY`, `OPENAI_SCRIPT_MODEL`).
 
 ## Conventions
 

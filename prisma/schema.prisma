@@ -100,6 +100,7 @@ model Organization {
   clientTopicRevisions    ClientTopicRevision[]
   clientFeedbackRecords   ClientFeedback[]
   boardTaskComments       BoardTaskComment[]
+  stageBreakageFees       StageBreakageFee[]
 
   @@index([status])
   @@map("organizations")
@@ -1097,6 +1098,23 @@ model ShootStage {
 
   @@index([organizationId])
   @@map("shoot_stages")
+}
+
+// Mock, editable per-stage breakage fee (Settings → Fees). Not wired into invoicing yet.
+model StageBreakageFee {
+  id        String   @id @default(cuid())
+  stage     String // script_planning | script_writing | shooting | editing | quality_control | delivery
+  amount    Decimal  @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Multi-tenancy
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, stage])
+  @@index([organizationId])
+  @@map("stage_breakage_fees")
 }
 
 model DailyTodo {
