@@ -1,4 +1,4 @@
-# Wynza ERP
+# Mark Bot
 
 A multi-tenant B2B ERP for agencies and production teams. It manages clients, shoots, the content pipeline, staff and attendance, invoicing and assets in a single Next.js app, with real-time updates and role-based access.
 
@@ -159,7 +159,7 @@ prisma/
 ├── schema.prisma
 ├── migrations/
 └── seed*.ts
-docs/               # audits, implementation plans, changelog, security notes
+docs/               # audits, implementation plans, changelog
 tests/              # Playwright specs
 ```
 
@@ -167,4 +167,4 @@ tests/              # Playwright specs
 
 ## License
 
-Add a license here.
+Released under the [MIT License](LICENSE).

@@ -105,8 +105,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // RBAC: no check existed here before this fix — any authenticated user
-    // could create a task (see docs/security/ARCHITECTURE-SECURITY-FINDINGS.md #4).
+    // RBAC: only roles with CREATE_TASK may create a task.
     const permError = requirePermission(session.user.role, "CREATE_TASK");
     if (permError) return permError;
 
