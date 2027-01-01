@@ -9,9 +9,7 @@ import {
 export type Action = keyof typeof ACTION_PERMISSIONS;
 
 /**
- * Shared RBAC guard for write-path API routes (see
- * docs/security/ARCHITECTURE-SECURITY-FINDINGS.md #4 — "RBAC action-permission
- * matrix is dead code"). Wires ACTION_PERMISSIONS/canPerformAction() into
+ * Shared RBAC guard for write-path API routes. Wires ACTION_PERMISSIONS/canPerformAction() into
  * every mutating route instead of each route hand-rolling its own role array.
  *
  * Pure boolean check — use this when a route's authorization is more than a

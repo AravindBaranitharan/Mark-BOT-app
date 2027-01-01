@@ -20,7 +20,7 @@ Wynza ERP (package name `markbot`) — a Next.js 15 App Router, multi-tenant B2B
 - **Real-time channels are org-namespaced** via `src/lib/realtime/channel-scope.ts`; it is shared by server and client code, so keep it free of Node-only imports. The browser gets scoped Ably tokens from `/api/ably/token` and never sees `ABLY_API_KEY`.
 - **Invoices** go out automatically on creation through `src/lib/invoices/dispatch.ts` (PDF + email + notification), with recipients resolved in `recipients.ts`. Overdue marking and reminders run from `POST /api/cron/invoices`, triggered daily by `.github/workflows/invoice-reminders.yml` using `CRON_SECRET`.
 - Three audiences share one app: staff (`src/app/*`), `src/app/client-portal/` (the `CLIENT` role), and `src/app/super-admin/`. `src/app/api/mobile/` serves the mobile app.
-- `docs/` holds audits, `implementation-plans/`, `changelog/` and `security/` notes. Check them before large changes.
+- `docs/` holds audits, `implementation-plans/` and `changelog/`. Check them before large changes.
 
 ## Conventions
 
